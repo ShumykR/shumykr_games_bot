@@ -3,6 +3,7 @@ import type { MapId } from '../engine'
 import { MAP_IDS } from '../maps'
 import { MAX_MESSAGE_BYTES, parseCreateRoom } from '../shared/validate'
 import type { Env } from './env'
+import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
 export { QueueDO } from './QueueDO'
@@ -17,7 +18,8 @@ const status = (code: number, text: string) => new Response(text, { status: code
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url)
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    // wrangler.jsonc sends only the API and the two pages people share (/ and /r/CODE) here first.
+    if (!url.pathname.startsWith('/api/')) return withAbsolutePreview(await env.ASSETS.fetch(request), url.origin)
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')

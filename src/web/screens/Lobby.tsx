@@ -76,7 +76,7 @@ function Invite({ room }: { room: RoomSnapshot }) {
         ))}
       </div>
       <div className="link-row">
-        <input ref={field} readOnly value={link} data-testid="invite-link" onFocus={(e) => e.target.select()} />
+        <input ref={field} readOnly value={link} data-testid="invite-link" aria-label={t('inviteLink')} onFocus={(e) => e.target.select()} />
         <button type="button" className="copy" onClick={copy}>
           {t(copied ? 'copied' : 'copy')}
         </button>

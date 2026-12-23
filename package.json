@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "deploy": "vite build && wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p scripts && tsc --noEmit -p tsconfig.worker.json",
     "build:maps": "node scripts/maps/build.ts",

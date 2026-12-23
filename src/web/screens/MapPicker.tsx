@@ -4,8 +4,9 @@ import { getMap, MAP_IDS } from '../../maps'
 import { t, territoriesText, tx } from '../i18n'
 import { navigate, type PickMode } from '../router'
 import { rememberRoom } from '../storage'
+import { useOnline } from '../useOnline'
 import { MapPreview } from './MapPreview'
-import { Screen } from './Screen'
+import { Offline, Screen } from './Screen'
 
 async function createRoom(mapId: MapId): Promise<string> {
   const response = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ mapId }) })
@@ -16,6 +17,7 @@ async function createRoom(mapId: MapId): Promise<string> {
 export function MapPicker({ mode }: { mode: PickMode }) {
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState(false)
+  const online = useOnline()
 
   const pick = async (id: MapId | 'any') => {
     if (mode === 'quick') return navigate(`/queue?map=${id}`)
@@ -32,6 +34,7 @@ export function MapPicker({ mode }: { mode: PickMode }) {
     }
   }
 
+  if (!online && mode !== 'bot') return <Offline />
   return (
     <Screen title={t('chooseMap')} testid="map-picker">
       {failed && <p className="warning">{t('createFailed')}</p>}

@@ -8,8 +8,9 @@ import { navigate } from '../router'
 import { browser, socketUrl } from '../session/platform'
 import { QueueSearch } from '../session/queue'
 import { rememberRoom, token } from '../storage'
+import { useOnline } from '../useOnline'
 import { MapPreview } from './MapPreview'
-import { Dots, goHome, Notice, Screen } from './Screen'
+import { Dots, goHome, Notice, Offline, Screen } from './Screen'
 
 const BOT_OFFER_S = 20
 const BOT_AVATAR = 2
@@ -19,6 +20,7 @@ export function Queue({ map }: { map: MapId | 'any' }) {
   const [seconds, setSeconds] = useState(0)
   const [replaced, setReplaced] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const online = useOnline()
 
   useEffect(() => {
     const search = new QueueSearch(socketUrl(`/api/queue/ws?map=${map}`), token(), browser, {
@@ -37,6 +39,7 @@ export function Queue({ map }: { map: MapId | 'any' }) {
     }
   }, [map, attempt])
 
+  if (!online) return <Offline />
   if (replaced) {
     const again = () => {
       setReplaced(false)

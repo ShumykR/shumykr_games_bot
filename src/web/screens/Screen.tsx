@@ -69,3 +69,8 @@ export function Notice({ title, text, action, testid }: { title: string; text: s
     </Screen>
   )
 }
+
+/** For the screens that cannot work without the network. */
+export const Offline = () => (
+  <Notice testid="offline" title={t('offlineTitle')} text={t('offlineText')} action={{ label: t('playBot'), run: () => navigate('/new?mode=bot') }} />
+)

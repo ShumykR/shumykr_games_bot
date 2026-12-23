@@ -10,9 +10,10 @@ import { navigate } from '../router'
 import { OnlineSession, type OnlineState } from '../session/online'
 import { browser, socketUrl } from '../session/platform'
 import { clearResume, knowsRoom, rememberRoom, setResume, token } from '../storage'
+import { useOnline } from '../useOnline'
 import { Lobby } from './Lobby'
 import { MapPreview } from './MapPreview'
-import { Dots, goHome, Notice, Screen } from './Screen'
+import { Dots, goHome, Notice, Offline, Screen } from './Screen'
 
 function Connecting() {
   return (
@@ -28,6 +29,7 @@ function Connecting() {
 function Invitation({ code, onJoin }: { code: string; onJoin: () => void }) {
   const [info, setInfo] = useState<RoomInfo | 'missing' | 'unknown' | null>(null)
   const [profile] = useState(myProfile)
+  const online = useOnline()
   useEffect(() => {
     let gone = false
     fetch(`/api/rooms/${code}`)
@@ -44,6 +46,7 @@ function Invitation({ code, onJoin }: { code: string; onJoin: () => void }) {
     }
   }, [code])
 
+  if (!online) return <Offline />
   if (info === null) return <Connecting />
   if (info === 'missing') return <Notice testid="not-found" title={t('notFoundTitle')} text={t('notFoundText')} />
   const known = info === 'unknown' ? null : info
@@ -85,6 +88,7 @@ function Invitation({ code, onJoin }: { code: string; onJoin: () => void }) {
 function Connected({ code }: { code: string }) {
   const [session, setSession] = useState<OnlineSession | null>(null)
   const [state, setState] = useState<OnlineState | null>(null)
+  const online = useOnline()
 
   useEffect(() => {
     const next = new OnlineSession(socketUrl(`/api/rooms/${code}/ws`), { token: token(), profile: myProfile() }, browser)
@@ -106,7 +110,7 @@ function Connected({ code }: { code: string }) {
   if (fatal === 'replaced') {
     return <Notice testid="replaced" title={t('replacedTitle')} text={t('replacedText')} action={{ label: t('playHere'), run: () => session!.start() }} />
   }
-  if (!session || !state?.room) return <Connecting />
+  if (!session || !state?.room) return online ? <Connecting /> : <Offline />
   if (state.room.status === 'waiting') {
     return (
       <>

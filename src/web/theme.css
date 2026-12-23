@@ -49,9 +49,14 @@ button:disabled {
   cursor: default;
 }
 
-button:focus-visible {
-  outline: 3px solid #fff;
+:focus-visible {
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* On the dark bars the ring is white. */
+:is(.hud, .screen-bar) :focus-visible {
+  outline-color: #fff;
 }
 
 .match {
@@ -533,7 +538,7 @@ button:focus-visible {
 
 .no-cards {
   font-size: 13px;
-  color: #8a817b;
+  color: #6d655f;
 }
 
 .stepper {
@@ -942,7 +947,7 @@ button:focus-visible {
 }
 
 .secondary.danger {
-  background: var(--red);
+  background: #d12a26;
   color: #fff;
 }
 
@@ -2681,4 +2686,18 @@ button.player.p1 {
   .draw-card {
     height: 196px;
   }
+}
+
+.offline-note {
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.home-actions button:disabled {
+  background: #d8d0c5;
+  border-color: #8a817b;
+  color: #5b544f;
+  -webkit-text-stroke: 0;
+  box-shadow: none;
 }

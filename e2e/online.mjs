@@ -51,6 +51,18 @@ async function startWrangler() {
   throw new Error('wrangler did not start')
 }
 
+/** The process group: wrangler and the workerd it started. */
+async function stopWrangler() {
+  if (!wrangler || wrangler.exitCode !== null || wrangler.signalCode !== null) return
+  const gone = new Promise((resolve) => wrangler.once('exit', resolve))
+  try {
+    process.kill(-wrangler.pid, 'SIGKILL')
+  } catch {
+    return // Already gone.
+  }
+  await gone
+}
+
 const errors = []
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, locale: 'uk-UA', reducedMotion: 'reduce' }
 
@@ -349,6 +361,65 @@ async function queue() {
   await f.context.close()
 }
 
+/** What a phone needs to install the game, and a messenger to preview an invitation. */
+async function install() {
+  for (const path of ['/', '/r/ABC234']) {
+    const html = await (await fetch(`${base}${path}`)).text()
+    assert.ok(html.includes(`property="og:image" content="${base}/og.png"`), `${path}: absolute preview image`)
+    assert.ok(html.includes('property="og:title"') && html.includes('property="og:description"'), `${path}: preview text`)
+  }
+  const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json()
+  assert.equal(manifest.display, 'standalone')
+  assert.deepEqual(manifest.icons.map((i) => `${i.sizes} ${i.purpose ?? 'any'}`), ['192x192 any', '512x512 any', '512x512 maskable'])
+  for (const src of [...manifest.icons.map((i) => i.src), '/og.png', '/icons/apple-touch-icon.png', '/icons/icon.svg']) {
+    const found = await fetch(`${base}${src}`)
+    assert.match(found.headers.get('content-type') ?? '', /^image\//, src)
+  }
+  step('manifest, icons and link preview')
+}
+
+/** After one visit the game opens with no server at all. Stops the server, so it runs last. */
+async function offline() {
+  const o = await phone('O')
+  await o.page.goto('/')
+  await screen(o.page, 'home')
+  await o.page.evaluate(() => navigator.serviceWorker.ready)
+  await until('the worker controls the page', () => o.page.evaluate(() => !!navigator.serviceWorker.controller))
+  await o.page.evaluate(() => fetch('/api/rooms/ABC234'))
+  const kept = await o.page.evaluate(async () => {
+    const all = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)))
+    return all.flat()
+  })
+  assert.ok(kept.length > 3 && !kept.some((url) => url.includes('/api/') || url.endsWith('.woff')), `cached: ${kept}`)
+
+  await stopWrangler()
+  await o.context.setOffline(true)
+  await o.page.reload()
+  await screen(o.page, 'home')
+  await o.page.getByTestId('offline-note').waitFor()
+  assert.ok(await o.page.getByRole('button', { name: 'Грати з другом' }).isDisabled())
+  assert.ok(await o.page.getByRole('button', { name: 'Швидка гра' }).isDisabled())
+  await shot(o.page, '24-home-offline')
+
+  for (const path of ['/r/ABC234', '/queue?map=any', '/new?mode=friend']) {
+    await o.page.goto(path)
+    await screen(o.page, 'offline')
+  }
+  await shot(o.page, '25-offline')
+
+  await o.page.goto('/')
+  await o.page.getByRole('button', { name: 'Проти бота' }).click()
+  await o.page.locator('[data-map=usa]').click()
+  await inMatch(o.page)
+  await o.page.goto('/bot?seed=5&first=0')
+  await inMatch(o.page)
+  await takeTurn(o.page, 0, { fight: true })
+  await until('the bot has played its turn', async () => (await isOver(o.page)) || (await isActive(o.page, 0)))
+  await shot(o.page, '26-bot-offline')
+  step('offline: home, a bot match, and plain words about online play')
+  await o.context.close()
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -368,6 +439,8 @@ try {
   await cards()
   await queue()
   await sizes()
+  await install()
+  await offline()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')
 } catch (error) {
@@ -376,12 +449,6 @@ try {
   process.exitCode = 1
 } finally {
   await browser?.close()
-  if (wrangler) {
-    try {
-      process.kill(-wrangler.pid, 'SIGKILL')
-    } catch {
-      // Already gone.
-    }
-  }
+  await stopWrangler()
   rmSync(state, { recursive: true, force: true })
 }

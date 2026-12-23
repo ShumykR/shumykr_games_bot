@@ -6,6 +6,7 @@ import { HelpIcon } from '../icons'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { clearResume, resumeCode } from '../storage'
+import { useOnline } from '../useOnline'
 import { HeroMap } from './HeroMap'
 
 /** The last online room, if the server says it is still being played. */
@@ -33,6 +34,7 @@ function useResume() {
 export function Home() {
   const [profile] = useState(myProfile)
   const resume = useResume()
+  const online = useOnline()
   return (
     <main className="home" data-testid="home">
       <div className="hero">
@@ -59,11 +61,16 @@ export function Home() {
             {t('resume')}
           </button>
         )}
-        <button type="button" className="primary big" onClick={() => navigate('/new?mode=friend')}>
+        {!online && (
+          <p id="offline-note" className="offline-note" role="status" data-testid="offline-note">
+            {t('offlineNote')}
+          </p>
+        )}
+        <button type="button" className="primary big" disabled={!online} aria-describedby={online ? undefined : 'offline-note'} onClick={() => navigate('/new?mode=friend')}>
           {t('playFriend')}
         </button>
         <div className="home-pair">
-          <button type="button" className="secondary accent" onClick={() => navigate('/new?mode=quick')}>
+          <button type="button" className="secondary accent" disabled={!online} aria-describedby={online ? undefined : 'offline-note'} onClick={() => navigate('/new?mode=quick')}>
             {t('quickMatch')}
           </button>
           <button type="button" className="secondary" onClick={() => navigate('/new?mode=bot')}>

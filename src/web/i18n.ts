@@ -215,6 +215,10 @@ const uk = {
   oddsHint: 'Рядки — кубики атаки, стовпці — кубики захисту. Нічия на користь захисту.',
   oddsAttack: 'Атака',
   oddsDefense: 'Захист',
+  offlineNote: 'Немає з’єднання з інтернетом. З ботом грати можна, а онлайн — ні',
+  offlineTitle: 'Немає з’єднання',
+  offlineText: 'Для гри онлайн потрібен інтернет. Партія з ботом працює й без нього',
+  inviteLink: 'Посилання-запрошення',
 }
 
 const en: Record<keyof typeof uk, string> = {
@@ -417,6 +421,10 @@ const en: Record<keyof typeof uk, string> = {
   oddsHint: 'Rows are attack dice, columns defence dice. Ties go to the defender.',
   oddsAttack: 'Attack',
   oddsDefense: 'Defence',
+  offlineNote: 'No internet connection. You can play the bot, but not online',
+  offlineTitle: 'No connection',
+  offlineText: 'Online play needs the internet. A match against the bot works without it',
+  inviteLink: 'Invitation link',
 }
 
 export type TextKey = keyof typeof uk
