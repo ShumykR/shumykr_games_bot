@@ -118,10 +118,11 @@ async function takeTurn(page, seat, { fight = false } = {}) {
   for (let i = 0; i < 60; i++) {
     if ((await isOver(page)) || !(await isActive(page, seat))) return
     const draw = page.locator('.draw-card')
+    const picked = page.locator('.draw-card[aria-pressed=true]')
     const auto = page.locator('.auto-button:enabled')
     // A click can find its button gone because the server has just moved on: try again.
     const press = (target) => target.click({ timeout: 500 }).catch(() => {})
-    if (await draw.count()) await press(draw.first())
+    if ((await draw.count()) && !(await picked.count())) await press(draw.first())
     else if (await auto.count()) await press(auto)
     else if (await primary.and(page.locator(':enabled')).count()) await press(primary)
     await page.waitForTimeout(60)
@@ -184,6 +185,11 @@ async function friendMatch() {
   step('both joined, a third is turned away')
 
   const pages = [a.page, b.page]
+  // The first hint is on whichever phone moves first.
+  const mover = pages[(await isActive(a.page, 0)) ? 0 : 1]
+  await mover.locator('.tutorial[data-step=select] button').click()
+  assert.equal(await mover.locator('.tutorial[data-step=select]').count(), 0, 'a dismissed hint stays away')
+
   for (let i = 0; i < 4; i++) await playTurn(pages, { fight: true })
   await until('A is to move', async () => {
     if (await isActive(a.page, 0)) return true
@@ -206,6 +212,7 @@ async function friendMatch() {
   await b.page.locator('.emote-bubble').waitFor({ state: 'detached' })
   step('emote shown and gone')
 
+  await until('B has nothing left to show', async () => !(await b.page.locator('.dice-overlay').count()))
   await b.context.setOffline(true)
   await b.page.locator('.banner').waitFor()
   await shot(b.page, '10-reconnecting')
@@ -265,6 +272,34 @@ async function friendMatch() {
   step('resignation')
   await a.context.close()
   await b.context.close()
+}
+
+/** A staged match against the bot: the server cannot be told which cards to deal. */
+async function cards() {
+  const g = await phone('G')
+  await g.page.goto('/bot?seed=5&first=0&hand=sabotage,fortify')
+  await inMatch(g.page)
+  const counter = (id) => g.page.locator(`.match .counter[data-id="${id}"]`)
+  const tap = async (id) => {
+    const box = await counter(id).boundingBox()
+    await g.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
+  await g.page.locator('.overview-button').click()
+  await g.page.locator('.card-chip[data-card=sabotage]').click()
+  await shot(g.page, '22-card')
+  await g.page.locator('.card-play').click()
+  await g.page.locator('.aim-banner').waitFor()
+  const victim = await g.page.locator('.match .counter[data-owner="1"]').first().getAttribute('data-id')
+  const units = Number(await counter(victim).getAttribute('data-units'))
+  await shot(g.page, '23-aim')
+  await tap(victim)
+  await until('the sabotage lands', async () => Number(await counter(victim).getAttribute('data-units')) === units - 1)
+  assert.equal(await g.page.locator('.aim-banner').count(), 0)
+  assert.equal(await g.page.locator('.card-chip').count(), 1, 'the card is spent')
+  await g.page.locator('.card-chip[data-card=fortify]').click()
+  assert.ok(await g.page.locator('.card-play').isDisabled(), 'one card a turn')
+  step('played a targeted card')
+  await g.context.close()
 }
 
 async function queue() {
@@ -330,6 +365,7 @@ try {
   step('server up')
   browser = await chromium.launch()
   await friendMatch()
+  await cards()
   await queue()
   await sizes()
   assert.deepEqual(errors, [], 'no page errors')

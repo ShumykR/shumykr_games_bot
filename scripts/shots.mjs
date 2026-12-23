@@ -24,6 +24,8 @@ async function open(width, height) {
     deviceScaleFactor: 2,
     hasTouch: width < 600,
     isMobile: width < 600,
+    // Stills only: without motion the board is current as soon as the dice close.
+    reducedMotion: 'reduce',
   })
   const page = await context.newPage()
   page.on('pageerror', (e) => problems.push(e.message))
@@ -160,6 +162,7 @@ async function playTurn(page, hooks = {}, attacks = 8) {
   if ((await state(page)).drawing) {
     await hooks.draw?.(page)
     await page.locator('.draw-card').first().click()
+    await page.locator('.action-bar .primary').click()
     await settle(page, 80)
   }
 }
@@ -258,9 +261,10 @@ try {
   for (let turn = 0; turn < 10 && !(drawn && played); turn++) {
     const s = await waitForMyTurn(slow)
     if (s.over) break
-    const card = slow.locator('.card-chip:enabled')
+    const card = slow.locator('.card-chip:not(.unusable):is([data-card=assault], [data-card=retreat], [data-card=mobilize])')
     if (!played && (await card.count())) {
       await card.first().click()
+      await slow.locator('.card-play').click()
       await settle(slow, 80)
       await shot(slow, '390-card-played')
       played = true

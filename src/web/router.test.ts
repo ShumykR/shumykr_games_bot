@@ -14,4 +14,20 @@ describe('parseRoute', () => {
     expect(parseRoute('/bot', '')).toEqual({ name: 'bot', map: 'ukraine', seed: null })
     expect(parseRoute('/nothing/here', '')).toEqual({ name: 'home' })
   })
+
+  it('stages a seeded bot match, and only a seeded one', () => {
+    expect(parseRoute('/bot', '?seed=5&first=1&hand=fortify,nonsense,assault,retreat,mobilize')).toMatchObject({
+      name: 'bot',
+      seed: 5,
+      first: 1,
+      hand: ['fortify', 'assault', 'retreat'],
+    })
+    const unseeded = parseRoute('/bot', '?first=1&hand=fortify')
+    expect(unseeded).not.toHaveProperty('hand')
+    expect(unseeded).not.toHaveProperty('first')
+  })
+
+  it('has a rules page', () => {
+    expect(parseRoute('/rules', '')).toEqual({ name: 'rules' })
+  })
 })

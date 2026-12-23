@@ -1,6 +1,7 @@
 import type { Action, GameEvent, GameView, MapDef } from '../../engine/types'
 import { t, tx } from '../i18n'
-import { CardRow, DrawChoice, playable } from './CardRow'
+import { CardIcon } from '../icons'
+import { CardHand } from './CardHand'
 import { ReinforceControls, Stepper } from './ReinforceControls'
 import { canAttackFrom, canFinish, maxMove, remaining, type useMatchUi } from './useMatchUi'
 
@@ -9,13 +10,16 @@ interface Props {
   view: GameView
   match: ReturnType<typeof useMatchUi>
   lastEvent: GameEvent | null
+  /** The card picked in the draw choice, waiting to be confirmed. */
+  picked: number | null
+  openCard: (index: number) => void
   act: (a: Action) => void
   rematch: () => void
   /** No connection: nothing can be sent. */
   locked: boolean
 }
 
-export function ActionBar({ map, view, match, lastEvent, act, rematch, locked }: Props) {
+export function ActionBar({ map, view, match, lastEvent, picked, openCard, act, rematch, locked }: Props) {
   const { ui, step, place, auto } = match
   const name = (id: string) => tx(map.territories.find((x) => x.id === id)!.name)
   const mine = view.current === view.you && view.phase !== 'over'
@@ -29,8 +33,10 @@ export function ActionBar({ map, view, match, lastEvent, act, rematch, locked }:
       if (e?.t === 'attack') return t(e.success ? 'oppAttackWon' : 'oppAttackLost', { to: name(e.to) })
       if (e?.t === 'maneuver') return t('oppManeuver', { from: name(e.from), to: name(e.to) })
       if (e?.t === 'reinforce') return t('oppReinforce')
+      if (e?.t === 'card') return t('oppCard', { card: t(e.card) })
       return t('hintOpponent')
     }
+    if (ui.card) return t('cardSpentLater')
     switch (view.phase) {
       case 'attack':
         if (ui.source) return t('hintPickTarget', { from: name(ui.source) })
@@ -48,25 +54,38 @@ export function ActionBar({ map, view, match, lastEvent, act, rematch, locked }:
   }
 
   const tools = () => {
-    if (mine && view.phase === 'maneuver' && ui.source && ui.dest) {
+    const hand = (folded: boolean) => <CardHand map={map} view={view} folded={folded} onOpen={openCard} />
+    if (mine && view.phase === 'maneuver' && ui.source && ui.dest && !ui.card) {
       const max = maxMove(map, view, ui.source, ui.dest)
-      return <Stepper value={String(ui.count)} label={name(ui.dest)} onStep={step} canLess={ui.count > 1} canMore={ui.count < max} />
+      return (
+        <>
+          <Stepper value={String(ui.count)} label={name(ui.dest)} onStep={step} canLess={ui.count > 1} canMore={ui.count < max} />
+          {hand(true)}
+        </>
+      )
     }
     if (mine && view.phase === 'reinforce') {
       return (
         <>
           <ReinforceControls map={map} focus={ui.focus} added={ui.focus ? (ui.placements[ui.focus] ?? 0) : 0} left={left} done={canFinish(ui, map, view)} onStep={(d) => ui.focus && place(ui.focus, d)} onAuto={auto} />
-          <CardRow view={view} cards={view.hand.filter((c) => playable(view, c))} act={act} />
+          {hand(true)}
         </>
       )
     }
-    if (!view.hand.length && !(mine && (view.assault || view.retreat || view.mobilize))) return <span className="no-cards">{t('noCards')}</span>
-    return <CardRow view={view} cards={view.hand} act={act} />
+    if (drawing) return null
+    return view.hand.length ? hand(false) : <span className="no-cards">{t('noCards')}</span>
   }
+
+  // Effects already bought for this turn.
+  const active = mine ? (['assault', 'retreat'] as const).filter((card) => view[card]) : []
 
   const primary = () => {
     if (view.phase === 'over') return { label: t('playAgain'), run: rematch }
     if (!mine) return { label: t('opponentTurn'), run: null }
+    if (drawing) {
+      if (picked === null) return { label: t('drawPick'), run: null }
+      return { label: t('drawTake', { card: t(drawing[picked]) }), run: () => act({ t: 'pickCard', index: picked }) }
+    }
     switch (view.phase) {
       case 'attack':
         return { label: t('toManeuver'), run: () => act({ t: 'endAttack' }) }
@@ -80,22 +99,22 @@ export function ActionBar({ map, view, match, lastEvent, act, rematch, locked }:
     }
   }
 
-  const button = drawing ? null : primary()
+  const button = primary()
   return (
     <footer className="action-bar">
-      <p className="hint" aria-live="polite">
-        {hint()}
-      </p>
-      {drawing ? (
-        <DrawChoice cards={drawing} act={act} />
-      ) : (
-        <>
-          <div className="tools">{tools()}</div>
-          <button type="button" className={`primary${mine || view.phase === 'over' ? '' : ' waiting'}`} disabled={!button!.run || locked} onClick={() => button!.run?.()}>
-            {button!.label}
-          </button>
-        </>
-      )}
+      <div className="hint" aria-live="polite">
+        {active.map((card) => (
+          <span key={card} className="card-active" data-active={card} title={t('active', { card: t(card) })}>
+            <CardIcon card={card} size={14} />
+            {t(card)}
+          </span>
+        ))}
+        <p>{hint()}</p>
+      </div>
+      <div className="tools">{tools()}</div>
+      <button type="button" className={`primary${mine || view.phase === 'over' ? '' : ' waiting'}`} disabled={!button.run || locked} onClick={() => button.run?.()}>
+        {button.label}
+      </button>
     </footer>
   )
 }

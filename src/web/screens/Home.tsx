@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { RoomInfo } from '../../shared/protocol'
 import { Avatar } from '../avatars'
 import { switchLang, t } from '../i18n'
+import { HelpIcon } from '../icons'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { clearResume, resumeCode } from '../storage'
@@ -41,9 +42,14 @@ export function Home() {
             <Avatar index={profile.avatar} size={34} />
             <span>{profile.nick}</span>
           </button>
-          <button type="button" className="round-button lang-button" aria-label={t('switchLang')} onClick={switchLang}>
-            {t('otherLang')}
-          </button>
+          <span className="home-tools">
+            <button type="button" className="round-button help-button" aria-label={t('howToPlay')} onClick={() => navigate('/rules')}>
+              <HelpIcon />
+            </button>
+            <button type="button" className="round-button lang-button" aria-label={t('switchLang')} onClick={switchLang}>
+              {t('otherLang')}
+            </button>
+          </span>
         </div>
         <h1 className="logo">{t('title')}</h1>
       </div>

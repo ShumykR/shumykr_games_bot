@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { centerOn, clampView, counterSize, limitsFor, openingView, overviewView, zoomAt, type Size, type View } from './viewport'
+import { aimView, badgeScale, counterPx, layoutAt, type Box } from './badges'
+import { centerOn, clampView, COUNTER_MIN, limitsFor, openingView, overviewView, zoomAt, type Size, type View } from './viewport'
 
 const DRAG_THRESHOLD = 8
 const DOUBLE_TAP_MS = 300
@@ -43,16 +44,49 @@ export function useCamera({ map, spacing, land, home, onTap }: Options) {
     const { k, x, y } = view.current
     const box = boxRef.current
     sceneRef.current?.setAttribute('transform', `translate(${x} ${y}) scale(${k})`)
+    placeBadges()
     if (!box || k === lastK.current) return
     lastK.current = k
     // Counters keep their screen size: undo the zoom, then apply the clamped size (drawn for 40 px).
-    box.style.setProperty('--counter-scale', String(counterSize(k, spacing) / 40 / k))
+    // Zoomed out past what full counters fit, they shrink further and show the units only.
+    box.classList.toggle('compact', k * spacing < COUNTER_MIN)
+    box.style.setProperty('--counter-scale', String(counterPx(k, spacing) / 40 / k))
     // The chance badge carries text, so it stops shrinking earlier.
-    box.style.setProperty('--badge-scale', String(Math.max(34, counterSize(k, spacing)) / 40 / k))
+    box.style.setProperty('--badge-scale', String(badgeScale(k, spacing) / k))
     // The region frame thins out with the zoom, or in the overview it would hide whose land it is.
     box.style.setProperty('--frame-width', `${Math.max(3, Math.min(6, k * spacing * 0.12))}px`)
     box.classList.toggle('show-names', k * spacing >= NAMES_SPACING_PX)
     setOverview(k <= overviewView(map, size.current).k * 1.08)
+  }
+
+  /** What lies over the map, relative to it. */
+  const covers = (): Box[] => {
+    const box = boxRef.current!
+    const origin = box.getBoundingClientRect()
+    const over = box.parentElement!.querySelectorAll('.round-button, .aim-banner, .tutorial')
+    return [...over].map((el) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left - origin.left, right: r.right - origin.left, top: r.top - origin.top, bottom: r.bottom - origin.top }
+    })
+  }
+
+  /** Puts each chance badge above or below its counter, so that none hides another. */
+  const placeBadges = () => {
+    const badges = [...(boxRef.current?.querySelectorAll<SVGElement>('.chance') ?? [])]
+    if (!badges.length) return
+    const targets = badges.map((b): [number, number] => [Number(b.dataset.x), Number(b.dataset.y)])
+    const source: [number, number] = [Number(badges[0].dataset.fromX), Number(badges[0].dataset.fromY)]
+    const { below } = layoutAt(view.current, source, targets, spacing, covers())
+    badges.forEach((badge, i) => badge.classList.toggle('below', below[i]))
+  }
+
+  /** Brings a selection and its targets into view, closer if their badges would pile up. */
+  const aim = (source: [number, number], targets: [number, number][]) => {
+    if (!size.current.w) return
+    const next = aimView(view.current, source, targets, map, size.current, spacing, limits(), covers())
+    if (!next) return
+    before.current = null
+    flyTo(next)
   }
 
   const set = (next: View) => {
@@ -94,6 +128,20 @@ export function useCamera({ map, spacing, land, home, onTap }: Options) {
     const middleOf = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2
     const middle: [number, number] = [middleOf(points.map((p) => p[0])), middleOf(points.map((p) => p[1]))]
     flyTo(centerOn(middle, k, map, size.current, limits()))
+  }
+
+  /** Zooms to fit the points into what is left above `covered` pixels and below the map buttons. */
+  const frameOn = (points: [number, number][], covered: number) => {
+    const { w, h } = size.current
+    if (!w) return
+    const xs = points.map((p) => p[0])
+    const ys = points.map((p) => p[1])
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const free = Math.max(80, h - covered)
+    const k = Math.min((w - 48) / (right - left), (free - 16) / (bottom - top), limits().max)
+    before.current = null
+    // Not clamped: a region at the map's edge must still clear the panel.
+    flyTo({ k, x: w / 2 - ((left + right) / 2) * k, y: free / 2 - ((top + bottom) / 2) * k })
   }
 
   /** Like reveal, but the player gets their own view back with restore(). */
@@ -185,5 +233,5 @@ export function useCamera({ map, spacing, land, home, onTap }: Options) {
     },
   }
 
-  return { boxRef, sceneRef, handlers, isOverview, ready, toggleOverview, reveal, follow, restore }
+  return { boxRef, sceneRef, handlers, isOverview, ready, toggleOverview, reveal, follow, restore, frame: frameOn, placeBadges, aim }
 }

@@ -5,6 +5,7 @@ import { MapPicker } from './screens/MapPicker'
 import { Profile } from './screens/Profile'
 import { Queue } from './screens/Queue'
 import { Room } from './screens/Room'
+import { Rules } from './screens/Rules'
 
 export function App() {
   const { route, key } = useRoute()
@@ -13,12 +14,14 @@ export function App() {
       return <MapPicker key={key} mode={route.mode} />
     case 'profile':
       return <Profile />
+    case 'rules':
+      return <Rules />
     case 'room':
       return <Room key={route.code} code={route.code} />
     case 'queue':
       return <Queue key={key} map={route.map} />
     case 'bot':
-      return <Bot key={key} map={route.map} seed={route.seed} />
+      return <Bot key={key} map={route.map} seed={route.seed} first={route.first} hand={route.hand} />
     default:
       return <Home />
   }

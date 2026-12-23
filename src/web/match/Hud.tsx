@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { incomeFor } from '../../engine'
 import { CONFIG } from '../../engine/config'
 import type { GameView, MapDef, Phase, PlayerId } from '../../engine/types'
 import type { PlayerInfo, RoomSnapshot } from '../../shared/protocol'
@@ -8,6 +7,8 @@ import { EmoteArt } from './Emotes'
 import { Avatar } from '../avatars'
 import { phaseKey, t } from '../i18n'
 import { FlagIcon, TroopIcon } from '../icons'
+import { incomeBreakdown } from './income'
+import { IncomeSheet } from './IncomeSheet'
 
 interface CardProps {
   map: MapDef
@@ -15,26 +16,32 @@ interface CardProps {
   seat: PlayerId
   player: PlayerInfo
   emote: SessionUpdate['emote'] | null
+  onIncome: () => void
 }
 
-function PlayerCard({ map, view, seat, player, emote }: CardProps) {
+function PlayerCard({ map, view, seat, player, emote, onIncome }: CardProps) {
   const active = view.current === seat && view.phase !== 'over'
   const territories = Object.values(view.cells).filter((c) => c.owner === seat).length
   return (
-    <div className={`player p${seat}${active ? ' active' : ''}${seat === view.you ? ' me' : ''}`} data-testid={`player-${seat}`}>
+    <button type="button" className={`player p${seat}${active ? ' active' : ''}${seat === view.you ? ' me' : ''}`} data-testid={`player-${seat}`} onClick={onIncome}>
       <Avatar index={player.avatar} size={40} />
       <div className="player-text">
         <div className="nick">
           <span className="marker" />
           <span className="nick-text">{player.nick}</span>
+          {seat !== view.you && view.opponentCards > 0 && (
+            <span className="hand-count" data-count={view.opponentCards} title={t('cardsCount')}>
+              {view.opponentCards}
+            </span>
+          )}
         </div>
         <div className="stats">
           <span title={t('territories')}>
             <FlagIcon size={13} />
             {territories}
           </span>
-          <span title={t('income')}>
-            <TroopIcon size={13} />+{incomeFor(map, view, seat)}
+          <span title={t('income')} className={view.mobilize && view.current === seat ? 'boosted' : ''}>
+            <TroopIcon size={13} />+{incomeBreakdown(map, view, seat).total}
           </span>
         </div>
       </div>
@@ -45,7 +52,7 @@ function PlayerCard({ map, view, seat, player, emote }: CardProps) {
           <EmoteArt emote={emote.emote} size={44} />
         </span>
       )}
-    </div>
+    </button>
   )
 }
 
@@ -76,10 +83,13 @@ interface Props {
 
 export function Hud({ map, room, view, clockOffset, emote }: Props) {
   const steps: Exclude<Phase, 'over'>[] = view.phase === 'draw' ? [...STEPS, 'draw'] : STEPS
+  const [income, setIncome] = useState<PlayerId | null>(null)
+  const card = (seat: PlayerId) =>
+    room.players[seat] && <PlayerCard map={map} view={view} seat={seat} player={room.players[seat]} emote={emote} onIncome={() => setIncome(income === seat ? null : seat)} />
   return (
     <header className="hud">
       <div className="hud-row">
-        {room.players[0] && <PlayerCard map={map} view={view} seat={0} player={room.players[0]} emote={emote} />}
+        {card(0)}
         <div className="round">
           <span>{t('round')}</span>
           <strong>
@@ -87,7 +97,7 @@ export function Hud({ map, room, view, clockOffset, emote }: Props) {
           </strong>
           {room.deadline !== null && view.phase !== 'over' && <Timer deadline={room.deadline} offset={clockOffset} />}
         </div>
-        {room.players[1] && <PlayerCard map={map} view={view} seat={1} player={room.players[1]} emote={emote} />}
+        {card(1)}
       </div>
       <ol className={`phases turn-${view.current}`}>
         {steps.map((phase) => (
@@ -96,6 +106,7 @@ export function Hud({ map, room, view, clockOffset, emote }: Props) {
           </li>
         ))}
       </ol>
+      {income !== null && room.players[income] && <IncomeSheet map={map} view={view} seat={income} nick={room.players[income].nick} onClose={() => setIncome(null)} />}
     </header>
   )
 }

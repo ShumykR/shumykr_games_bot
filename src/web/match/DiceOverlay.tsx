@@ -1,10 +1,7 @@
-import { useEffect } from 'react'
-import type { GameEvent, GameView, MapDef, PlayerId } from '../../engine/types'
+import type { GameView, MapDef, PlayerId } from '../../engine/types'
 import { t, tx } from '../i18n'
 
-export type AttackEvent = Extract<GameEvent, { t: 'attack' }>
-
-const SHOW_MS = 900
+import type { AttackEvent } from './playback'
 
 const PIPS: Record<number, [number, number][]> = {
   1: [[12, 12]],
@@ -55,11 +52,6 @@ interface Props {
 }
 
 export function DiceOverlay({ map, event, view, defender, onDone }: Props) {
-  useEffect(() => {
-    const id = setTimeout(onDone, SHOW_MS)
-    return () => clearTimeout(id)
-  }, [event])
-
   const name = (id: string) => tx(map.territories.find((x) => x.id === id)!.name)
   const good = event.success === (event.player === view.you)
   return (

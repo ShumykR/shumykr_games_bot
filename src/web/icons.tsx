@@ -97,3 +97,29 @@ export const ShareIcon = () => (
     <path {...line} d="M12 15V4m-4 4 4-4 4 4M6 12H5v8h14v-8h-1" />
   </Svg>
 )
+
+export const RegionsIcon = () => (
+  <Svg size={24}>
+    <path {...line} strokeWidth={2.2} d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15" />
+  </Svg>
+)
+
+export const CloseIcon = () => (
+  <Svg size={20}>
+    <path {...line} strokeWidth={3.5} d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+)
+
+export const HelpIcon = () => (
+  <Svg size={24}>
+    <path {...line} strokeWidth={3} d="M8.500 8.500a3.500 3.500 0 1 1 5 3.200c-1.100.6-1.500 1.200-1.500 2.800" />
+    <circle cx="12" cy="19" r="1.900" />
+  </Svg>
+)
+
+export const CardsIcon = () => (
+  <Svg size={24}>
+    <rect x="3" y="6" width="11" height="15" rx="2.500" transform="rotate(-10 8 13)" fill="none" stroke="currentColor" strokeWidth="2.2" />
+    <rect x="10" y="4" width="11" height="15" rx="2.500" transform="rotate(8 15 11)" stroke="currentColor" strokeWidth="1" />
+  </Svg>
+)

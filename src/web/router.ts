@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { MapId } from '../engine/types'
+import { CARD_TYPES, CONFIG } from '../engine/config'
+import type { CardType, MapId, PlayerId } from '../engine/types'
 import { MAP_IDS } from '../maps'
 
 export type PickMode = 'friend' | 'quick' | 'bot'
@@ -8,9 +9,10 @@ export type Route =
   | { name: 'home' }
   | { name: 'new'; mode: PickMode }
   | { name: 'profile' }
+  | { name: 'rules' }
   | { name: 'room'; code: string }
   | { name: 'queue'; map: MapId | 'any' }
-  | { name: 'bot'; map: MapId; seed: number | null }
+  | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
 export function parseRoute(pathname: string, search: string): Route {
   const query = new URLSearchParams(search)
@@ -24,11 +26,22 @@ export function parseRoute(pathname: string, search: string): Route {
     }
     case '/profile':
       return { name: 'profile' }
+    case '/rules':
+      return { name: 'rules' }
     case '/queue':
       return { name: 'queue', map: map ?? 'any' }
     case '/bot': {
       const seed = query.get('seed')
-      return { name: 'bot', map: map ?? MAP_IDS[0], seed: seed === null ? null : Number(seed) }
+      const route = { name: 'bot' as const, map: map ?? MAP_IDS[0], seed: seed === null ? null : Number(seed) }
+      if (seed === null) return route
+      // A seeded match can be staged further, so that a given screen can be shown again.
+      const first = query.get('first')
+      const hand = query.get('hand')?.split(',').filter((c): c is CardType => CARD_TYPES.includes(c as CardType))
+      return {
+        ...route,
+        ...(first === '0' || first === '1' ? { first: Number(first) as PlayerId } : {}),
+        ...(hand?.length ? { hand: hand.slice(0, CONFIG.handLimit) } : {}),
+      }
     }
     default:
       return { name: 'home' }

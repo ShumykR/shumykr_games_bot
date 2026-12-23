@@ -1,10 +1,13 @@
 import { useCallback, useState } from 'react'
 import { attackDice, attackTargets, autoPlacements, defenseDice, winChance } from '../../engine'
-import type { Action, GameView, MapDef } from '../../engine/types'
+import type { Action, CardType, GameView, MapDef } from '../../engine/types'
+import { cardStatus, isTargeted, pickableFor, type TargetedCard } from './cards'
 
 /** What the player has picked on screen but not yet sent. */
 export interface UiState {
   turn: string
+  /** A targeted card waiting for its target. For airborne, `source` is where it starts. */
+  card: TargetedCard | null
   source: string | null
   dest: string | null
   count: number
@@ -13,7 +16,7 @@ export interface UiState {
   focus: string | null
 }
 
-export const EMPTY_UI: UiState = { turn: '', source: null, dest: null, count: 0, placements: {}, focus: null }
+export const EMPTY_UI: UiState = { turn: '', card: null, source: null, dest: null, count: 0, placements: {}, focus: null }
 
 const myTurn = (view: GameView) => view.current === view.you && view.phase !== 'over'
 const capOf = (map: MapDef, id: string) => map.territories.find((t) => t.id === id)?.cap ?? 0
@@ -35,14 +38,20 @@ export function maxMove(map: MapDef, view: GameView, from: string, to: string): 
 export function syncUi(ui: UiState, map: MapDef, view: GameView): UiState {
   const turn = `${view.round}:${view.current}:${view.phase}`
   if (turn !== ui.turn) return { ...EMPTY_UI, turn }
+  if (ui.card) {
+    // The card goes back to the hand once it can no longer be played.
+    if (!view.hand.includes(ui.card) || cardStatus(map, view, ui.card)) return { ...ui, card: null, source: null }
+    if (ui.source && !pickableFor(map, view, ui.card).includes(ui.source)) return { ...ui, source: null }
+    return ui
+  }
   if (ui.source && view.phase === 'attack' && !canAttackFrom(map, view, ui.source)) return { ...ui, source: null }
   return ui
 }
 
 export function targetsOf(ui: UiState, map: MapDef, view: GameView): { id: string; chance: number }[] {
   const from = ui.source
-  if (!from || view.phase !== 'attack' || !myTurn(view)) return []
-  return attackTargets(map, view, from).map((id) => ({ id, chance: winChance(attackDice(view, from), defenseDice(view, id)) }))
+  if (!from || view.phase !== 'attack' || !myTurn(view) || (ui.card && ui.card !== 'airborne')) return []
+  return attackTargets(map, view, from, ui.card === 'airborne').map((id) => ({ id, chance: winChance(attackDice(view, from), defenseDice(view, id)) }))
 }
 
 export function destinationsOf(ui: UiState, map: MapDef, view: GameView): string[] {
@@ -86,9 +95,29 @@ export function stepCount(ui: UiState, map: MapDef, view: GameView, delta: numbe
   return { ...ui, count }
 }
 
+/** Puts a targeted card into targeting mode; anything else leaves the screen as it was. */
+export function startCard(ui: UiState, map: MapDef, view: GameView, card: CardType): UiState {
+  if (!isTargeted(card) || cardStatus(map, view, card)) return ui
+  return { ...ui, card, source: null, dest: null, count: 0 }
+}
+
+/** While a card is being aimed, only its targets react. */
+function tapWithCard(ui: UiState, map: MapDef, view: GameView, card: TargetedCard, id: string | null): { ui: UiState; action?: Action } {
+  if (!id) return { ui }
+  const done = { ...ui, card: null, source: null }
+  if (card === 'airborne') {
+    if (ui.source && targetsOf(ui, map, view).some((t) => t.id === id)) {
+      return { ui: done, action: { t: 'card', card, from: ui.source, target: id } }
+    }
+    return pickableFor(map, view, card).includes(id) ? { ui: { ...ui, source: id === ui.source ? null : id } } : { ui }
+  }
+  return pickableFor(map, view, card).includes(id) ? { ui: done, action: { t: 'card', card, target: id } } : { ui }
+}
+
 /** A tap on a territory, or on the sea when id is null. */
 export function tapTerritory(ui: UiState, map: MapDef, view: GameView, id: string | null): { ui: UiState; action?: Action } {
   if (!myTurn(view)) return { ui }
+  if (ui.card) return tapWithCard(ui, map, view, ui.card, id)
   const clear: UiState = { ...ui, source: null, dest: null, count: 0, focus: null }
 
   if (view.phase === 'attack') {
@@ -130,6 +159,8 @@ export function useMatchUi(map: MapDef, view: GameView) {
     step: (delta: number) => setStored(stepCount(ui, map, view, delta)),
     place: (id: string, delta: 1 | -1) => setStored(placementStep(ui, map, view, id, delta)),
     auto: () => setStored(autoPlace(ui, map, view)),
+    aim: (card: CardType) => setStored(startCard(ui, map, view, card)),
+    cancelCard: () => setStored({ ...ui, card: null, source: null }),
     clear: () => setStored({ ...ui, source: null, dest: null, count: 0, focus: null }),
   }
 }

@@ -3,7 +3,8 @@ import { INK } from './colors'
 
 interface Props {
   owner: PlayerId | null
-  units: number
+  /** Null draws a bare marker, as for units on the march. */
+  units: number | null
   cap: number
   capital: boolean
   fortified: boolean
@@ -27,11 +28,19 @@ export function Counter({ owner, units, cap, capital, fortified, added }: Props)
   return (
     <>
       <Body owner={owner} fill="rgb(0 0 0 / .35)" stroke="none" width={0} dy={3.5} />
+      {fortified && <Body owner={owner} fill="none" stroke="#7be0ff" width={13} />}
       <Body owner={owner} fill={fill} stroke={INK} width={5} />
       <Body owner={owner} fill={fill} stroke="#fff" width={1.8} />
-      <text className="counter-text" y="0.5">
-        {units + added}/{cap}
-      </text>
+      {units !== null && (
+        <>
+          <text className="counter-text full" y="0.5">
+            {units + added}/{cap}
+          </text>
+          <text className="counter-text short" y="1">
+            {units + added}
+          </text>
+        </>
+      )}
       {capital && (
         <g transform="translate(15 -15)">
           <circle r="9" fill={INK} />
@@ -39,9 +48,9 @@ export function Counter({ owner, units, cap, capital, fortified, added }: Props)
         </g>
       )}
       {fortified && (
-        <g transform="translate(-15 -15)">
-          <circle r="9" fill={INK} />
-          <path d="M0-6-5-4v4c0 3 2 5 5 6 3-1 5-3 5-6v-4z" fill="#7be0ff" />
+        <g className="shield" transform="translate(-16 -15) scale(1.2)">
+          <path d="M0-12-11-8v8c0 7 4 11 11 14 7-3 11-7 11-14v-8z" fill="#7be0ff" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+          <path d="M0-7v15" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
         </g>
       )}
       {added > 0 && (

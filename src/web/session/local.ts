@@ -1,6 +1,6 @@
 import { applyAction, createGame, eventsFor, finishTurn, viewFor } from '../../engine'
 import { seededRng } from '../../engine/testRng'
-import { GameError, type Action, type GameEvent, type GameState, type GameView, type MapDef, type MapId, type PlayerId, type Rng } from '../../engine/types'
+import { GameError, type Action, type CardType, type GameEvent, type GameState, type GameView, type MapDef, type MapId, type PlayerId, type Rng } from '../../engine/types'
 import { getMap } from '../../maps'
 import type { Emote, Profile, RoomSnapshot } from '../../shared/protocol'
 import { countAttacks, emptyTallies } from './tally'
@@ -12,13 +12,15 @@ export interface LocalOptions {
   seed?: number
   first?: PlayerId
   opponent?: Profile
+  /** Cards the player starts with, for a staged match. */
+  hand?: CardType[]
 }
 
 const HUMAN: PlayerId = 0
 const BOT: PlayerId = 1
 const MOVE_DELAY = 700
 /** Longer after an attack, so the dice can be read before the next move. */
-const AFTER_ATTACK_DELAY = 1300
+const AFTER_ATTACK_DELAY = 1700
 /** A policy that never ends its turn is cut off here. */
 const MAX_MOVES_PER_TURN = 60
 
@@ -45,6 +47,7 @@ export class LocalSession implements MatchSession {
     this.rng = seededRng(options.seed ?? Math.floor(Math.random() * 2 ** 32))
     this.players = [profile, options.opponent ?? { nick: 'Bot', avatar: 2 }]
     this.state = createGame(this.map, this.rng, options.first)
+    if (options.hand) this.state.hands[HUMAN] = [...options.hand]
   }
 
   subscribe(fn: (u: SessionUpdate) => void): () => void {
