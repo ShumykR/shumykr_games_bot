@@ -24,6 +24,8 @@ const NUDGES: Record<string, [number, number]> = {
   peru: [-7, -4],
   amazonia: [8, -7],
   britain: [0, -27],
+  'europe-east': [8, -9],
+  ukraine: [2, 8],
   balkans: [-12, 14],
   nile: [-10, -1],
   mongolia: [2, -7],
