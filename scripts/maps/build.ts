@@ -9,10 +9,14 @@ import { topology } from 'topojson-server'
 import { presimplify, simplify } from 'topojson-simplify'
 import type { GeometryCollection, MultiPolygon as TopoMultiPolygon, Topology } from 'topojson-specification'
 import type { MapDef } from '../../src/engine/types.ts'
-import type { MapConfig } from './config.ts'
+import { clipRing } from './clip.ts'
+import type { LonLat, MapConfig } from './config.ts'
+import { europe } from './europe.ts'
 import { ukraine } from './ukraine.ts'
+import { usa } from './usa.ts'
+import { world } from './world.ts'
 
-const MAPS: MapConfig[] = [ukraine]
+const MAPS: MapConfig[] = [ukraine, europe, usa, world]
 
 const SOURCE_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson'
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -111,38 +115,91 @@ function pathOf(shape: Shape): string {
     .map((ring) => {
       const points = ring.map(([x, y]) => `${round(x)} ${round(y)}`)
       const unique = points.filter((p, i) => p !== points[(i + 1) % points.length])
-      return `M${unique.join('L')}Z`
+      // Simplification can flatten a tiny ring to nothing.
+      return unique.length < 3 ? '' : `M${unique.join('L')}Z`
     })
     .join('')
 }
 
-async function build(config: MapConfig): Promise<MapDef> {
-  const source = await loadSource(config.source)
+/** Mean of a ring's vertices: enough to tell on which side of a dividing line a polygon lies. */
+function middle(ring: Position[]): LonLat {
+  const sum = ring.reduce(([x, y], [a, b]) => [x + a, y + b], [0, 0])
+  return [sum[0] / ring.length, sum[1] / ring.length]
+}
 
-  // Select and project the source features.
-  const parts = config.territories.flatMap((t) => t.parts)
-  const found = parts.map((part) => {
-    const match = source.features.filter((f) => f.properties?.[config.idProperty] === part)
-    if (!match.length) throw new Error(`${config.id}: no source feature ${part}`)
-    return match.flatMap((f) => polygonsOf(f.geometry as Polygon | MultiPolygon))
-  })
-  const projection = config.projection()
-  const projected: Shape[] = found.map((shape) =>
-    shape.map((polygon) => polygon.map((ring) => ring.map((p) => projection(p as [number, number])!))),
-  )
+/** Rough area in km² of a longitude/latitude polygon. */
+const km2 = (ring: Position[]) => ringArea(ring) * 111.32 ** 2 * Math.cos((middle(ring)[1] * Math.PI) / 180)
 
-  // Frame, drop what is too small to see, and frame again without it.
-  const framed = fit(fit(projected).shapes.map((shape) => dropSmall(shape, config.minArea)))
+/** Source polygons grouped by key, in longitude and latitude. */
+function collect(config: MapConfig, source: FeatureCollection): Map<string, Shape> {
+  const groups = new Map<string, Shape>()
+  for (const f of source.features) {
+    const shape = polygonsOf(f.geometry as Polygon | MultiPolygon)
+    const largest = shape.reduce((a, b) => (ringArea(b[0]) > ringArea(a[0]) ? b : a))
+    const key = config.key ? config.key(f.properties!, middle(largest[0])) : (f.properties?.[config.idProperty!] as string)
+    const kept = config.keep ? shape.filter((polygon) => config.keep!(middle(polygon[0]), key)) : shape
+    if (!kept.length) continue
+    const group = groups.get(key)
+    if (group) group.push(...kept)
+    else groups.set(key, [...kept])
+  }
+  return groups
+}
 
-  // Merge the parts of each territory over a shared topology.
+function mergeTerritories(config: MapConfig, keys: string[], shapes: Shape[], minArea: number) {
   const detailed = topologyOf(
-    framed.shapes.map((shape, i) => multiPolygon(parts[i], shape)),
+    shapes.map((shape, i) => multiPolygon(keys[i], shape)),
     QUANTIZATION,
   )
-  const merged = config.territories.map((t) => {
+  return config.territories.map((t) => {
     const members = detailed.geometries.filter((g) => t.parts.includes(g.id as string))
-    return multiPolygon(t.id, dropSmall(merge(detailed.topo, members).coordinates, config.minArea))
+    return multiPolygon(t.id, dropSmall(merge(detailed.topo, members).coordinates, minArea))
   })
+}
+
+async function build(config: MapConfig): Promise<MapDef> {
+  const groups = collect(config, await loadSource(config.source))
+
+  const parts = config.territories.flatMap((t) => t.parts)
+  const used = new Set(parts)
+  if (config.coverage !== undefined) {
+    const missed = [...groups]
+      .filter(([key]) => !used.has(key))
+      .map(([key, shape]) => [key, Math.round(shape.reduce((sum, polygon) => sum + km2(polygon[0]), 0))] as const)
+      .filter(([, area]) => area >= config.coverage!)
+    if (missed.length) throw new Error(`${config.id}: unassigned ${missed.map(([k, a]) => `${k} (${a} km²)`).join(', ')}`)
+  }
+
+  // Select, project and crop.
+  const project = config.projection()
+  const box = config.crop?.()
+  const keys: string[] = []
+  const projected: Shape[] = []
+  for (const part of parts) {
+    const group = groups.get(part)
+    if (!group) throw new Error(`${config.id}: no source feature ${part}`)
+    const shape = group
+      .map((polygon) => {
+        const rings = polygon.map((ring) => ring.map((p) => project(p as LonLat, part)))
+        return box ? rings.map((ring) => clipRing(ring, box)).filter((ring) => ring.length) : rings
+      })
+      .filter((polygon) => polygon.length)
+    if (!shape.length) continue // cropped away entirely
+    keys.push(part)
+    projected.push(shape)
+  }
+
+  // Frame, drop what is too small to see, frame again without it, and merge over a shared topology.
+  let framed: ReturnType<typeof fit>
+  let merged: Feature<MultiPolygon>[]
+  if (config.dissolve) {
+    const united = mergeTerritories(config, keys, fit(projected).shapes, config.minArea)
+    framed = fit(united.map((f) => f.geometry.coordinates))
+    merged = united.map((f, i) => multiPolygon(f.id as string, framed.shapes[i]))
+  } else {
+    framed = fit(fit(projected).shapes.map((shape) => dropSmall(shape, config.minArea)))
+    merged = mergeTerritories(config, keys, framed.shapes, config.minArea)
+  }
 
   // Simplify and smooth arc by arc: a shared border is one arc, so no gaps can appear.
   const territories = topologyOf(merged)
