@@ -1,5 +1,7 @@
 # Conquest Online Implementation Plan
 
+> **Done. Kept as history:** for the current state see `AGENTS.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A mobile-first web strategy game where two people play Conquest online by link, on four maps, with a secondary offline bot.

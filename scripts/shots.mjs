@@ -2,12 +2,14 @@
 // Usage: node scripts/shots.mjs [output dir]
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const root = fileURLToPath(new URL('..', import.meta.url))
-const out = process.argv[2] ?? '/tmp/claude-0/s/433561940556/scratchpad/shots'
+const out = process.argv[2] ?? join(tmpdir(), 'conquest-shots')
 const SEED = Number(process.env.SEED ?? 5)
 const map = JSON.parse(readFileSync(new URL('../src/maps/ukraine.json', import.meta.url)))
 mkdirSync(out, { recursive: true })

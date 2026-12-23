@@ -6,7 +6,11 @@
 
 ![Головний екран, партія та вибір мапи](docs/images/screens.png)
 
+**Грати:** [у браузері](https://shumykr-games.headbash.workers.dev) або [у Telegram](https://t.me/shumykr_games_bot).
+
 Правила є в самій грі (кнопка «?») і в [описі проєкту](docs/superpowers/specs/2026-12-23-conquest-online-design.md).
+
+Для ШІ-агентів і розробників: [AGENTS.md](AGENTS.md) — будова коду, де що змінювати й чого не ламати.
 
 ## Запуск на своєму комп’ютері
 
