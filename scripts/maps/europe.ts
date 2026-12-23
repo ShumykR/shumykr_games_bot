@@ -85,7 +85,7 @@ export const europe: MapConfig = {
     t('italy-north', 'south', 4, 'Ломбардія', 'Lombardy', 'ITA-N', 'SMR'),
     t('italy-south', 'south', 4, 'Неаполь', 'Naples', 'ITA-S', 'VAT'),
 
-    t('germany-north', 'center', 5, 'Пруссія', 'Prussia', 'DEU-N'),
+    t('germany-north', 'center', 5, 'Саксонія', 'Saxony', 'DEU-N'),
     t('germany-south', 'center', 4, 'Баварія', 'Bavaria', 'DEU-S'),
     t('poland', 'center', 4, 'Польща', 'Poland', 'POL', 'RUS-kaliningrad'),
     t('bohemia', 'center', 3, 'Богемія', 'Bohemia', 'CZE', 'SVK'),
@@ -101,8 +101,8 @@ export const europe: MapConfig = {
 
     t('baltics', 'east', 2, 'Балтія', 'Baltics', 'EST', 'LVA', 'LTU'),
     t('belarus', 'east', 3, 'Білорусь', 'Belarus', 'BLR'),
-    t('ukraine-west', 'east', 3, 'Галичина', 'Galicia', 'UKR-W'),
-    t('ukraine-east', 'east', 4, 'Наддніпрянщина', 'Dnipro Land', 'UKR-E'),
+    t('ukraine-west', 'east', 3, 'Правобережжя', 'Right Bank', 'UKR-W'),
+    t('ukraine-east', 'east', 4, 'Лівобережжя', 'Left Bank', 'UKR-E'),
     t('russia-north', 'east', 3, 'Помор’я', 'Pomorye', 'RUS-north'),
     t('russia-center', 'east', 5, 'Верхня Волга', 'Upper Volga', 'RUS-center'),
     t('russia-volga', 'east', 4, 'Поволжя', 'Volga', 'RUS-volga'),

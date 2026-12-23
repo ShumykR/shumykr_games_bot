@@ -185,7 +185,7 @@ describe('ukraine', () => {
 })
 
 describe.each<[MapId, number, number]>([
-  ['world', 38, 44],
+  ['world', 38, 45],
   ['europe', 32, 38],
   ['usa', 33, 38],
 ])('%s size', (id, min, max) => {

@@ -119,7 +119,8 @@ export const world: MapConfig = {
       'DEU', 'BEL', 'NLD', 'LUX', 'CHE', 'AUT', 'CZE', 'SVK', 'HUN', 'ITA', 'SVN', 'LIE', 'SMR', 'VAT', 'MLT',
     ),
     t('balkans', 'europe', 3, 'Балкани', 'Balkans', 'HRV', 'BIH', 'SRB', 'MNE', 'KOS', 'MKD', 'ALB', 'GRC', 'BGR', 'ROU'),
-    t('europe-east', 'europe', 4, 'Україна', 'Ukraine', 'UKR', 'MDA', 'BLR', 'POL', 'LTU', 'LVA', 'EST', 'RUS-kaliningrad'),
+    t('ukraine', 'europe', 3, 'Україна', 'Ukraine', 'UKR', 'MDA'),
+    t('europe-east', 'europe', 3, 'Балтика', 'Baltic', 'BLR', 'POL', 'LTU', 'LVA', 'EST', 'RUS-kaliningrad'),
 
     t('maghreb', 'africa', 4, 'Магриб', 'Maghreb', 'MAR', 'SAH', 'DZA', 'TUN', 'LBY'),
     t('nile', 'africa', 4, 'Ніл', 'Nile', 'EGY', 'SDN'),
@@ -129,7 +130,7 @@ export const world: MapConfig = {
     ),
     t('congo', 'africa', 4, 'Конго', 'Congo', 'TCD', 'CAF', 'CMR', 'GNQ', 'GAB', 'COG', 'COD', 'AGO'),
     t(
-      'east-africa', 'africa', 5, 'Сафарі', 'Savanna',
+      'east-africa', 'africa', 5, 'Савана', 'Savanna',
       'ETH', 'ERI', 'DJI', 'SOM', 'SOL', 'KEN', 'UGA', 'RWA', 'BDI', 'TZA', 'SDS',
     ),
     t('south-africa', 'africa', 4, 'Калахарі', 'Kalahari', 'ZAF', 'LSO', 'SWZ', 'NAM', 'BWA', 'ZWE', 'ZMB', 'MWI', 'MOZ'),

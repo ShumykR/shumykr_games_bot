@@ -25,8 +25,7 @@ describe.each([ukraine, europe, world])('Crimea on $id', (config) => {
       // Ukraine has Crimea as its own territory; the other maps merge it with Ukrainian land.
       const expected = config.id === 'ukraine' ? 'crimea' : territoryOf(config, kherson)!.id
       expect(territory!.id).toBe(expected)
-      // The Kaliningrad exclave is merged with its neighbours and does not make a territory Russian.
-      expect(territory!.parts.filter((part) => part.startsWith('RUS') && part !== 'RUS-kaliningrad')).toEqual([])
+      expect(territory!.parts.filter((part) => part.startsWith('RUS'))).toEqual([])
     }
   })
 })
