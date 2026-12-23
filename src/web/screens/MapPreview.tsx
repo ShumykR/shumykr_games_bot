@@ -8,7 +8,7 @@ export const MapPreview = memo(function MapPreview({ id }: { id: MapId }) {
   const map = getMap(id)
   const region = new Map(map.regions.map((r, i) => [r.id, i]))
   return (
-    <svg className="map-preview" viewBox={`-20 -20 ${map.width + 40} ${map.height + 40}`} aria-hidden="true">
+    <svg className={`map-preview${map.territories.length > 60 ? ' fine' : ''}`} viewBox={`-20 -20 ${map.width + 40} ${map.height + 40}`} aria-hidden="true">
       <path d={map.territories.map((x) => x.path).join('')} className="preview-coast" />
       {map.territories.map((x) => (
         <g key={x.id}>

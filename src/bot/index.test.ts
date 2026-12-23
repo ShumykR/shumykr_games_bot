@@ -1,31 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { applyAction, createGame, viewFor, type GameState, type MapDef, type PlayerId } from '../engine'
+import { createGame, viewFor, type GameState, type MapDef, type PlayerId } from '../engine'
 import { testMap } from '../engine/testMap'
-import { randomAction } from '../engine/testPlay'
 import { seededRng } from '../engine/testRng'
 import { getMap, MAP_IDS } from '../maps'
 import { chooseAction } from './index'
+import { play, testLegal, testStrength } from './testGames'
 
-const GAMES = 200
-const maps: [string, MapDef][] = [['test grid', testMap], ...MAP_IDS.map((id): [string, MapDef] => [id, getMap(id)])]
-
-/** Plays one game; applyAction throws on any illegal action, which fails the test. */
-function play(map: MapDef, seed: number, bots: PlayerId[], onDecision?: (ms: number) => void): GameState {
-  const rng = seededRng(seed)
-  let s = createGame(map, rng)
-  for (let step = 0; s.phase !== 'over'; step++) {
-    if (step > 2000) throw new Error('game does not end')
-    let action
-    if (bots.includes(s.current)) {
-      const view = viewFor(s, s.current)
-      const start = performance.now()
-      action = chooseAction(map, view, rng)
-      onDecision?.(performance.now() - start)
-    } else action = randomAction(map, s, rng)
-    s = applyAction(map, s, s.current, action, rng).state
-  }
-  return s
-}
+// The World is in world.legal1.test.ts, world.legal2.test.ts and world.strength.test.ts.
+const maps: [string, MapDef][] = [['test grid', testMap], ...MAP_IDS.filter((id) => id !== 'world2').map((id): [string, MapDef] => [id, getMap(id)])]
 
 /** A position on the test grid: everything neutral with 1 unit except what is listed. */
 function position(cells: Record<string, [PlayerId, number]>, patch: Partial<GameState> = {}): GameState {
@@ -94,45 +76,15 @@ describe('chooseAction', () => {
 })
 
 describe.each(maps)('bot on %s', (_, map) => {
-  it(`plays only legal actions over ${GAMES} games against itself`, () => {
-    for (let game = 0; game < GAMES; game++) expect(play(map, game + 1, [0, 1]).phase).toBe('over')
-  }, 120_000)
-
-  it(`beats the random policy in at least 90% of ${GAMES} games`, () => {
-    let wins = 0
-    for (let game = 0; game < GAMES; game++) {
-      const seat = (game % 2) as PlayerId
-      if (play(map, 1000 + game, [seat]).winner === seat) wins++
-    }
-    expect(wins / GAMES).toBeGreaterThanOrEqual(0.9)
-  }, 120_000)
+  testLegal(map)
+  testStrength(map)
 })
 
-/** A 7x7 grid: more territories than the largest planned map. */
-function bigMap(): MapDef {
-  const size = 7
-  const territories = Array.from({ length: size * size }, (_, i) => {
-    const r = Math.floor(i / size)
-    const c = i % size
-    return {
-      ...testMap.territories[0],
-      id: `t${i}`,
-      cap: 5,
-      neighbors: [r > 0 && i - size, r < size - 1 && i + size, c > 0 && i - 1, c < size - 1 && i + 1]
-        .filter((n): n is number => n !== false)
-        .map((n) => `t${n}`),
-      region: `g${r}`,
-    }
-  })
-  const regions = Array.from({ length: size }, (_, i) => ({ id: `g${i}`, name: testMap.name, bonus: 2 }))
-  return { ...testMap, territories, regions }
-}
-
 describe('speed', () => {
-  it('decides in under 50 ms on a 49-territory map', () => {
+  it('decides in under 50 ms on the largest map', () => {
     let slowest = 0
-    const map = bigMap()
-    for (let game = 0; game < 10; game++) play(map, game + 1, [0, 1], (ms) => (slowest = Math.max(slowest, ms)))
+    const largest = MAP_IDS.map(getMap).reduce((a, b) => (b.territories.length > a.territories.length ? b : a))
+    for (let game = 0; game < 10; game++) play(largest, game + 1, [0, 1], (ms) => (slowest = Math.max(slowest, ms)))
     expect(slowest).toBeLessThan(50)
   }, 120_000)
 })

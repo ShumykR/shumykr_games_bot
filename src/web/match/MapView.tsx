@@ -9,6 +9,8 @@ import { SweepFx, TopFx } from './MapFx'
 import type { Frame } from './playback'
 import { holderOf } from './RegionPanel'
 import { seaLinkSegments } from './seaLinks'
+import { counterPx } from './badges'
+import { roomOf, spotsOf } from './spacing'
 import { useCamera } from './useCamera'
 import type { View } from './viewport'
 
@@ -32,15 +34,6 @@ interface Props {
   /** The region picked in the panel. */
   region: string | null
   onTap: (id: string | null) => void
-}
-
-/** Smallest distance between two label points: counters this wide never overlap. */
-function labelSpacing(map: MapDef): number {
-  let best = Infinity
-  map.territories.forEach((a, i) => {
-    for (const b of map.territories.slice(i + 1)) best = Math.min(best, Math.hypot(a.label[0] - b.label[0], a.label[1] - b.label[1]))
-  })
-  return best
 }
 
 /** Haptic ticks and region celebrations, from what changed on the board. */
@@ -73,7 +66,7 @@ const Coast = memo(function Coast({ map }: { map: MapDef }) {
   return (
     <g pointerEvents="none">
       <path d={all} className="shore-glow" />
-      <path d={all} className="land-shadow" transform="translate(0 9)" />
+      <path d={all} className="land-shadow" />
       <path d={all} className="coastline" />
       <defs>
         {map.territories.map((x) => (
@@ -111,7 +104,8 @@ function RegionWon({ map, won }: { map: MapDef; won: { id: string; player: Playe
 }
 
 export function MapView({ map, view, fx, source, dest, targets, destinations, pickable, aiming, placements, focus, region, onTap }: Props) {
-  const spacing = useMemo(() => labelSpacing(map), [map])
+  const spots = useMemo(() => spotsOf(map), [map])
+  const room = useMemo(() => roomOf(map, spots), [map, spots])
   const byId = useMemo(() => new Map(map.territories.map((x) => [x.id, x])), [map])
   const links = useMemo(() => map.seaLinks.map(([a, b]) => ({ a, b, segments: seaLinkSegments(map, a, b) })), [map])
   const regionIndex = useMemo(() => new Map(map.regions.map((r, i) => [r.id, i])), [map])
@@ -122,6 +116,7 @@ export function MapView({ map, view, fx, source, dest, targets, destinations, pi
     let id: string | null = under?.closest('.chance')?.getAttribute('data-id') ?? null
     let best = id ? -1 : HIT_RADIUS
     for (const territory of map.territories) {
+      if (!counterPx(camera.k, spots.get(territory.id)!.spacing, view.capitals.includes(territory.id))) continue
       const d = Math.hypot(territory.label[0] * camera.k + camera.x - x, territory.label[1] * camera.k + camera.y - y)
       if (d <= best) [id, best] = [territory.id, d]
     }
@@ -131,7 +126,10 @@ export function MapView({ map, view, fx, source, dest, targets, destinations, pi
   }
 
   const land = useMemo(() => landPoints(map), [map])
-  const camera = useCamera({ map: { w: map.width, h: map.height }, spacing, land, home: byId.get(view.capitals[view.you])!.label, onTap: hitTest })
+  const camera = useCamera({ map: { w: map.width, h: map.height }, spots, room, land, home: byId.get(view.capitals[view.you])!.label, onTap: hitTest })
+
+  // Capitals go on top: far out, their counters are larger than the room they have.
+  const byDepth = useMemo(() => [...map.territories].sort((a, b) => Number(view.capitals.includes(a.id)) - Number(view.capitals.includes(b.id))), [map, view.capitals[0], view.capitals[1]])
 
   const won = useChanges(map, view)
 
@@ -156,7 +154,7 @@ export function MapView({ map, view, fx, source, dest, targets, destinations, pi
 
   // Bring the targets of a fresh selection into view.
   useEffect(() => {
-    if (source && targets.length) camera.aim(byId.get(source)!.label, targets.map((x) => byId.get(x.id)!.label))
+    if (source && targets.length) camera.aim(source, targets.map((x) => x.id))
   }, [source])
 
   // Badges are placed by the camera; new ones need placing too.
@@ -215,13 +213,13 @@ export function MapView({ map, view, fx, source, dest, targets, destinations, pi
               (id) => id && <path key={id} d={byId.get(id)!.path} className="outline selected" />,
             )}
           </g>
-          {map.territories.map((x) => {
+          {byDepth.map((x) => {
             const cell = view.cells[x.id]
             const added = placements[x.id] ?? 0
             const capital = capitalOwner(x.id)
             return (
               <g key={x.id} transform={`translate(${x.label[0]} ${x.label[1]})`}>
-                <g className="scaled">
+                <g className="scaled spot" data-spot={x.id} data-capital={capital === null ? undefined : ''}>
                   <text className="name" y="32">
                     {tx(x.name)}
                   </text>
@@ -250,8 +248,9 @@ export function MapView({ map, view, fx, source, dest, targets, destinations, pi
           {targets.map(({ id, chance }) => (
             <g key={id} transform={`translate(${byId.get(id)!.label.join(' ')})`}>
               <g className="scaled-badge">
-                <g className="chance" data-id={id} data-chance={Math.round(chance * 100)} data-x={byId.get(id)!.label[0]} data-y={byId.get(id)!.label[1]} data-from-x={byId.get(source!)!.label[0]} data-from-y={byId.get(source!)!.label[1]}>
+                <g className="chance" data-id={id} data-chance={Math.round(chance * 100)} data-from={source!}>
                   <path d="M-23 -43h46a9 9 0 0 1 9 9 9 9 0 0 1-9 9h-18l-5 6-5-6h-18a9 9 0 0 1-9-9 9 9 0 0 1 9-9z" fill="#fff" stroke={INK} strokeWidth="2.5" />
+                  <rect x="-23.5" y="-43" width="47" height="19" rx="9.5" fill="#fff" stroke={INK} strokeWidth="2.5" />
                   <text y="-33.5" fill={chance >= 0.6 ? '#1e7a31' : chance >= 0.4 ? INK : '#c4201c'}>
                     {Math.round(chance * 100)}%
                   </text>

@@ -25,7 +25,7 @@ Node 22. There is no linter or formatter: match the code around you (no semicolo
 
 ```sh
 npm run typecheck            # app, scripts and Worker
-npm test                     # unit tests, 1-2 min; one file: npx vitest run src/engine/rules.test.ts
+npm test                     # unit tests, 2-3 min; one file: npx vitest run src/engine/rules.test.ts
 npm run e2e                  # about 1 min; two phones play online, Telegram (faked), offline. Global Playwright
 npm run dev:server           # the built game with its server on :8787; `npm run dev` adds live reload
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
@@ -70,6 +70,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and
   @BotFather point at it.
+- Do not change the territories of a published map: rooms hold them. Give the new version a new id and keep the old one
+  in `src/maps/legacy` (as `europe` and `world`, replaced by `europe2` and `world2`).
+- The map of Europe has no Russia. Europe and the World are not distorted, and countries are merged only if tiny.
 - Crimea with Sevastopol belongs to Ukraine on every map (tested). On the map of Ukraine only Kyiv has cap 5.
 - Phones first: works at 360×640, touch targets of 44 px, insets through `--safe-*` and height through
   `--screen-height` (Telegram overrides both). Players differ by shape, not only by colour.

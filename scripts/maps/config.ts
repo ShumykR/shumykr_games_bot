@@ -40,6 +40,8 @@ export interface MapConfig {
   dissolve?: boolean
   /** Unassigned source keys with at least this area (km²) fail the build. */
   coverage?: number
+  /** Longer side of the frame in map units, 1000 unless given. Coordinates keep one decimal. */
+  longSide?: number
   /** Visvalingam threshold: triangle area in frame units² below which a vertex is removed. */
   simplify: number
   /** Islands and slivers smaller than this (frame units²) are dropped. */

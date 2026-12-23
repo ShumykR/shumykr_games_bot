@@ -33,3 +33,7 @@ describe.each([ukraine, europe, world])('Crimea on $id', (config) => {
 it('usa has no Crimea', () => {
   for (const source of crimea) expect(territoryOf(usa, source)).toBeUndefined()
 })
+
+it('europe has no part of Russia', () => {
+  expect(europe.territories.flatMap((t) => t.parts).filter((part) => part.startsWith('RUS'))).toEqual([])
+})

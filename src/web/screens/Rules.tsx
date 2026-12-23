@@ -7,7 +7,7 @@ import { Screen } from './Screen'
 
 const SECTIONS: [TextKey, TextKey[]][] = [
   ['ruleGoalTitle', ['ruleGoal']],
-  ['ruleTurnTitle', ['ruleAttack', 'ruleAttackLimit', 'ruleManeuver', 'ruleReinforce', 'ruleCatchUp']],
+  ['ruleTurnTitle', ['ruleAttack', 'ruleAttackLimit', 'ruleLargeMap', 'ruleManeuver', 'ruleReinforce', 'ruleCatchUp']],
   ['ruleCapitalTitle', ['ruleCapital']],
   ['ruleCardsTitle', ['ruleCards']],
   ['ruleOnlineTitle', ['ruleOnline']],
@@ -16,12 +16,19 @@ const SECTIONS: [TextKey, TextKey[]][] = [
 const ATTACK = [2, 3, 4, 5, 6]
 const DEFENSE = [1, 2, 3, 4, 5, 6]
 
+const attackRows = (rows: readonly { fromRound: number; attacks: number }[]) =>
+  rows.map((row) => t('ruleAttackRow', { round: row.fromRound, n: row.attacks })).join(', ')
+
 export function RulesContent() {
+  const large = CONFIG.largeMap
   const params = {
     rounds: CONFIG.maxRounds,
     penalty: CONFIG.capitalLossPenalty,
     limit: CONFIG.handLimit,
-    attacks: CONFIG.attackSchedule.map((row) => t('ruleAttackRow', { round: row.fromRound, n: row.attacks })).join(', '),
+    attacks: attackRows(CONFIG.attackSchedule),
+    largeFrom: large.fromTerritories,
+    largeAttacks: attackRows(large.attackSchedule),
+    largeFirst: large.firstTurnAttacks,
     first: CONFIG.firstTurnAttacks,
     capitalAttacks: CONFIG.capitalCaptureAttacks,
     behind: CONFIG.catchUpTerritories,

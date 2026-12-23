@@ -55,15 +55,17 @@ export function contextOf(g: Graph, view: GameView, w: Weights): Context {
 /** Value of a position for the bot: higher is better. */
 export function evaluate(c: Context, b: Board): number {
   const { g, me, w, capitals } = c
+  const { owner, units: unitsAt } = b
+  const { region, neighbors } = g
   const count = [0, 0]
   const units = [0, 0]
   const held = [new Array<number>(g.regionSize.length).fill(0), new Array<number>(g.regionSize.length).fill(0)]
-  for (let t = 0; t < b.owner.length; t++) {
-    const p = b.owner[t]
+  for (let t = 0; t < owner.length; t++) {
+    const p = owner[t]
     if (p === NEUTRAL) continue
     count[p]++
-    units[p] += b.units[t]
-    if (g.region[t] >= 0) held[p][g.region[t]]++
+    units[p] += unitsAt[t]
+    if (region[t] >= 0) held[p][region[t]]++
   }
   if (count[1 - me] === 0) return 1000
   if (count[me] === 0) return -1000
@@ -84,13 +86,17 @@ export function evaluate(c: Context, b: Board): number {
   }
 
   // What can be taken: by the opponent next, and by us on the turn after.
-  for (let t = 0; t < b.owner.length; t++) {
-    const p = b.owner[t]
+  for (let t = 0; t < owner.length; t++) {
+    const p = owner[t]
     const attacker = p === NEUTRAL ? me : 1 - p
     const weight = attacker === me ? w.chance : c.threat
     if (weight === 0) continue
     let strongest = 0
-    for (const n of g.neighbors[t]) if (b.owner[n] === attacker && b.units[n] > strongest) strongest = b.units[n]
+    const around = neighbors[t]
+    for (let i = 0; i < around.length; i++) {
+      const n = around[i]
+      if (owner[n] === attacker && unitsAt[n] > strongest) strongest = unitsAt[n]
+    }
     if (strongest < CONFIG.minAttackUnits) continue
 
     let stake = c.territory

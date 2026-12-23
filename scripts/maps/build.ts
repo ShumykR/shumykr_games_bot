@@ -62,8 +62,8 @@ function dropSmall(shape: Shape, minArea: number): Shape {
     .map((polygon) => polygon.filter((ring, i) => i === 0 || ringArea(ring) >= minArea))
 }
 
-/** Scales the shapes into a frame whose longer side is LONG_SIDE. */
-function fit(shapes: Shape[]): { shapes: Shape[]; width: number; height: number } {
+/** Scales the shapes into a frame with the given longer side. */
+function fit(shapes: Shape[], longSide: number): { shapes: Shape[]; width: number; height: number } {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const [x, y] of shapes.flat(3)) {
     x0 = Math.min(x0, x)
@@ -71,7 +71,7 @@ function fit(shapes: Shape[]): { shapes: Shape[]; width: number; height: number 
     x1 = Math.max(x1, x)
     y1 = Math.max(y1, y)
   }
-  const scale = (LONG_SIDE - 2 * MARGIN) / Math.max(x1 - x0, y1 - y0)
+  const scale = (longSide - 2 * MARGIN) / Math.max(x1 - x0, y1 - y0)
   const move = ([x, y]: Position): Position => [(x - x0) * scale + MARGIN, (y - y0) * scale + MARGIN]
   return {
     shapes: shapes.map((shape) => shape.map((polygon) => polygon.map((ring) => ring.map(move)))),
@@ -172,6 +172,7 @@ async function build(config: MapConfig): Promise<MapDef> {
 
   // Select, project and crop.
   const project = config.projection()
+  const longSide = config.longSide ?? LONG_SIDE
   const box = config.crop?.()
   const keys: string[] = []
   const projected: Shape[] = []
@@ -193,11 +194,11 @@ async function build(config: MapConfig): Promise<MapDef> {
   let framed: ReturnType<typeof fit>
   let merged: Feature<MultiPolygon>[]
   if (config.dissolve) {
-    const united = mergeTerritories(config, keys, fit(projected).shapes, config.minArea)
-    framed = fit(united.map((f) => f.geometry.coordinates))
+    const united = mergeTerritories(config, keys, fit(projected, longSide).shapes, config.minArea)
+    framed = fit(united.map((f) => f.geometry.coordinates), longSide)
     merged = united.map((f, i) => multiPolygon(f.id as string, framed.shapes[i]))
   } else {
-    framed = fit(fit(projected).shapes.map((shape) => dropSmall(shape, config.minArea)))
+    framed = fit(fit(projected, longSide).shapes.map((shape) => dropSmall(shape, config.minArea)), longSide)
     merged = mergeTerritories(config, keys, framed.shapes, config.minArea)
   }
 

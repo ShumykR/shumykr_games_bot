@@ -338,19 +338,20 @@ button:disabled {
 .shore-glow {
   fill: none;
   stroke: var(--shore);
-  stroke-width: 18px;
+  stroke-width: calc(18px * var(--lines, 1));
 }
 
 .land-shadow {
+  transform: translateY(calc(9px * var(--shadow, 1)));
   fill: #5fb3ae;
   stroke: #5fb3ae;
-  stroke-width: 7px;
+  stroke-width: calc(7px * var(--lines, 1));
 }
 
 .coastline {
   fill: var(--ink);
   stroke: var(--ink);
-  stroke-width: 8px;
+  stroke-width: calc(8px * var(--lines, 1));
 }
 
 .land {
@@ -359,14 +360,14 @@ button:disabled {
 
 .region-frame {
   fill: none;
-  stroke-width: var(--frame-width, 6px);
+  stroke-width: calc(var(--frame-width, 6px) * var(--lines, 1));
   opacity: 0.65;
 }
 
 .border {
   fill: none;
   stroke: var(--ink);
-  stroke-width: 2px;
+  stroke-width: calc(2px * var(--lines, 1));
 }
 
 .sea-link line {
@@ -375,13 +376,13 @@ button:disabled {
 
 .sea-link-edge {
   stroke: var(--ink);
-  stroke-width: 7px;
+  stroke-width: calc(7px * var(--lines, 1));
   stroke-dasharray: 7 9;
 }
 
 .sea-link-dash {
   stroke: #fff;
-  stroke-width: 3px;
+  stroke-width: calc(3px * var(--lines, 1));
   stroke-dasharray: 7 9;
 }
 
@@ -428,6 +429,10 @@ button:disabled {
   transform: scale(var(--counter-scale, 1));
 }
 
+.spot.gone {
+  display: none;
+}
+
 .scaled-badge {
   transform: scale(var(--badge-scale, 1));
 }
@@ -452,7 +457,7 @@ button:disabled {
   display: none;
 }
 
-.compact .map-svg .counter-text.short {
+.map-svg .compact .counter-text.short {
   display: inline;
   font-size: 25px;
 }
@@ -474,7 +479,7 @@ button:disabled {
   paint-order: stroke;
 }
 
-.show-names .name {
+.map-svg .named .name {
   display: inline;
 }
 
@@ -1265,6 +1270,14 @@ button:disabled {
   fill-opacity: 0.55;
   stroke: var(--ink);
   stroke-width: 1px;
+}
+
+.map-preview.fine .preview-coast {
+  stroke-width: 2.5px;
+}
+
+.map-preview.fine .preview-land {
+  stroke-width: 0.5px;
 }
 
 .map-preview .any-mark {
@@ -2122,12 +2135,32 @@ input {
   color: var(--ink);
 }
 
-.chance.below path {
+.chance[data-side='below'] path {
   transform: scaleY(-1);
 }
 
-.chance.below text {
+.chance[data-side='below'] text {
   transform: translateY(67px);
+}
+
+/* Beside its counter the badge is a plain pill. */
+.chance rect,
+.chance[data-side='left'] path,
+.chance[data-side='right'] path {
+  display: none;
+}
+
+.chance[data-side='left'] rect,
+.chance[data-side='right'] rect {
+  display: inline;
+}
+
+.chance[data-side='left'] :is(rect, text) {
+  transform: translate(-46px, 33.5px);
+}
+
+.chance[data-side='right'] :is(rect, text) {
+  transform: translate(46px, 33.5px);
 }
 
 /* HUD extras */
@@ -2480,7 +2513,7 @@ button.player.p1 {
   transform: scale(0.7);
 }
 
-.compact .traveller {
+.far .traveller {
   transform: scale(1);
 }
 

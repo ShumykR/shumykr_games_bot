@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { MapId } from '../engine'
 import { seededRng } from '../engine/testRng'
 import { getMap } from '../maps'
 import type { Profile, ServerMsg } from '../shared/protocol'
-import { EXPIRY_MS, RoomCore, TURN_MS, type Out } from './RoomCore'
+import { EXPIRY_MS, LARGE_MAP_TURN_MS, RoomCore, TURN_MS, type Out } from './RoomCore'
 import { randomAction } from '../engine/testPlay'
 
 const T0 = 1_000_000
@@ -373,5 +374,28 @@ describe('info', () => {
     expect(core.info()).toEqual({ status: 'waiting', mapId: 'ukraine', host: ann })
     core.join(TOKENS[1], bob, T0, seededRng(1))
     expect(core.info()).toEqual({ status: 'playing', mapId: 'ukraine', host: ann })
+  })
+})
+
+describe('maps', () => {
+  const play = (mapId: MapId) => {
+    const rng = seededRng(4)
+    const core = RoomCore.create('ABC234', mapId, T0)
+    core.join(TOKENS[0], ann, T0, rng)
+    core.join(TOKENS[1], bob, T0, rng)
+    return { core, rng }
+  }
+
+  it('lets a match on a replaced map go on after a deployment', () => {
+    const { core, rng } = play('world')
+    const later = RoomCore.fromJSON(JSON.parse(JSON.stringify(core.toJSON())))
+    const { current } = later.toJSON().game!
+    later.handle(current, { t: 'action', version: later.toJSON().version, action: { t: 'endAttack' } }, T0 + 1, rng)
+    expect(later.toJSON()).toMatchObject({ mapId: 'world', game: { phase: 'maneuver' }, deadline: T0 + TURN_MS })
+  })
+
+  it('gives more time for a turn on the World', () => {
+    expect(play('world2').core.toJSON().deadline).toBe(T0 + LARGE_MAP_TURN_MS)
+    expect(play('europe2').core.toJSON().deadline).toBe(T0 + TURN_MS)
   })
 })

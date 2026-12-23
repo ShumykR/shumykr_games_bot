@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MapDef, TerritoryDef } from '../../engine/types'
+import { ALL_MAP_IDS, getMap } from '../../maps'
 import { seaLinkSegments } from './seaLinks'
 
 const square = (id: string, x: number, y: number, size = 20): TerritoryDef => ({
@@ -33,5 +34,14 @@ describe('seaLinkSegments', () => {
     expect(west[1][0]).toBeLessThan(0)
     expect(east[0][0]).toBe(190)
     expect(east[1][0]).toBeGreaterThan(200)
+  })
+
+  it('is quick on every map: a match cannot open before it is done', () => {
+    for (const id of ALL_MAP_IDS) {
+      const real = getMap(id)
+      const start = performance.now()
+      for (const [a, b] of real.seaLinks) seaLinkSegments(real, a, b)
+      expect(performance.now() - start, id).toBeLessThan(500)
+    }
   })
 })

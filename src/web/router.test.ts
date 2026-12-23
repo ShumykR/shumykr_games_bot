@@ -15,6 +15,11 @@ describe('parseRoute', () => {
     expect(parseRoute('/nothing/here', '')).toEqual({ name: 'home' })
   })
 
+  it('leads links to a replaced map to the new one', () => {
+    expect(parseRoute('/bot', '?map=world')).toMatchObject({ map: 'world2' })
+    expect(parseRoute('/queue', '?map=europe')).toEqual({ name: 'queue', map: 'europe2' })
+  })
+
   it('stages a seeded bot match, and only a seeded one', () => {
     expect(parseRoute('/bot', '?seed=5&first=1&hand=fortify,nonsense,assault,retreat,mobilize')).toMatchObject({
       name: 'bot',

@@ -19,6 +19,9 @@ const PAN_MARGIN = 32
 export const COUNTER_MIN = 24
 export const COUNTER_MAX = 40
 
+/** Pixels between two labels at which full counters and most names fit. */
+const NAMED_SPACING = 96
+
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 /** Counter diameter in pixels. `spacing` is the smallest distance between two label points, in map units. */
@@ -36,8 +39,9 @@ function openingScale(map: Size, vp: Size, spacing: number) {
   return Math.max(fitScale(map, vp), (COUNTER_MAX + 4) / spacing, Math.min((vp.h * 0.92) / map.h, 0.85))
 }
 
-export function limitsFor(map: Size, vp: Size, spacing: number): Limits {
-  return { min: fitScale(map, vp), max: Math.max(1.6, openingScale(map, vp, spacing) * 2.5) }
+/** `tightest` is the smallest spacing on the map, where it differs from the one a match opens at. */
+export function limitsFor(map: Size, vp: Size, spacing: number, tightest = spacing): Limits {
+  return { min: fitScale(map, vp), max: Math.max(1.6, openingScale(map, vp, spacing) * 2.5, NAMED_SPACING / tightest) }
 }
 
 function clampAxis(offset: number, content: number, screen: number) {
@@ -63,7 +67,7 @@ const PLACES = 12
  * is land while `focus` stays visible. `land` is an even sample of the map's land, see land.ts.
  */
 export function openingView(map: Size, vp: Size, focus: [number, number], spacing: number, land: [number, number][] = []): View {
-  const limits = limitsFor(map, vp, spacing)
+  const limits = limitsFor(map, vp, spacing) // The opening is always within these.
   const centred = centerOn(focus, openingScale(map, vp, spacing), map, vp, limits)
   if (!land.length) return centred
   const { k } = centred

@@ -22,6 +22,18 @@ export const CONFIG = {
   ],
   /** The very first turn of the game. */
   firstTurnAttacks: 2,
+  /** Maps with at least this many territories start with more land and allow more attacks. */
+  largeMap: {
+    fromTerritories: 60,
+    startTerritoriesFirst: 16,
+    startTerritoriesSecond: 16,
+    attackSchedule: [
+      { fromRound: 1, attacks: 5 },
+      { fromRound: 5, attacks: 6 },
+      { fromRound: 8, attacks: 8 },
+    ],
+    firstTurnAttacks: 2,
+  },
   /** Extra attacks for taking the enemy's capital from them. */
   capitalCaptureAttacks: 1,
   minAttackUnits: 2,
@@ -45,6 +57,9 @@ export const CONFIG = {
   sabotageDamage: 1,
   mobilizeBonus: 2,
 } as const
+
+/** The numbers that depend on the size of the map. */
+export const sizeRules = (territories: number) => (territories >= CONFIG.largeMap.fromTerritories ? CONFIG.largeMap : CONFIG)
 
 /** Cards are drawn at random from this set, each equally likely. */
 export const CARD_TYPES: readonly CardType[] = ['assault', 'airborne', 'fortify', 'sabotage', 'mobilize', 'retreat']

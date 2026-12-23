@@ -1,4 +1,4 @@
-import { CONFIG } from './config'
+import { CONFIG, sizeRules } from './config'
 import { other, rings } from './rules'
 import type { Cell, GameState, MapDef, PlayerId, Rng } from './types'
 
@@ -32,6 +32,7 @@ function capitalPairs(map: MapDef): [string, string][] {
 
 export function createGame(map: MapDef, rng: Rng, first?: PlayerId): GameState {
   const starter: PlayerId = first ?? (rng() < 0.5 ? 0 : 1)
+  const rules = sizeRules(map.territories.length)
   const pairs = capitalPairs(map)
   const [a, b] = shuffle(pairs[Math.floor(rng() * pairs.length)], rng)
   const capitals: [string, string] = [a, b]
@@ -48,7 +49,7 @@ export function createGame(map: MapDef, rng: Rng, first?: PlayerId): GameState {
     rng,
   )
   for (const player of [starter, other(starter)]) {
-    const total = player === starter ? CONFIG.startTerritoriesFirst : CONFIG.startTerritoriesSecond
+    const total = player === starter ? rules.startTerritoriesFirst : rules.startTerritoriesSecond
     for (const t of rest.splice(0, total - 1)) cells[t.id] = { owner: player, units: Math.min(CONFIG.startUnits, t.cap) }
     cells[capitals[player]] = { owner: player, units: CONFIG.capitalUnits }
   }
@@ -59,7 +60,7 @@ export function createGame(map: MapDef, rng: Rng, first?: PlayerId): GameState {
     first: starter,
     current: starter,
     phase: 'attack',
-    attacksLeft: CONFIG.firstTurnAttacks,
+    attacksLeft: rules.firstTurnAttacks,
     cells,
     capitals,
     capitalClaimed: [false, false],

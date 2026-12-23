@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { aimView, badgeScale, counterPx, layoutAt, type Box } from './badges'
-import { centerOn, clampView, COUNTER_MIN, limitsFor, openingView, overviewView, zoomAt, type Size, type View } from './viewport'
+import { aimView, counterPx, layoutAt, type Box } from './badges'
+import type { Room, Spot } from './spacing'
+import { centerOn, clampView, COUNTER_MAX, COUNTER_MIN, limitsFor, openingView, overviewView, zoomAt, type Size, type View } from './viewport'
 
 const DRAG_THRESHOLD = 8
 const DOUBLE_TAP_MS = 300
 /** Below this many pixels between neighbouring labels, territory names would collide. */
 const NAMES_SPACING_PX = 82
+/** Average width of a letter in a name, in pixels. */
+const LETTER_PX = 6.6
+/** With less than this between the tightest labels, lines get thinner, or they would hide the land. */
+const FULL_LINES_PX = 13
 
 interface Options {
   map: Size
-  spacing: number
+  /** By territory. */
+  spots: Map<string, Spot>
+  room: Room
   /** Sample of the map's land, so that the opening view shows land rather than sea. */
   land: [number, number][]
   /** Where the opening zoom looks: the player's capital. */
@@ -22,7 +29,8 @@ interface Options {
  * Pan and zoom of the map. The camera lives in refs and writes straight to the DOM,
  * so dragging does not re-render React.
  */
-export function useCamera({ map, spacing, land, home, onTap }: Options) {
+export function useCamera({ map, spots, room, land, home, onTap }: Options) {
+  const spacing = room.typical
   const boxRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<SVGGElement>(null)
   const view = useRef<View>({ k: 1, x: 0, y: 0 })
@@ -37,7 +45,7 @@ export function useCamera({ map, spacing, land, home, onTap }: Options) {
   const [isOverview, setOverview] = useState(false)
   const [ready, setReady] = useState(false)
 
-  const limits = () => limitsFor(map, size.current, spacing)
+  const limits = () => limitsFor(map, size.current, spacing, room.tightest)
 
   const paint = () => {
     frame.current = 0
@@ -47,15 +55,24 @@ export function useCamera({ map, spacing, land, home, onTap }: Options) {
     placeBadges()
     if (!box || k === lastK.current) return
     lastK.current = k
-    // Counters keep their screen size: undo the zoom, then apply the clamped size (drawn for 40 px).
-    // Zoomed out past what full counters fit, they shrink further and show the units only.
-    box.classList.toggle('compact', k * spacing < COUNTER_MIN)
-    box.style.setProperty('--counter-scale', String(counterPx(k, spacing) / 40 / k))
-    // The chance badge carries text, so it stops shrinking earlier.
-    box.style.setProperty('--badge-scale', String(badgeScale(k, spacing) / k))
+    // Counters keep their screen size: undo the zoom, then apply the size there is room for (drawn for 40 px).
+    // Zoomed out past what a full counter fits, it shows the units only, and then goes.
+    for (const el of box.querySelectorAll<SVGGElement>('.spot')) {
+      const own = spots.get(el.dataset.spot!)!.spacing
+      const px = counterPx(k, own, el.dataset.capital !== undefined)
+      el.style.setProperty('--counter-scale', String(px / COUNTER_MAX / k))
+      el.classList.toggle('compact', k * own < COUNTER_MIN)
+      el.classList.toggle('gone', px === 0)
+      const letters = el.querySelector('.name')?.textContent?.length ?? 0
+      el.classList.toggle('named', k * own >= Math.max(NAMES_SPACING_PX, letters * LETTER_PX))
+    }
+    // Effects are drawn at one size over the whole map.
+    box.classList.toggle('far', k * spacing < COUNTER_MIN)
+    box.style.setProperty('--counter-scale', String(Math.max(COUNTER_MIN, counterPx(k, spacing)) / COUNTER_MAX / k))
+    box.style.setProperty('--shadow', String(Math.min(1, 1.2 / k)))
+    box.style.setProperty('--lines', String(Math.max(0.3, Math.min(1, (k * room.tightest) / FULL_LINES_PX))))
     // The region frame thins out with the zoom, or in the overview it would hide whose land it is.
     box.style.setProperty('--frame-width', `${Math.max(3, Math.min(6, k * spacing * 0.12))}px`)
-    box.classList.toggle('show-names', k * spacing >= NAMES_SPACING_PX)
     setOverview(k <= overviewView(map, size.current).k * 1.08)
   }
 
@@ -70,20 +87,19 @@ export function useCamera({ map, spacing, land, home, onTap }: Options) {
     })
   }
 
-  /** Puts each chance badge above or below its counter, so that none hides another. */
+  /** Puts each chance badge above, below or beside its counter, so that none hides another. */
   const placeBadges = () => {
     const badges = [...(boxRef.current?.querySelectorAll<SVGElement>('.chance') ?? [])]
     if (!badges.length) return
-    const targets = badges.map((b): [number, number] => [Number(b.dataset.x), Number(b.dataset.y)])
-    const source: [number, number] = [Number(badges[0].dataset.fromX), Number(badges[0].dataset.fromY)]
-    const { below } = layoutAt(view.current, source, targets, spacing, covers())
-    badges.forEach((badge, i) => badge.classList.toggle('below', below[i]))
+    const { sides, scale } = layoutAt(view.current, spots.get(badges[0].dataset.from!)!, badges.map((b) => spots.get(b.dataset.id!)!), covers())
+    boxRef.current!.style.setProperty('--badge-scale', String(scale / view.current.k))
+    badges.forEach((badge, i) => (badge.dataset.side = sides[i]))
   }
 
   /** Brings a selection and its targets into view, closer if their badges would pile up. */
-  const aim = (source: [number, number], targets: [number, number][]) => {
+  const aim = (source: string, targets: string[]) => {
     if (!size.current.w) return
-    const next = aimView(view.current, source, targets, map, size.current, spacing, limits(), covers())
+    const next = aimView(view.current, spots.get(source)!, targets.map((id) => spots.get(id)!), map, size.current, limits(), covers())
     if (!next) return
     before.current = null
     flyTo(next)

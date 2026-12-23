@@ -1,4 +1,4 @@
-export { CARD_TYPES, CONFIG } from './config'
+export { CARD_TYPES, CONFIG, sizeRules } from './config'
 export { winChance } from './odds'
 export { applyAction, catchUpIncome, attackDice, attackTargets, autoPlacements, defenseDice, finishTurn, forfeit, incomeFor, incomeParts, scheduledAttacks, type IncomeParts } from './rules'
 export { createGame } from './setup'

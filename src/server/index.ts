@@ -1,6 +1,6 @@
 /** The Worker: routes the API to Durable Objects, everything else to the built web app. */
 import type { MapId } from '../engine'
-import { MAP_IDS } from '../maps'
+import { ALL_MAP_IDS } from '../maps'
 import { MAX_MESSAGE_BYTES, parseCreateRoom } from '../shared/validate'
 import { botInfo, webhook } from './bot'
 import type { Env } from './env'
@@ -24,7 +24,7 @@ export default {
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
-      const body = parseCreateRoom(await request.text(), MAP_IDS)
+      const body = parseCreateRoom(await request.text(), ALL_MAP_IDS)
       return body ? Response.json({ code: await createRoom(env, body.mapId) }) : status(400, 'bad request')
     }
 
@@ -48,7 +48,7 @@ export default {
     if (room) return env.ROOMS.get(env.ROOMS.idFromName(room[1].toUpperCase())).fetch(request)
 
     const map = url.searchParams.get('map') ?? 'any'
-    if (map !== 'any' && !MAP_IDS.includes(map as MapId)) return status(400, 'unknown map')
+    if (map !== 'any' && !ALL_MAP_IDS.includes(map as MapId)) return status(400, 'unknown map')
     return env.QUEUE.get(env.QUEUE.idFromName('queue')).fetch(request)
   },
 } satisfies ExportedHandler<Env>

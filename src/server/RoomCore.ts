@@ -3,6 +3,8 @@
  * Pure: time and randomness are passed in, and outgoing messages are returned per seat.
  */
 import {
+  CONFIG,
+  sizeRules,
   applyAction,
   createGame,
   eventsFor,
@@ -21,6 +23,10 @@ import { getMap } from '../maps'
 import type { ClientMsg, Profile, RoomInfo, RoomSnapshot, ServerMsg } from '../shared/protocol'
 
 export const TURN_MS = 90_000
+/** On a large map a turn has more attacks. */
+export const LARGE_MAP_TURN_MS = 120_000
+
+const turnMs = (mapId: MapId) => (sizeRules(getMap(mapId).territories.length) === CONFIG.largeMap ? LARGE_MAP_TURN_MS : TURN_MS)
 export const EXPIRY_MS = 60 * 60 * 1000 // unstarted and finished rooms
 const TIMEOUTS_TO_FORFEIT = 3
 const EMOTE_GAP_MS = 1000
@@ -189,7 +195,7 @@ export class RoomCore {
       d.deadline = null
       d.expiresAt = now + EXPIRY_MS
     } else if (newTurn) {
-      d.deadline = now + TURN_MS
+      d.deadline = now + turnMs(d.mapId)
     }
   }
 
@@ -197,7 +203,7 @@ export class RoomCore {
     const { d } = this
     d.game = createGame(getMap(d.mapId), rng, first)
     d.version++
-    d.deadline = now + TURN_MS
+    d.deadline = now + turnMs(d.mapId)
     d.expiresAt = null
     d.missed = [0, 0]
     d.rematch = [false, false]

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CARD_TYPES, CONFIG } from '../engine/config'
 import type { CardType, MapId, PlayerId } from '../engine/types'
-import { MAP_IDS } from '../maps'
+import { currentMapId, MAP_IDS } from '../maps'
 
 export type PickMode = 'friend' | 'quick' | 'bot'
 
@@ -16,7 +16,7 @@ export type Route =
 
 export function parseRoute(pathname: string, search: string): Route {
   const query = new URLSearchParams(search)
-  const map = MAP_IDS.find((id) => id === query.get('map'))
+  const map = currentMapId(query.get('map'))
   const room = /^\/r\/([A-Za-z0-9]{1,16})\/?$/.exec(pathname)
   if (room) return { name: 'room', code: room[1].toUpperCase() }
   switch (pathname) {

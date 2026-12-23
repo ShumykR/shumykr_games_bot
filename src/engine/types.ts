@@ -34,7 +34,8 @@ export interface MapDef {
   seaLinks: [string, string][]
 }
 
-export type MapId = 'ukraine' | 'europe' | 'usa' | 'world'
+/** `europe` and `world` are the first versions of those maps: only matches already begun use them. */
+export type MapId = 'ukraine' | 'europe2' | 'usa' | 'world2' | 'europe' | 'world'
 
 export interface Cell {
   owner: PlayerId | null

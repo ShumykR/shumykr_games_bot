@@ -35,18 +35,18 @@ export function graphOf(map: MapDef): Graph {
 
 export const NEUTRAL = -1
 
-/** The part of the board the bot changes while looking ahead. */
+/** The part of the board the bot changes while looking ahead. Typed arrays: copying and scanning them is most of its work. */
 export interface Board {
-  owner: number[]
-  units: number[]
+  owner: Int8Array
+  units: Int8Array
   fortified: [number, number]
 }
 
 export function boardOf(g: Graph, view: GameView): Board {
   const fortified = (p: PlayerId) => g.index.get(view.fortified[p] ?? '') ?? -1
   return {
-    owner: g.ids.map((id) => view.cells[id].owner ?? NEUTRAL),
-    units: g.ids.map((id) => view.cells[id].units),
+    owner: Int8Array.from(g.ids, (id) => view.cells[id].owner ?? NEUTRAL),
+    units: Int8Array.from(g.ids, (id) => view.cells[id].units),
     fortified: [fortified(0), fortified(1)],
   }
 }

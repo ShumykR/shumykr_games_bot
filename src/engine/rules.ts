@@ -1,4 +1,4 @@
-import { CARD_TYPES, CONFIG } from './config'
+import { CARD_TYPES, CONFIG, sizeRules } from './config'
 import {
   GameError,
   type Action,
@@ -52,8 +52,8 @@ export function rings(map: MapDef, from: string): string[][] {
 const owned = (s: Board, player: PlayerId): string[] => Object.keys(s.cells).filter((id) => s.cells[id].owner === player)
 
 /** Attacks a turn of this round starts with (the very first turn of the game has fewer). */
-export const scheduledAttacks = (round: number): number =>
-  CONFIG.attackSchedule.reduce((allowed, row) => (round >= row.fromRound ? row.attacks : allowed), 0)
+export const scheduledAttacks = (map: MapDef, round: number): number =>
+  sizeRules(map.territories.length).attackSchedule.reduce<number>((allowed, row) => (round >= row.fromRound ? row.attacks : allowed), 0)
 
 /** Extra reinforcements for a player with fewer territories than the opponent. */
 export function catchUpIncome(mine: number, theirs: number, round: number): number {
@@ -320,7 +320,7 @@ function winnerOnPoints(s: GameState): PlayerId | 'draw' {
   return lead > 0 ? 0 : lead < 0 ? 1 : 'draw'
 }
 
-function endTurn({ s, events }: Turn) {
+function endTurn({ map, s, events }: Turn) {
   if (s.current !== s.first) {
     if (s.round >= CONFIG.maxRounds) {
       const winner = winnerOnPoints(s)
@@ -335,7 +335,7 @@ function endTurn({ s, events }: Turn) {
   s.captured = s.cardPlayed = s.assault = s.retreat = s.mobilize = false
   s.reinforcements = 0
   s.fortified[s.current] = null
-  s.attacksLeft = scheduledAttacks(s.round)
+  s.attacksLeft = scheduledAttacks(map, s.round)
   events.push({ t: 'turn', player: s.current, round: s.round })
 }
 
