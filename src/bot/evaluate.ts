@@ -3,6 +3,8 @@ import { chance, defense, NEUTRAL, type Board, type Graph } from './position'
 
 /** How the bot weighs a position. Tuned by playing variants against each other. */
 export const WEIGHTS = {
+  /** An attack must be worth more than this. */
+  minAttackGain: 0.8,
   territory: 1,
   /** Added to the territory weight, growing towards the last round: territories decide the game. */
   territoryLate: 2,

@@ -2,8 +2,6 @@ import { attackTargets, CONFIG, type Action, type CardType, type GameView, type 
 import { contextOf, evaluate, WEIGHTS, type Context, type Weights } from './evaluate'
 import { boardOf, chance, copy, defense, graphOf, NEUTRAL, type Board, type Graph } from './position'
 
-/** An attack must be worth more than this. */
-const MIN_ATTACK_GAIN = 0.8
 /** What a card in hand is worth: it is played only for a larger gain. */
 const CARD_VALUE = 0.8
 /** A capture earns the card at the end of the turn; capturing a capital, one at once. */
@@ -98,10 +96,10 @@ function sabotage(bot: Bot): Choice | null {
 }
 
 function attackPhase(bot: Bot, map: MapDef): Action {
-  const { view, g } = bot
+  const { view, g, c } = bot
   const direct = attacks(bot, map, false)
   const plain = bestAttack(bot, direct, view.assault, view.retreat)
-  const plainGain = plain && plain.gain > MIN_ATTACK_GAIN ? plain.gain : 0
+  const plainGain = plain && plain.gain > c.w.minAttackGain ? plain.gain : 0
 
   let card: Choice | null = sabotage(bot)
   if (canPlay(view, 'airborne')) {
@@ -123,7 +121,7 @@ function attackPhase(bot: Bot, map: MapDef): Action {
   }
   if (card && card.gain > cardValue(view)) return card.action
 
-  if (plain && plain.gain > MIN_ATTACK_GAIN) return { t: 'attack', from: g.ids[plain.from], to: g.ids[plain.to] }
+  if (plain && plain.gain > c.w.minAttackGain) return { t: 'attack', from: g.ids[plain.from], to: g.ids[plain.to] }
   return { t: 'endAttack' }
 }
 
