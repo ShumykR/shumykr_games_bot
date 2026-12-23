@@ -51,14 +51,42 @@ export function rings(map: MapDef, from: string): string[][] {
 
 const owned = (s: Board, player: PlayerId): string[] => Object.keys(s.cells).filter((id) => s.cells[id].owner === player)
 
-export function incomeFor(map: MapDef, s: Board, player: PlayerId): number {
-  let income = Math.ceil(owned(s, player).length / CONFIG.territoriesPerReinforcement)
+/** Attacks a turn of this round starts with (the very first turn of the game has fewer). */
+export const scheduledAttacks = (round: number): number =>
+  CONFIG.attackSchedule.reduce((allowed, row) => (round >= row.fromRound ? row.attacks : allowed), 0)
+
+/** Extra reinforcements for a player with fewer territories than the opponent. */
+export function catchUpIncome(mine: number, theirs: number, round: number): number {
+  if (round > CONFIG.catchUpLastRound || mine >= theirs) return 0
+  return Math.min(CONFIG.catchUpMax, Math.ceil((theirs - mine) / CONFIG.catchUpTerritories))
+}
+
+export interface IncomeParts {
+  territories: number
+  regions: number
+  catchUp: number
+  /** 0 or negative. */
+  capitalLoss: number
+}
+
+export function incomeParts(map: MapDef, s: Board, player: PlayerId): IncomeParts {
+  const mine = owned(s, player).length
+  let regions = 0
   for (const region of map.regions) {
     const inRegion = map.territories.filter((t) => t.region === region.id)
-    if (inRegion.length && inRegion.every((t) => s.cells[t.id].owner === player)) income += region.bonus
+    if (inRegion.length && inRegion.every((t) => s.cells[t.id].owner === player)) regions += region.bonus
   }
-  if (s.cells[s.capitals[player]].owner !== player) income -= CONFIG.capitalLossPenalty
-  return Math.max(CONFIG.minIncome, income)
+  return {
+    territories: Math.ceil(mine / CONFIG.territoriesPerReinforcement),
+    regions,
+    catchUp: catchUpIncome(mine, owned(s, other(player)).length, s.round),
+    capitalLoss: s.cells[s.capitals[player]].owner === player ? 0 : -CONFIG.capitalLossPenalty,
+  }
+}
+
+export function incomeFor(map: MapDef, s: Board, player: PlayerId): number {
+  const { territories, regions, catchUp, capitalLoss } = incomeParts(map, s, player)
+  return Math.max(CONFIG.minIncome, territories + regions + catchUp + capitalLoss)
 }
 
 export function attackTargets(map: MapDef, s: Board, from: string, airborne = false): string[] {
@@ -125,6 +153,7 @@ function giveCard({ s, events }: Turn, player: PlayerId, card: CardType) {
 
 function finish(s: GameState, winner: PlayerId | 'draw', reason: NonNullable<GameState['endReason']>) {
   s.phase = 'over'
+  s.attacksLeft = 0
   s.winner = winner
   s.endReason = reason
   s.reinforcements = 0
@@ -158,6 +187,8 @@ function attack(turn: Turn, from: string, to: string, airborne: boolean) {
     source.units = s.retreat ? Math.ceil(source.units / 2) : 1
   }
   s.assault = s.retreat = false
+  s.attacksLeft--
+  if (success && loser !== null && s.capitals[loser] === to) s.attacksLeft += CONFIG.capitalCaptureAttacks
   events.push({ t: 'attack', player, from, to, attack: attackRoll, defense: defenseRoll, success, moved, airborne })
 
   const enemy = other(player)
@@ -168,7 +199,15 @@ function attack(turn: Turn, from: string, to: string, airborne: boolean) {
   if (success && loser !== null && owned(s, loser).length === 0) {
     finish(s, player, 'elimination')
     events.push({ t: 'over', winner: player })
+  } else if (s.attacksLeft === 0) {
+    endAttackPhase(s)
   }
+}
+
+function endAttackPhase(s: GameState) {
+  s.phase = 'maneuver'
+  s.attacksLeft = 0
+  s.assault = s.retreat = false
 }
 
 function playCard(turn: Turn, a: Extract<Action, { t: 'card' }>) {
@@ -296,6 +335,7 @@ function endTurn({ s, events }: Turn) {
   s.captured = s.cardPlayed = s.assault = s.retreat = s.mobilize = false
   s.reinforcements = 0
   s.fortified[s.current] = null
+  s.attacksLeft = scheduledAttacks(s.round)
   events.push({ t: 'turn', player: s.current, round: s.round })
 }
 
@@ -327,8 +367,7 @@ export function applyAction(map: MapDef, state: GameState, player: PlayerId, a: 
       break
     case 'endAttack':
       inPhase('attack')
-      s.phase = 'maneuver'
-      s.assault = s.retreat = false
+      endAttackPhase(s)
       break
     case 'maneuver':
       inPhase('maneuver')

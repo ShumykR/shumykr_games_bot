@@ -47,6 +47,7 @@ export interface GameState {
   first: PlayerId
   current: PlayerId
   phase: Phase
+  attacksLeft: number // attacks still allowed in the 'attack' phase, else 0
   cells: Record<string, Cell>
   capitals: [string, string]
   capitalClaimed: [boolean, boolean]

@@ -59,6 +59,7 @@ export function createGame(map: MapDef, rng: Rng, first?: PlayerId): GameState {
     first: starter,
     current: starter,
     phase: 'attack',
+    attacksLeft: CONFIG.firstTurnAttacks,
     cells,
     capitals,
     capitalClaimed: [false, false],
