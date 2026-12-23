@@ -328,3 +328,14 @@ describe('persistence and secrecy', () => {
     expect(hidden).toBe(draws / 2)
   })
 })
+
+describe('info', () => {
+  it('tells a visitor the state, the map and the host, and nothing secret', () => {
+    const core = RoomCore.create('ABC234', 'ukraine', T0)
+    expect(core.info()).toEqual({ status: 'waiting', mapId: 'ukraine', host: null })
+    core.join(TOKENS[0], ann, T0, seededRng(1))
+    expect(core.info()).toEqual({ status: 'waiting', mapId: 'ukraine', host: ann })
+    core.join(TOKENS[1], bob, T0, seededRng(1))
+    expect(core.info()).toEqual({ status: 'playing', mapId: 'ukraine', host: ann })
+  })
+})

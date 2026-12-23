@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { applyAction, createGame, finishTurn } from '../engine'
 import { randomAction } from '../engine/testPlay'
 import { seededRng } from '../engine/testRng'
-import type { MapDef } from '../engine/types'
+import type { MapDef, MapId } from '../engine/types'
+import { rings } from '../engine/rules'
 import { getMap, MAP_IDS } from '.'
 
 /** Rings of an "M x y L x y ... Z" path. */
@@ -35,8 +36,8 @@ function reachable(map: MapDef): number {
   return seen.size
 }
 
-it('has at least the Ukraine map', () => {
-  expect(MAP_IDS).toContain('ukraine')
+it('has all four maps', () => {
+  expect([...MAP_IDS].sort()).toEqual(['europe', 'ukraine', 'usa', 'world'])
 })
 
 describe.each(MAP_IDS)('map %s', (id) => {
@@ -98,6 +99,25 @@ describe.each(MAP_IDS)('map %s', (id) => {
     })
   })
 
+  it('has 3-9 territories in every region', () => {
+    for (const r of map.regions) {
+      const size = map.territories.filter((t) => t.region === r.id).length
+      expect(size, r.id).toBeGreaterThanOrEqual(3)
+      expect(size, r.id).toBeLessThanOrEqual(9)
+    }
+  })
+
+  it('offers many capital pairs: cap 4 or more, at least 3 steps apart', () => {
+    const candidates = map.territories.filter((t) => t.cap >= 4).map((t) => t.id)
+    let pairs = 0
+    candidates.forEach((a, i) => {
+      const byDistance = rings(map, a)
+      for (const b of candidates.slice(i + 1)) if (byDistance.findIndex((ring) => ring.includes(b)) >= 3) pairs++
+    })
+    // Ukraine has only 8 territories of cap 4 or more, so at most 28 pairs.
+    expect(pairs).toBeGreaterThanOrEqual(id === 'ukraine' ? 12 : 40)
+  })
+
   it('is under 150 KB', () => {
     expect(new TextEncoder().encode(JSON.stringify(map)).length).toBeLessThan(150 * 1024)
   })
@@ -128,7 +148,24 @@ describe('ukraine', () => {
       ].sort(),
     )
     expect(get('crimea').neighbors).toContain('kherson')
-    expect(map.seaLinks).toEqual([])
+  })
+
+  it('links Odesa and Crimea by sea', () => {
+    expect(map.seaLinks).toEqual([['odesa', 'crimea']])
+    expect(get('crimea').neighbors).toEqual(['kherson', 'odesa'])
+    expect(get('odesa').neighbors).toContain('crimea')
+  })
+
+  it('has caps by population, 5 only for Kyiv', () => {
+    const byCap: Record<number, string[]> = {
+      5: ['kyiv'],
+      4: ['crimea', 'dnipro', 'donetsk', 'kharkiv', 'luhansk', 'lviv', 'odesa'],
+      3: ['cherkasy', 'ivano-frankivsk', 'khmelnytskyi', 'poltava', 'rivne', 'vinnytsia', 'zakarpattia', 'zaporizhzhia', 'zhytomyr'],
+      2: ['chernihiv', 'chernivtsi', 'kherson', 'kirovohrad', 'mykolaiv', 'sumy', 'ternopil', 'volyn'],
+    }
+    for (const [cap, ids] of Object.entries(byCap)) {
+      expect(map.territories.filter((t) => t.cap === Number(cap)).map((t) => t.id).sort()).toEqual(ids)
+    }
   })
 
   it('has the five regions of the spec', () => {
@@ -143,6 +180,42 @@ describe('ukraine', () => {
   it('matches real borders', () => {
     expect(get('lviv').neighbors.sort()).toEqual(['ivano-frankivsk', 'rivne', 'ternopil', 'volyn', 'zakarpattia'])
     expect(get('kyiv').neighbors.sort()).toEqual(['cherkasy', 'chernihiv', 'poltava', 'vinnytsia', 'zhytomyr'])
-    expect(get('crimea').neighbors).toEqual(['kherson'])
+    expect(get('crimea').neighbors).toEqual(['kherson', 'odesa'])
+  })
+})
+
+describe.each<[MapId, number, number]>([
+  ['world', 38, 45],
+  ['europe', 32, 38],
+  ['usa', 33, 38],
+])('%s size', (id, min, max) => {
+  it(`has ${min}-${max} territories`, () => {
+    expect(getMap(id).territories.length).toBeGreaterThanOrEqual(min)
+    expect(getMap(id).territories.length).toBeLessThanOrEqual(max)
+  })
+})
+
+describe('world', () => {
+  it('links Alaska and Kamchatka across the edge of the map', () => {
+    const map = getMap('world')
+    expect(map.seaLinks).toContainEqual(['alaska', 'kamchatka'])
+    const [a, b] = ['alaska', 'kamchatka'].map((id) => map.territories.find((t) => t.id === id)!)
+    expect(Math.abs(a.label[0] - b.label[0])).toBeGreaterThan(map.width / 2)
+  })
+})
+
+describe('europe', () => {
+  it('has the six regions of the spec', () => {
+    expect(getMap('europe').regions.map((r) => r.name.uk).sort()).toEqual(
+      ['Північ', 'Захід', 'Південь', 'Центр', 'Балкани', 'Схід'].sort(),
+    )
+  })
+})
+
+describe('usa', () => {
+  it('joins Alaska and Hawaii to the mainland by sea', () => {
+    const linked = getMap('usa').seaLinks.flat()
+    expect(linked).toContain('alaska')
+    expect(linked).toContain('hawaii')
   })
 })

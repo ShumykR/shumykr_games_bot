@@ -10,7 +10,8 @@ interface Props {
   added: number
 }
 
-const FILL = { 0: '#f79a00', 1: '#c4201c', null: '#8f877d' }
+// Darker than the land, so that the white count keeps a contrast of at least 4.5:1.
+const FILL = { 0: '#2f5fe0', 1: '#c4201c', null: '#756d64' }
 
 /** Shape tells the owner apart without colour: circle, rounded square, hexagon for neutral. */
 function Body({ owner, fill, stroke, width, dy = 0 }: { owner: PlayerId | null; fill: string; stroke: string; width: number; dy?: number }) {

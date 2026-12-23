@@ -4,6 +4,8 @@ import { t, tx } from '../i18n'
 import { HomeIcon, OverviewIcon } from '../icons'
 import { INK, ownerFill, regionTint } from './colors'
 import { Counter } from './Counter'
+import { landPoints } from './land'
+import { seaLinkSegments } from './seaLinks'
 import { useCamera } from './useCamera'
 import type { View } from './viewport'
 
@@ -55,6 +57,7 @@ const Coast = memo(function Coast({ map }: { map: MapDef }) {
 export function MapView({ map, view, source, dest, targets, destinations, placements, focus, lastEvent, onTap }: Props) {
   const spacing = useMemo(() => labelSpacing(map), [map])
   const byId = useMemo(() => new Map(map.territories.map((x) => [x.id, x])), [map])
+  const links = useMemo(() => map.seaLinks.map(([a, b]) => ({ a, b, segments: seaLinkSegments(map, a, b) })), [map])
   const regionIndex = useMemo(() => new Map(map.regions.map((r, i) => [r.id, i])), [map])
 
   const hitTest = ({ x, y, clientX, clientY }: { x: number; y: number; clientX: number; clientY: number }, camera: View) => {
@@ -71,7 +74,8 @@ export function MapView({ map, view, source, dest, targets, destinations, placem
     return id !== null
   }
 
-  const camera = useCamera({ map: { w: map.width, h: map.height }, spacing, home: byId.get(view.capitals[view.you])!.label, onTap: hitTest })
+  const land = useMemo(() => landPoints(map), [map])
+  const camera = useCamera({ map: { w: map.width, h: map.height }, spacing, land, home: byId.get(view.capitals[view.you])!.label, onTap: hitTest })
 
   useEffect(() => {
     if (!lastEvent || !('player' in lastEvent) || lastEvent.player === view.you) return
@@ -109,16 +113,26 @@ export function MapView({ map, view, source, dest, targets, destinations, placem
             {map.territories.map((x) => (
               <path key={x.id} d={x.path} className="border" />
             ))}
-            {map.seaLinks.map(([a, b]) => {
-              const [x1, y1] = byId.get(a)!.label
-              const [x2, y2] = byId.get(b)!.label
-              return <line key={`${a}-${b}`} className="sea-link" x1={x1} y1={y1} x2={x2} y2={y2} />
-            })}
             {dimming && map.territories.filter((x) => !lit.has(x.id)).map((x) => <path key={x.id} d={x.path} className="dim" />)}
             {targets.map((x) => (
               <path key={x.id} d={byId.get(x.id)!.path} className="outline target" />
             ))}
             {!dest && destinations.map((id) => <path key={id} d={byId.get(id)!.path} className="outline target" />)}
+            {links.map(({ a, b, segments }) => {
+              // Lit when it is the way from the selection to one of its targets.
+              const reaches = (id: string) => chances.has(id) || (!dest && destinations.includes(id)) || dest === id
+              const active = (source === a && reaches(b)) || (source === b && reaches(a))
+              return (
+                <g key={`${a}-${b}`} className={`sea-link${active ? ' active' : ''}`} data-link={`${a}-${b}`}>
+                  {segments.map(([[x1, y1], [x2, y2]], i) => (
+                    <g key={i}>
+                      <line className="sea-link-edge" x1={x1} y1={y1} x2={x2} y2={y2} />
+                      <line className="sea-link-dash" x1={x1} y1={y1} x2={x2} y2={y2} />
+                    </g>
+                  ))}
+                </g>
+              )
+            })}
             {[source, dest, view.phase === 'reinforce' ? focus : null].map(
               (id) => id && <path key={id} d={byId.get(id)!.path} className="outline selected" />,
             )}

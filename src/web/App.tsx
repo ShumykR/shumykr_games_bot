@@ -1,20 +1,25 @@
-import { useEffect, useState } from 'react'
-import { t } from './i18n'
-import { MatchScreen } from './match/MatchScreen'
-import { LocalSession } from './session/local'
-import { randomPolicy } from './session/randomPolicy'
-
-/** ?seed=N replays the same match. */
-function createSession() {
-  const seed = new URLSearchParams(location.search).get('seed')
-  return new LocalSession('ukraine', { nick: t('you'), avatar: 0 }, randomPolicy, {
-    ...(seed === null ? {} : { seed: Number(seed) }),
-    opponent: { nick: t('bot'), avatar: 2 },
-  })
-}
+import { useRoute } from './router'
+import { Bot } from './screens/Bot'
+import { Home } from './screens/Home'
+import { MapPicker } from './screens/MapPicker'
+import { Profile } from './screens/Profile'
+import { Queue } from './screens/Queue'
+import { Room } from './screens/Room'
 
 export function App() {
-  const [session] = useState(createSession)
-  useEffect(() => () => session.leave(), [session])
-  return <MatchScreen session={session} />
+  const { route, key } = useRoute()
+  switch (route.name) {
+    case 'new':
+      return <MapPicker key={key} mode={route.mode} />
+    case 'profile':
+      return <Profile />
+    case 'room':
+      return <Room key={route.code} code={route.code} />
+    case 'queue':
+      return <Queue key={key} map={route.map} />
+    case 'bot':
+      return <Bot key={key} map={route.map} seed={route.seed} />
+    default:
+      return <Home />
+  }
 }

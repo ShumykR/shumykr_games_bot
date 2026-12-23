@@ -9,6 +9,7 @@ export { QueueDO } from './QueueDO'
 export { RoomDO } from './RoomDO'
 
 const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
+const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
 
 const status = (code: number, text: string) => new Response(text, { status: code })
@@ -22,6 +23,12 @@ export default {
       if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
       const body = parseCreateRoom(await request.text(), MAP_IDS)
       return body ? Response.json({ code: await createRoom(env, body.mapId) }) : status(400, 'bad request')
+    }
+
+    const info = request.method === 'GET' ? ROOM_INFO.exec(url.pathname) : null
+    if (info) {
+      const found = await env.ROOMS.get(env.ROOMS.idFromName(info[1].toUpperCase())).info()
+      return found ? Response.json(found, { headers: { 'cache-control': 'no-store' } }) : status(404, 'not found')
     }
 
     const room = ROOM_SOCKET.exec(url.pathname)

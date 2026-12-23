@@ -70,3 +70,30 @@ const CARD_PATHS: Record<CardType, ReactNode> = {
 }
 
 export const CardIcon = ({ card, size }: { card: CardType; size?: number }) => <Svg size={size}>{CARD_PATHS[card]}</Svg>
+
+export const BackIcon = () => (
+  <Svg size={24}>
+    <path {...line} strokeWidth={3.5} d="M14 5 7 12l7 7" />
+  </Svg>
+)
+
+export const MenuIcon = () => (
+  <Svg size={24}>
+    <path {...line} strokeWidth={3.5} d="M5 6h14M5 12h14M5 18h14" />
+  </Svg>
+)
+
+export const SmileIcon = () => (
+  <Svg size={28}>
+    <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2.6" />
+    <circle cx="8.7" cy="9.5" r="1.6" />
+    <circle cx="15.3" cy="9.5" r="1.6" />
+    <path {...line} strokeWidth={2.4} d="M8 14.5q4 4 8 0" />
+  </Svg>
+)
+
+export const ShareIcon = () => (
+  <Svg size={22}>
+    <path {...line} d="M12 15V4m-4 4 4-4 4 4M6 12H5v8h14v-8h-1" />
+  </Svg>
+)

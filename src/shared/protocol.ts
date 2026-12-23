@@ -18,6 +18,9 @@ export type ServerMsg =
   | { t: 'emote'; from: PlayerId; emote: Emote }
   | { t: 'error'; code: 'full' | 'not_found' | 'stale' | 'illegal' | 'bad_message' | 'replaced' }
 
+/** What `GET /api/rooms/:code` tells anyone who has the code. */
+export interface RoomInfo { status: RoomSnapshot['status']; mapId: MapId; host: Profile | null }
+
 /** Messages of the matchmaking socket (`/api/queue/ws`). The client sends `{token}` first. */
 export interface QueueHello { token: string }
 export type QueueMsg = { t: 'matched'; code: string } | Extract<ServerMsg, { t: 'error' }>

@@ -1,9 +1,19 @@
 import type { CardType, L10n, Phase } from '../engine/types'
+import { read, write } from './storage'
 
 export type Lang = 'uk' | 'en'
 
-/** Ukrainian unless the link asks for ?lang=en. */
-export const lang: Lang = typeof location !== 'undefined' && new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'uk'
+/** Ukrainian unless the link asks for ?lang=en or the player has switched. */
+const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('lang') : null
+export const lang: Lang = (asked ?? read('lang')) === 'en' ? 'en' : 'uk'
+
+/** Every string is read at render time, so the simplest way to apply a language is to reload. */
+export function switchLang(): void {
+  write('lang', lang === 'en' ? 'uk' : 'en')
+  const url = new URL(location.href)
+  url.searchParams.delete('lang')
+  location.replace(url)
+}
 
 const uk = {
   you: 'Ви',
@@ -71,6 +81,83 @@ const uk = {
   reconnecting: 'Відновлюємо зв’язок…',
   closed: 'Зв’язок втрачено',
   mapLabel: 'Ігрова мапа',
+  title: 'Conquest',
+  playFriend: 'Грати з другом',
+  quickMatch: 'Швидка гра',
+  playBot: 'Проти бота',
+  resume: 'Партія триває — повернутися',
+  profile: 'Профіль',
+  otherLang: 'EN',
+  switchLang: 'Switch to English',
+  back: 'Назад',
+  home: 'На головну',
+  chooseMap: 'Оберіть мапу',
+  anyMap: 'Будь-яка',
+  anyMapInfo: 'Швидше знайдеться суперник',
+  territoryOne: '{n} територія',
+  territoryFew: '{n} території',
+  territoryMany: '{n} територій',
+  nick: 'Нік',
+  avatar: 'Аватар',
+  save: 'Зберегти',
+  createFailed: 'Не вдалося створити кімнату. Перевірте зв’язок',
+  inviteTitle: 'Покличте друга',
+  inviteHint: 'Надішліть посилання. Партія почнеться, щойно друг приєднається',
+  roomCode: 'Код кімнати',
+  share: 'Поділитися посиланням',
+  copy: 'Копіювати',
+  copied: 'Скопійовано',
+  shareText: 'Зіграймо в Conquest!',
+  waitingFriend: 'Чекаємо на друга',
+  waitingOpponent: 'Чекаємо на суперника',
+  noShow: 'Суперник так і не з’явився',
+  searchAgain: 'Шукати знову',
+  cancel: 'Скасувати',
+  invitesYou: '{nick} кличе вас у гру',
+  invitedToGame: 'Вас кличуть у гру',
+  youPlayAs: 'Ви граєте як',
+  change: 'Змінити',
+  join: 'Приєднатися',
+  connecting: 'Підключаємося…',
+  fullTitle: 'Кімната зайнята',
+  fullText: 'У цій партії вже є двоє гравців',
+  notFoundTitle: 'Кімнати немає',
+  notFoundText: 'Посилання застаріло або в ньому помилка',
+  replacedTitle: 'Гру відкрито деінде',
+  replacedText: 'Ви під’єдналися з іншої вкладки чи вікна',
+  playHere: 'Грати тут',
+  searching: 'Шукаємо суперника',
+  searchReplacedText: 'Ви почали пошук в іншій вкладці чи вікні',
+  botOfferTitle: 'Поки нікого немає',
+  botOfferAccept: 'Зіграти з ботом',
+  botOfferText: 'Можна зіграти з ботом. Це комп’ютер, а не людина. Пошук триває, поки ви не виберете',
+  menu: 'Меню партії',
+  resign: 'Здатися',
+  leaveMatch: 'Вийти з партії',
+  keepPlaying: 'Грати далі',
+  resignConfirm: 'Здатися? Перемогу отримає суперник',
+  yesResign: 'Так, здаюся',
+  leaveOnline: 'Годинник не зупиниться: ваші ходи пропадатимуть, а після трьох пропусків — поразка. Повернутися можна з головного екрана',
+  leaveBot: 'Партію з ботом буде втрачено',
+  yesLeave: 'Вийти',
+  offline: 'не в мережі',
+  emotes: 'Емоції',
+  emoteHi: 'Привіт!',
+  emoteGg: 'GG',
+  emoteWow: 'Ого',
+  emoteThink: 'Думаю',
+  emoteLaugh: 'Сміх',
+  emoteCry: 'Сльози',
+  units: 'Юніти',
+  attacks: 'Вдалі атаки',
+  partialStats: 'Атаки пораховано без ходів, пропущених без зв’язку',
+  youResigned: 'Ви здалися',
+  youTimedOut: 'Ви пропустили три ходи поспіль',
+  rematch: 'Реванш',
+  acceptRematch: 'Прийняти реванш',
+  rematchSent: 'Чекаємо на відповідь…',
+  rematchAsked: 'Суперник хоче реванш!',
+  opponentGone: 'Суперник вийшов',
 }
 
 const en: Record<keyof typeof uk, string> = {
@@ -139,6 +226,83 @@ const en: Record<keyof typeof uk, string> = {
   reconnecting: 'Reconnecting…',
   closed: 'Connection lost',
   mapLabel: 'Game map',
+  title: 'Conquest',
+  playFriend: 'Play with a friend',
+  quickMatch: 'Quick match',
+  playBot: 'Play the bot',
+  resume: 'Match in progress — resume',
+  profile: 'Profile',
+  otherLang: 'УК',
+  switchLang: 'Перейти на українську',
+  back: 'Back',
+  home: 'Home',
+  chooseMap: 'Choose a map',
+  anyMap: 'Any map',
+  anyMapInfo: 'Finds an opponent sooner',
+  territoryOne: '{n} territory',
+  territoryFew: '{n} territories',
+  territoryMany: '{n} territories',
+  nick: 'Nickname',
+  avatar: 'Avatar',
+  save: 'Save',
+  createFailed: 'Could not create a room. Check your connection',
+  inviteTitle: 'Invite a friend',
+  inviteHint: 'Send the link. The match starts as soon as your friend joins',
+  roomCode: 'Room code',
+  share: 'Share the link',
+  copy: 'Copy',
+  copied: 'Copied',
+  shareText: 'Let’s play Conquest!',
+  waitingFriend: 'Waiting for your friend',
+  waitingOpponent: 'Waiting for your opponent',
+  noShow: 'Your opponent never showed up',
+  searchAgain: 'Search again',
+  cancel: 'Cancel',
+  invitesYou: '{nick} invites you to a match',
+  invitedToGame: 'You are invited to a match',
+  youPlayAs: 'You play as',
+  change: 'Change',
+  join: 'Join',
+  connecting: 'Connecting…',
+  fullTitle: 'Room is full',
+  fullText: 'This match already has two players',
+  notFoundTitle: 'No such room',
+  notFoundText: 'The link has expired or has a typo',
+  replacedTitle: 'Opened elsewhere',
+  replacedText: 'You connected from another tab or window',
+  playHere: 'Play here',
+  searching: 'Looking for an opponent',
+  searchReplacedText: 'You started searching in another tab or window',
+  botOfferTitle: 'Nobody yet',
+  botOfferAccept: 'Play the bot now',
+  botOfferText: 'You can play the bot. It is a computer, not a person. The search goes on until you choose',
+  menu: 'Match menu',
+  resign: 'Resign',
+  leaveMatch: 'Leave the match',
+  keepPlaying: 'Keep playing',
+  resignConfirm: 'Resign? Your opponent wins',
+  yesResign: 'Yes, resign',
+  leaveOnline: 'The clock keeps running: your turns will be lost, and three in a row lose the match. You can return from the home screen',
+  leaveBot: 'The match against the bot will be lost',
+  yesLeave: 'Leave',
+  offline: 'offline',
+  emotes: 'Emotes',
+  emoteHi: 'Hi!',
+  emoteGg: 'GG',
+  emoteWow: 'Wow',
+  emoteThink: 'Thinking',
+  emoteLaugh: 'Ha-ha',
+  emoteCry: 'Tears',
+  units: 'Units',
+  attacks: 'Attacks won',
+  partialStats: 'Moves made while you were offline are not counted in attacks',
+  youResigned: 'You resigned',
+  youTimedOut: 'You missed three turns in a row',
+  rematch: 'Rematch',
+  acceptRematch: 'Accept the rematch',
+  rematchSent: 'Waiting for an answer…',
+  rematchAsked: 'Your opponent wants a rematch!',
+  opponentGone: 'Your opponent has left',
 }
 
 export type TextKey = keyof typeof uk
@@ -148,6 +312,19 @@ export function t(key: TextKey, params: Record<string, string | number> = {}): s
 }
 
 export const tx = (text: L10n) => text[lang]
+
+const plural = new Intl.PluralRules(lang)
+export const territoriesText = (n: number) => {
+  const form = plural.select(n)
+  return t(form === 'one' ? 'territoryOne' : form === 'few' ? 'territoryFew' : 'territoryMany', { n })
+}
+
+/** Names for generated nicks, in the order of the avatars. */
+export const avatarNames = () =>
+  (lang === 'en'
+    ? 'Cat Frog Robot Fox Owl Panda Knight Alien Penguin Bear Octopus Ghost'
+    : 'Кіт Жаба Робот Лис Сова Панда Лицар Прибулець Пінгвін Ведмідь Восьминіг Привид'
+  ).split(' ')
 
 export const phaseKey: Record<Exclude<Phase, 'over'>, TextKey> = {
   attack: 'phaseAttack',
