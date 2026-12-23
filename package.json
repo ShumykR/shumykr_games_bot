@@ -7,8 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc -p scripts",
-    "build:maps": "node scripts/maps/build.ts"
+    "typecheck": "tsc --noEmit && tsc -p scripts && tsc --noEmit -p tsconfig.worker.json",
+    "build:maps": "node scripts/maps/build.ts",
+    "dev:server": "vite build && WRANGLER_SEND_METRICS=false wrangler dev --ip 127.0.0.1 --port 8787",
+    "smoke:server": "node scripts/server-smoke.mjs"
   },
   "dependencies": {
     "@fontsource/rubik": "^5.3.1",
@@ -19,6 +21,7 @@
     "@types/d3-geo": "^3.1.1",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.12",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/topojson-client": "^3.1.5",
@@ -33,6 +36,7 @@
     "topojson-simplify": "^3.0.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }
