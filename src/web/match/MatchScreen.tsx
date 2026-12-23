@@ -5,6 +5,7 @@ import { t, tx } from '../i18n'
 import { CloseIcon, RegionsIcon } from '../icons'
 import { Result } from '../screens/Result'
 import type { MatchSession } from '../session/types'
+import { guardClosing } from '../telegram'
 import { ActionBar } from './ActionBar'
 import { CardDetail } from './CardHand'
 import { pickableFor } from './cards'
@@ -67,6 +68,12 @@ function Match({ session, mode, onExit, snapshot, view, frame, skip, map }: Matc
     const id = setTimeout(() => setSettled(step), SETTLE_MS)
     return () => clearTimeout(id)
   }, [step])
+
+  const over = view.phase === 'over'
+  useEffect(() => {
+    guardClosing(!over)
+    return () => guardClosing(false)
+  }, [over])
 
   const drawing = view.current === view.you && view.phase === 'draw' ? view.drawChoice : null
 

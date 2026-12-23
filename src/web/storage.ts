@@ -53,12 +53,12 @@ function json<T>(key: string): T | null {
 
 export const saveProfile = (profile: Profile) => write('profile', JSON.stringify(profile))
 
-/** The saved profile, or on the first visit a generated one. `names` are indexed like the avatars. */
-export function loadProfile(names: string[]): Profile {
+/** The saved profile, or on the first visit a new one: `known` as the nick, else a generated one. `names` are indexed like the avatars. */
+export function loadProfile(names: string[], known: string | null = null): Profile {
   const saved = json<Profile>('profile')
   if (saved && typeof saved.nick === 'string' && saved.nick.trim() && Number.isInteger(saved.avatar)) return saved
   const avatar = Math.floor(Math.random() * AVATARS)
-  const profile = { nick: `${names[avatar % names.length]} ${10 + Math.floor(Math.random() * 90)}`.slice(0, 16), avatar }
+  const profile = { nick: known ?? `${names[avatar % names.length]} ${10 + Math.floor(Math.random() * 90)}`.slice(0, 16), avatar }
   saveProfile(profile)
   return profile
 }

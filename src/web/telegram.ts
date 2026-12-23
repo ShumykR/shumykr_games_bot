@@ -1,0 +1,145 @@
+/**
+ * The game as a Telegram Mini App. Telegram opens the page with launch data in the address;
+ * only then is its script loaded, so the game in a plain browser is untouched.
+ */
+import type { BotInfo } from '../shared/protocol'
+
+interface WebApp {
+  initData: string
+  initDataUnsafe: { start_param?: string; user?: { first_name?: string; username?: string } }
+  platform: string
+  isVersionAtLeast(version: string): boolean
+  ready(): void
+  expand(): void
+  requestFullscreen(): void
+  disableVerticalSwipes(): void
+  enableClosingConfirmation(): void
+  disableClosingConfirmation(): void
+  setHeaderColor(color: string): void
+  setBackgroundColor(color: string): void
+  setBottomBarColor(color: string): void
+  openTelegramLink(url: string): void
+  BackButton: { show(): void; hide(): void; onClick(run: () => void): void }
+}
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: WebApp }
+  }
+}
+
+const SDK = 'https://telegram.org/js/telegram-web-app.js?65'
+const SDK_WAIT_MS = 6000
+const FLAG = 'conquest.telegram'
+const INK = '#2e2a2b'
+const NICK_MAX = 16
+
+let app: WebApp | null = null
+let bot: BotInfo | null = null
+
+export const inTelegram = () => app !== null
+/** Signed by Telegram; the server learns from it who is playing. */
+export const initData = () => app?.initData || undefined
+
+/** A nick made of the player's name in Telegram. */
+export function nickFrom(user: { first_name?: string; username?: string } | undefined): string | null {
+  for (const name of [user?.first_name, user?.username]) {
+    let nick = ''
+    // By whole characters: half an emoji is not a name.
+    for (const char of name?.trim() ?? '') if (nick.length + char.length <= NICK_MAX) nick += char
+      else break
+    if (nick.trim()) return nick.trim()
+  }
+  return null
+}
+
+export const telegramNick = () => nickFrom(app?.initDataUnsafe.user)
+
+const roomFrom = (startParam: string | undefined) => (/^[A-Za-z0-9]{1,16}$/.test(startParam ?? '') ? startParam!.toUpperCase() : null)
+
+/** An invitation that opens inside Telegram, or null if the plain link must do. */
+export function telegramInvite(code: string, info: BotInfo | null = bot): string | null {
+  if (!info) return null
+  // Without a Main Mini App, set up in @BotFather, Telegram ignores `startapp`: go through the chat with the bot.
+  return `https://t.me/${info.username}?${info.mainApp ? 'startapp' : 'start'}=${code}`
+}
+
+/** Telegram's own "send to a chat". */
+export function shareInTelegram(url: string, text: string): void {
+  app?.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`)
+}
+
+/** Asks before the window is closed in the middle of a match. */
+export function guardClosing(on: boolean): void {
+  if (!app?.isVersionAtLeast('6.2')) return
+  if (on) app.enableClosingConfirmation()
+  else app.disableClosingConfirmation()
+}
+
+/** Telegram's back button, which is also the one of an Android phone: without it that closes the game. */
+export function showBack(on: boolean): void {
+  if (!app?.isVersionAtLeast('6.1')) return
+  if (on) app.BackButton.show()
+  else app.BackButton.hide()
+}
+
+function launched(): boolean {
+  const now = /tgWebAppData=/.test(location.hash)
+  try {
+    // A reload inside the game has lost the address, but Telegram's script remembers the launch data.
+    if (now) sessionStorage.setItem(FLAG, '1')
+    return now || sessionStorage.getItem(FLAG) !== null
+  } catch {
+    return now
+  }
+}
+
+function loadSdk(): Promise<void> {
+  return new Promise((resolve) => {
+    const script = document.createElement('script')
+    script.src = SDK
+    script.onload = script.onerror = () => resolve()
+    document.head.append(script)
+    setTimeout(resolve, SDK_WAIT_MS)
+  })
+}
+
+/** Must finish before the first render. Never throws: at worst the game runs as in a browser. */
+export async function startTelegram(onBack: () => void): Promise<void> {
+  if (!launched()) return
+  const fresh = location.hash.includes('tgWebAppData=')
+  await loadSdk()
+  const found = window.Telegram?.WebApp
+  if (!found?.initData) return
+  app = found
+  document.documentElement.classList.add('telegram')
+  try {
+    app.ready()
+    app.expand()
+    if (app.isVersionAtLeast('6.9')) app.setHeaderColor(INK)
+    if (app.isVersionAtLeast('6.1')) {
+      app.setBackgroundColor(INK)
+      app.BackButton.onClick(onBack)
+    }
+    if (app.isVersionAtLeast('7.7')) app.disableVerticalSwipes()
+    if (app.isVersionAtLeast('7.10')) app.setBottomBarColor(INK)
+    // On a computer a window is better than the whole screen.
+    if (app.isVersionAtLeast('8.0') && /^(android|ios)/.test(app.platform)) app.requestFullscreen()
+  } catch {
+    // An old client: the game stays playable in the plain window.
+  }
+  // Only when just opened: after a reload the player may be somewhere else.
+  const code = fresh ? roomFrom(app.initDataUnsafe.start_param) : null
+  if (code) history.replaceState(null, '', `/r/${code}`)
+}
+
+/** Learns the bot's name for invitations. */
+export async function loadBot(): Promise<void> {
+  if (!app || bot) return
+  try {
+    const response = await fetch('/api/telegram/bot')
+    if (response.ok) bot = (await response.json()) as BotInfo
+  } catch {
+    // The plain link works too.
+  }
+}

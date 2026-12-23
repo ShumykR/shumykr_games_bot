@@ -10,6 +10,7 @@ import { navigate } from '../router'
 import { OnlineSession, type OnlineState } from '../session/online'
 import { browser, socketUrl } from '../session/platform'
 import { clearResume, knowsRoom, rememberRoom, setResume, token } from '../storage'
+import { initData } from '../telegram'
 import { useOnline } from '../useOnline'
 import { Lobby } from './Lobby'
 import { MapPreview } from './MapPreview'
@@ -91,7 +92,7 @@ function Connected({ code }: { code: string }) {
   const online = useOnline()
 
   useEffect(() => {
-    const next = new OnlineSession(socketUrl(`/api/rooms/${code}/ws`), { token: token(), profile: myProfile() }, browser)
+    const next = new OnlineSession(socketUrl(`/api/rooms/${code}/ws`), { token: token(), profile: myProfile(), tg: initData() }, browser)
     next.watch(setState)
     next.start()
     setSession(next)

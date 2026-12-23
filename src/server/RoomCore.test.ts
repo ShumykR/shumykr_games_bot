@@ -80,6 +80,16 @@ describe('joining', () => {
     expect(core.toJSON()).toEqual(before)
   })
 
+  it('keeps the Telegram account of a seat, and tells nobody', () => {
+    const rng = seededRng(1)
+    const core = RoomCore.create('ABC234', 'ukraine', T0)
+    core.join(TOKENS[0], ann, T0, rng, 5_000_000_001)
+    core.join(TOKENS[1], bob, T0, rng, null)
+    const again = core.join(TOKENS[0], ann, T0 + 1, rng, null)
+    expect(core.toJSON().seats.map((s) => s?.tgId)).toEqual([5_000_000_001, undefined])
+    expect(JSON.stringify([again.out, core.info()])).not.toContain('5000000001')
+  })
+
   it('rejects a third visitor as full and changes nothing', () => {
     const { core, rng } = started()
     const before = structuredClone(core.toJSON())

@@ -2,6 +2,7 @@
 import type { MapId } from '../engine'
 import { MAP_IDS } from '../maps'
 import { MAX_MESSAGE_BYTES, parseCreateRoom } from '../shared/validate'
+import { botInfo, webhook } from './bot'
 import type { Env } from './env'
 import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
@@ -25,6 +26,12 @@ export default {
       if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
       const body = parseCreateRoom(await request.text(), MAP_IDS)
       return body ? Response.json({ code: await createRoom(env, body.mapId) }) : status(400, 'bad request')
+    }
+
+    if (url.pathname === '/api/telegram/webhook' && request.method === 'POST') return webhook(request, env, url.origin)
+    if (url.pathname === '/api/telegram/bot' && request.method === 'GET') {
+      const bot = await botInfo(env)
+      return bot ? Response.json(bot) : status(404, 'no bot')
     }
 
     const info = request.method === 'GET' ? ROOM_INFO.exec(url.pathname) : null

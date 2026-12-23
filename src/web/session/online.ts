@@ -35,7 +35,7 @@ export class OnlineSession implements MatchSession {
 
   constructor(
     url: string,
-    hello: { token: string; profile: Profile },
+    hello: { token: string; profile: Profile; tg?: string },
     private readonly platform: Platform,
   ) {
     this.link = new Link(url, platform, {

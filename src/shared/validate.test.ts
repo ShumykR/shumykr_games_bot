@@ -65,7 +65,7 @@ describe('client messages', () => {
   it('limits messages to 4 KB, counted in bytes', () => {
     const rematch = (pad: string) => JSON.stringify({ t: 'rematch', pad })
     const room = MAX_MESSAGE_BYTES - rematch('').length
-    expect(MAX_MESSAGE_BYTES).toBe(4096)
+    expect(MAX_MESSAGE_BYTES).toBe(8192)
     expect(parseClientMsg(rematch('x'.repeat(room)))).not.toBeNull()
     expect(parseClientMsg(rematch('x'.repeat(room + 1)))).toBeNull()
     expect(parseClientMsg(rematch('ї'.repeat(room / 2 + 1)))).toBeNull()

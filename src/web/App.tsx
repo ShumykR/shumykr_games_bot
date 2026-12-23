@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useRoute } from './router'
 import { Bot } from './screens/Bot'
 import { Home } from './screens/Home'
@@ -6,9 +7,11 @@ import { Profile } from './screens/Profile'
 import { Queue } from './screens/Queue'
 import { Room } from './screens/Room'
 import { Rules } from './screens/Rules'
+import { showBack } from './telegram'
 
 export function App() {
   const { route, key } = useRoute()
+  useEffect(() => showBack(route.name !== 'home'), [route.name])
   switch (route.name) {
     case 'new':
       return <MapPicker key={key} mode={route.mode} />

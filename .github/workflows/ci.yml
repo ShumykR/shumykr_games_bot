@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,3 +37,55 @@ jobs:
       - run: npm install -g playwright@1.63.0
       - run: playwright install --with-deps chromium
       - run: npm run e2e
+
+  # Publishes main to Cloudflare and points the Telegram bot at it.
+  # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, TELEGRAM_BOT_TOKEN (without the last: no bot).
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [test, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy the game
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deploy.ndjson
+          SECRETS: ${{ runner.temp }}/secrets.json
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID"
+            exit 1
+          fi
+          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
+            (umask 077 && jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN}' > "$SECRETS")
+            npx wrangler deploy --secrets-file "$SECRETS"
+            rm "$SECRETS"
+          else
+            npx wrangler deploy
+          fi
+          url=$(jq -r 'select(.type == "deploy") | .targets[]' "$WRANGLER_OUTPUT_FILE_PATH" | grep -m1 '^https://')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Game: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Point the bot at the game
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::warning::No TELEGRAM_BOT_TOKEN secret: the game is deployed without the bot"
+            exit 0
+          fi
+          node scripts/telegram-setup.ts "$URL" | tee -a "$GITHUB_STEP_SUMMARY"

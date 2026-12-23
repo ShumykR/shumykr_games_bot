@@ -2,13 +2,14 @@
 import { CARD_TYPES, type Action, type CardType, type MapId } from '../engine'
 import type { ClientMsg, Emote, Profile, QueueHello } from './protocol'
 
-export const MAX_MESSAGE_BYTES = 4096
+export const MAX_MESSAGE_BYTES = 8192
 
 const EMOTES: readonly Emote[] = ['hi', 'gg', 'wow', 'think', 'laugh', 'cry']
 const NICK_MAX = 16
 const AVATARS = 12
 const TOKEN_MIN = 8
 const TOKEN_MAX = 128
+const LAUNCH_DATA_MAX = 6000
 
 type Json = Record<string, unknown>
 
@@ -65,7 +66,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   switch (msg.t) {
     case 'hello': {
       const who = profile(msg.profile)
-      return isToken(msg.token) && who ? { t: 'hello', token: msg.token, profile: who } : null
+      if (!isToken(msg.token) || !who) return null
+      // Launch data only adds to who the player is, so a strange one is dropped, not refused.
+      const tg = isString(msg.tg) && msg.tg.length <= LAUNCH_DATA_MAX ? { tg: msg.tg } : {}
+      return { t: 'hello', token: msg.token, profile: who, ...tg }
     }
     case 'action': {
       const a = action(msg.action)

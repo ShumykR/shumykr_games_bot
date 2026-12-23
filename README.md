@@ -56,7 +56,7 @@ npm run e2e         # два «телефони» в Chromium грають од�
 | `src/engine` | правила гри без мережі й графіки |
 | `src/bot` | бот для гри без суперника |
 | `src/maps` | готові мапи (JSON) |
-| `src/server` | Cloudflare Worker: кімнати та черга швидкої гри (Durable Objects) |
+| `src/server` | Cloudflare Worker: кімнати, черга швидкої гри (Durable Objects) і Telegram-бот |
 | `src/web` | застосунок на React, переклади, service worker |
 | `src/shared` | спільні типи протоколу та перевірка повідомлень |
 | `public` | маніфест, іконки, картинка для попереднього перегляду посилання |
@@ -74,20 +74,32 @@ npm run e2e         # два «телефони» в Chromium грають од�
 
 `node scripts/icons.mjs` малює PNG-іконки та картинку для посилань з `public/icons/icon.svg` і мапи України.
 
-## Публікація в Cloudflare
+## Публікація
 
-Гра публікується як один Worker разом із Durable Objects. Покроково, якщо ви ще не користувалися Cloudflare:
+Кожна зміна в `main` після успішних перевірок сама публікується в Cloudflare, а бот отримує адресу гри
+(завдання `deploy` у [ci.yml](.github/workflows/ci.yml)). Адреса буде в підсумку запуску на вкладці **Actions**.
 
-1. Створіть безкоштовний обліковий запис на <https://dash.cloudflare.com/sign-up> і підтвердьте пошту.
-2. У теці проєкту виконайте `npm ci`.
-3. Виконайте `npx wrangler login`. Відкриється браузер: увійдіть і натисніть **Allow**.
-4. Виконайте `npm run deploy` (збірка та `wrangler deploy`).
-5. Якщо це перший Worker в обліковому записі, Wrangler запропонує вибрати піддомен `workers.dev`.
-6. Наприкінці Wrangler покаже адресу на зразок `https://conquest-online.ваш-піддомен.workers.dev`.
-   Відкрийте її на телефоні: гра вже працює, посиланням-запрошенням можна ділитися.
+Один раз додайте секрети репозиторію: **Settings → Secrets and variables → Actions**.
 
-Щоб оновити гру, знову виконайте `npm run deploy`. Встановлений застосунок отримає нову версію під час
-наступного запуску і не перезавантажується посеред партії.
+| Секрет | Звідки |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens → шаблон **Edit Cloudflare Workers** |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare → Workers & Pages → Account ID |
+| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot`. Без нього гра публікується без бота |
+
+Встановлений застосунок отримує нову версію під час наступного запуску і не перезавантажується посеред партії.
+
+Без GitHub: `npm ci`, `npx wrangler login`, `npm run deploy`. Для бота ще `npx wrangler secret put TELEGRAM_BOT_TOKEN`
+і `TELEGRAM_BOT_TOKEN=… node scripts/telegram-setup.ts https://адреса-гри`.
+
+### Telegram
+
+Бот відповідає на `/start` кнопкою, яка відкриває гру; така сама кнопка є в меню чату. Щоб запрошення відкривали
+гру одразу, а не через чат із ботом, увімкніть Main Mini App після першої публікації:
+@BotFather → `/mybots` → ваш бот → **Bot Settings → Configure Mini App → Enable Mini App** → адреса гри.
+Сервер помітить це сам протягом 10 хвилин.
+
+Сервер перевіряє підпис Telegram і зберігає ID гравця разом із місцем у кімнаті. Суперник його не бачить.
 
 **Обмеження безкоштовного плану.** Є добові ліміти на кількість запитів і роботу Durable Objects. Для гри з
 друзями цього зазвичай достатньо, але після вичерпання ліміту онлайн не працюватиме до наступної доби.

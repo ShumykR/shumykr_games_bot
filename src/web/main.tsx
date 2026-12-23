@@ -8,9 +8,20 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { lang } from './i18n'
+import { navigate } from './router'
+import { startTelegram } from './telegram'
 import './theme.css'
 
 document.documentElement.lang = lang
+
+/** In a match "back" opens its menu, which asks before anything is lost. */
+function back() {
+  const menu = document.querySelector<HTMLElement>('.menu-button')
+  if (menu) menu.click()
+  else navigate('/')
+}
+
+await startTelegram(back)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

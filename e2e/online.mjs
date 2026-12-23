@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { execSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createHmac } from 'node:crypto'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,12 +30,21 @@ const port = await new Promise((resolve) => {
 })
 const base = `http://127.0.0.1:${port}`
 
+const BOT_TOKEN = '123456:e2e-token'
+/** Stands in for api.telegram.org. */
+let mainApp = false
+const telegramApi = createHttpServer((request, response) => {
+  response.setHeader('content-type', 'application/json')
+  response.end(JSON.stringify(request.url === `/bot${BOT_TOKEN}/getMe` ? { ok: true, result: { username: 'conquest_e2e_bot', has_main_web_app: mainApp } } : { ok: false }))
+})
+await new Promise((resolve) => telegramApi.listen(0, '127.0.0.1', resolve))
+
 let wrangler
 let browser
 let log = ''
 
 async function startWrangler() {
-  const args = ['dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state]
+  const args = ['dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--var', `TELEGRAM_BOT_TOKEN:${BOT_TOKEN}`, '--var', `TELEGRAM_API:http://127.0.0.1:${telegramApi.address().port}`]
   // Its own process group, so that stopping it also stops workerd and nothing else.
   wrangler = spawn(join(root, 'node_modules/.bin/wrangler'), args, {
     cwd: root,
@@ -361,6 +372,82 @@ async function queue() {
   await f.context.close()
 }
 
+/** Opens the game as Telegram does, with a stand-in for its script. */
+async function telegramPhone(name, user, startParam) {
+  const p = await phone(name)
+  await p.page.route('https://telegram.org/js/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `
+        const params = new URLSearchParams(location.hash.slice(1))
+        const kept = params.get('tgWebAppData') ?? sessionStorage.getItem('sdk') ?? ''
+        sessionStorage.setItem('sdk', kept)
+        const data = new URLSearchParams(kept)
+        const calls = (window.calls = [])
+        const log = (name) => (...args) => void calls.push([name, ...args])
+        const back = { onClick: (f) => (window.pressBack = f), show: log('back'), hide: log('noBack') }
+        window.Telegram = { WebApp: new Proxy({
+          initData: kept, platform: 'android', BackButton: back, isVersionAtLeast: () => true,
+          initDataUnsafe: { start_param: data.get('start_param') ?? undefined, user: JSON.parse(data.get('user')) },
+        }, { get: (t, k) => t[k] ?? log(k) }) }
+        const css = document.documentElement.style
+        css.setProperty('--tg-safe-area-inset-top', '24px')
+        css.setProperty('--tg-content-safe-area-inset-top', '46px')`,
+    }),
+  )
+  const fields = { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user), ...(startParam ? { start_param: startParam } : {}) }
+  const text = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n')
+  const key = createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest()
+  const data = new URLSearchParams({ ...fields, hash: createHmac('sha256', key).update(text).digest('hex') })
+  await p.page.goto(`/#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=9.0&tgWebAppPlatform=android`)
+  return { ...p, calls: () => p.page.evaluate(() => window.calls) }
+}
+
+async function telegram() {
+  const refused = await fetch(`${base}/api/telegram/webhook`, { method: 'POST', body: '{}' })
+  assert.equal(refused.status, 403)
+  const secret = createHmac('sha256', BOT_TOKEN).update('conquest-webhook').digest('hex')
+  const update = { message: { chat: { id: 1, type: 'private' }, text: '/start' } }
+  const reply = await (await fetch(`${base}/api/telegram/webhook`, { method: 'POST', body: JSON.stringify(update), headers: { 'x-telegram-bot-api-secret-token': secret } })).json()
+  assert.equal(reply.reply_markup.inline_keyboard[0][0].web_app.url, `${base}/`)
+  step('the bot answers Telegram and nobody else')
+
+  mainApp = true
+  const a = await telegramPhone('TA', { id: 11, first_name: 'Оля' })
+  await screen(a.page, 'home')
+  assert.equal(await a.page.locator('.profile-chip span').innerText(), 'Оля')
+  assert.ok((await a.page.locator('.home-top').boundingBox()).y >= 70, 'clear of the buttons of Telegram')
+  await shot(a.page, '27-telegram-home')
+  await a.page.getByRole('button', { name: 'Грати з другом' }).click()
+  await a.page.locator('[data-map=ukraine]').click()
+  await screen(a.page, 'lobby')
+  await until('the invitation leads into Telegram', async () => (await a.page.getByTestId('invite-link').inputValue()).startsWith('https://t.me/'))
+  const link = await a.page.getByTestId('invite-link').inputValue()
+  const code = /^https:\/\/t\.me\/conquest_e2e_bot\?startapp=([A-Z2-9]{6})$/.exec(link)[1]
+  await a.page.getByRole('button', { name: 'Поділитися посиланням' }).click()
+  const shared = (await a.calls()).find(([name]) => name === 'openTelegramLink')[1]
+  assert.equal(new URL(shared).searchParams.get('url'), link)
+  await shot(a.page, '28-telegram-lobby')
+
+  const b = await telegramPhone('TB', { id: 12, first_name: 'Ігор' }, code)
+  await screen(b.page, 'invitation')
+  await shot(b.page, '29-telegram-invitation')
+  await b.page.getByRole('button', { name: 'Приєднатися' }).click()
+  await inMatch(a.page)
+  await inMatch(b.page)
+  await shot(a.page, '30-telegram-match')
+  const names = (await b.calls()).map(([name]) => name)
+  for (const name of ['ready', 'expand', 'requestFullscreen', 'disableVerticalSwipes', 'enableClosingConfirmation', 'back']) assert.ok(names.includes(name), name)
+  await b.page.evaluate(() => window.pressBack())
+  await b.page.getByTestId('menu-resign').waitFor()
+  await b.page.reload()
+  await inMatch(b.page)
+  assert.ok(await b.page.evaluate(() => document.documentElement.classList.contains('telegram')), 'still a Mini App after a reload')
+  await a.context.close()
+  await b.context.close()
+  step('two players in Telegram: names, invitation, match, back button, reload')
+}
+
 /** What a phone needs to install the game, and a messenger to preview an invitation. */
 async function install() {
   for (const path of ['/', '/r/ABC234']) {
@@ -438,6 +525,7 @@ try {
   await friendMatch()
   await cards()
   await queue()
+  await telegram()
   await sizes()
   await install()
   await offline()
@@ -450,5 +538,6 @@ try {
 } finally {
   await browser?.close()
   await stopWrangler()
+  telegramApi.close()
   rmSync(state, { recursive: true, force: true })
 }

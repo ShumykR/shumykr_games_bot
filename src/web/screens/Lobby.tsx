@@ -7,6 +7,7 @@ import { t, tx } from '../i18n'
 import { ShareIcon } from '../icons'
 import { navigate } from '../router'
 import { clearResume } from '../storage'
+import { inTelegram, loadBot, shareInTelegram, telegramInvite } from '../telegram'
 import { MapPreview } from './MapPreview'
 import { Dots, goHome, Screen } from './Screen'
 
@@ -41,11 +42,15 @@ function Versus({ room }: { room: RoomSnapshot }) {
 }
 
 function Invite({ room }: { room: RoomSnapshot }) {
-  const link = `${location.origin}/r/${room.code}`
+  const [link, setLink] = useState(() => telegramInvite(room.code) ?? `${location.origin}/r/${room.code}`)
+  useEffect(() => {
+    void loadBot().then(() => setLink((plain) => telegramInvite(room.code) ?? plain))
+  }, [room.code])
   const field = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const copy = async () => setCopied(await copyText(link, field.current))
   const share = async () => {
+    if (inTelegram()) return shareInTelegram(link, t('shareText'))
     if (!navigator.share) return copy()
     try {
       await navigator.share({ title: t('title'), text: t('shareText'), url: link })

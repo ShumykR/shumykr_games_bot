@@ -1,0 +1,46 @@
+/** Who opened the Mini App. Telegram signs the launch data with a key made from the bot's token. */
+
+/** Older launch data is refused, so that a leaked copy does not work forever. */
+export const MAX_AGE_S = 24 * 3600
+const CLOCK_SKEW_S = 300
+
+const encode = (text: string) => new TextEncoder().encode(text)
+
+export async function hmac(key: string | ArrayBuffer, text: string): Promise<ArrayBuffer> {
+  const raw = typeof key === 'string' ? encode(key) : key
+  const imported = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return crypto.subtle.sign('HMAC', imported, encode(text))
+}
+
+export const hex = (data: ArrayBuffer) => [...new Uint8Array(data)].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+/** Compares without revealing by its timing how much of the guess was right. */
+export function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+/** Telegram repeats this in every update. Made from the token, so there is no second secret to keep. */
+export const webhookSecret = async (token: string) => hex(await hmac(token, 'conquest-webhook'))
+
+/** The player's Telegram id if `initData` is genuine and recent, else null. `now` is in ms. */
+export async function telegramId(initData: string, botToken: string, now: number): Promise<number | null> {
+  const fields = new URLSearchParams(initData)
+  const hash = fields.get('hash')
+  if (!hash) return null
+  fields.delete('hash')
+  const text = [...fields].map(([key, value]) => `${key}=${value}`).sort().join('\n')
+  const expected = hex(await hmac(await hmac('WebAppData', botToken), text))
+  if (!sameText(expected, hash)) return null
+
+  const age = now / 1000 - Number(fields.get('auth_date') ?? NaN)
+  if (!(age <= MAX_AGE_S && age >= -CLOCK_SKEW_S)) return null
+  try {
+    const user = JSON.parse(fields.get('user') ?? 'null') as { id?: unknown } | null
+    return Number.isSafeInteger(user?.id) ? (user!.id as number) : null
+  } catch {
+    return null
+  }
+}

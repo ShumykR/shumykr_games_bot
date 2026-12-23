@@ -4,7 +4,7 @@ import type { Action, GameEvent, GameView, MapId, PlayerId } from '../engine'
 export interface Profile { nick: string; avatar: number } // nick 1..16 after trim, avatar 0..11
 export type Emote = 'hi' | 'gg' | 'wow' | 'think' | 'laugh' | 'cry'
 export type ClientMsg =
-  | { t: 'hello'; token: string; profile: Profile }
+  | { t: 'hello'; token: string; profile: Profile; tg?: string } // tg: signed launch data of a Telegram Mini App
   | { t: 'action'; version: number; action: Action } // version must equal the room's, else error 'stale'
   | { t: 'emote'; emote: Emote } | { t: 'rematch' }
   | { t: 'leave' } // gives the seat up, before the game has started
@@ -21,6 +21,9 @@ export type ServerMsg =
 
 /** What `GET /api/rooms/:code` tells anyone who has the code. */
 export interface RoomInfo { status: RoomSnapshot['status']; mapId: MapId; host: Profile | null }
+
+/** What `GET /api/telegram/bot` returns. `mainApp`: t.me/<username>?startapp= opens the game at once. */
+export interface BotInfo { username: string; mainApp: boolean }
 
 /** Messages of the matchmaking socket (`/api/queue/ws`). The client sends `{token}` first. */
 export interface QueueHello { token: string }

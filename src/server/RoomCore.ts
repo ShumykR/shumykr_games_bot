@@ -34,6 +34,7 @@ export interface Out {
 interface Seat {
   token: string // secret: identifies the seat, never sent to anyone
   profile: Profile
+  tgId?: number // verified Telegram account, never sent to anyone
 }
 
 export interface RoomData {
@@ -96,13 +97,15 @@ export class RoomCore {
   }
 
   /** Seats a new token, or returns its seat on reconnect. */
-  join(token: string, profile: Profile, now: number, rng: Rng): { seat: PlayerId; out: Out[] } | { seat: null; error: 'full'; out: Out[] } {
+  join(token: string, profile: Profile, now: number, rng: Rng, tgId?: number | null): { seat: PlayerId; out: Out[] } | { seat: null; error: 'full'; out: Out[] } {
     const { d } = this
     let seat: PlayerId | undefined = SEATS.find((i) => d.seats[i]?.token === token)
     seat ??= SEATS.find((i) => d.seats[i] === null)
     if (seat === undefined) return { seat: null, error: 'full', out: [] }
     const out = this.tick(now, rng)
-    d.seats[seat] = { token, profile }
+    // A later connection may come without launch data, or with data too old to trust.
+    const account = tgId ?? d.seats[seat]?.tgId
+    d.seats[seat] = { token, profile, ...(account === undefined ? {} : { tgId: account }) }
     d.online[seat] = true
     if (!d.game && d.seats[0] && d.seats[1]) this.start(now, rng)
     return { seat, out: [...out, ...this.broadcast(now)] }
