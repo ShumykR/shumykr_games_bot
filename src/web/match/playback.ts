@@ -5,11 +5,11 @@
 import type { GameEvent, GameView, PlayerId } from '../../engine/types'
 
 /** The screen is never further behind the server than this. */
-export const LAG_MS = 1500
+export const LAG_MS = 4000
 /** Stages that would be shorter than this share of their length are not worth showing. */
 const MIN_SCALE = 0.25
 /** How much faster things move for every update already waiting. */
-const HASTE = 0.6
+const HASTE = 0.45
 
 export type AttackEvent = Extract<GameEvent, { t: 'attack' }>
 type CardEvent = Extract<GameEvent, { t: 'card' }>
@@ -36,13 +36,13 @@ export interface Frame {
   idle: boolean
 }
 
-const DICE_MS = 900
-const TRAVEL_MS = 320
-const AIRBORNE_MS = 480
-const CAPTURE_MS = 450
-const CAPITAL_MS = 1400
-const ARRIVE_MS = 200
-const POP_MS = 500
+const DICE_MS = 1700
+const TRAVEL_MS = 420
+const AIRBORNE_MS = 600
+const CAPTURE_MS = 600
+const CAPITAL_MS = 1700
+const ARRIVE_MS = 280
+const POP_MS = 700
 
 export function stagesFor(before: GameView, after: GameView, events: GameEvent[], reduced: boolean): Stage[] {
   const stages: Stage[] = []

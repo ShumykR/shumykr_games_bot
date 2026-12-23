@@ -75,6 +75,14 @@ describe('the queue', () => {
     expect(last().view.cells.r0c0.units).toBe(3)
   })
 
+  it('plays a lone attack at full length, even the longest one', () => {
+    const event = { ...attack(true, base.capitals[0]), airborne: true } as GameEvent
+    const full = stagesFor(withUnits(9), withUnits(5), [event], false).map((s) => s.ms)
+    push(5, [event])
+    vi.runAllTimers()
+    expect(frames.flatMap((f) => (f.fx ? [f.fx.ms] : []))).toEqual(full)
+  })
+
   it('speeds up when a second update arrives', () => {
     push(5)
     const alone = last().fx!.ms

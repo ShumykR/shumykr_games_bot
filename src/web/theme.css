@@ -738,7 +738,7 @@ button:disabled {
 .die {
   width: 36px;
   height: 36px;
-  animation: tumble 0.34s ease-out backwards;
+  animation: tumble 0.5s ease-out backwards;
 }
 
 .die rect {

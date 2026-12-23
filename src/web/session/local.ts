@@ -18,9 +18,9 @@ export interface LocalOptions {
 
 const HUMAN: PlayerId = 0
 const BOT: PlayerId = 1
-const MOVE_DELAY = 700
-/** Longer after an attack, so the dice can be read before the next move. */
-const AFTER_ATTACK_DELAY = 1700
+const MOVE_DELAY = 1000
+/** Longer after an attack: its dice, march and capture play in full before the next move (see playback.ts). */
+const AFTER_ATTACK_DELAY = 2900
 /** A policy that never ends its turn is cut off here. */
 const MAX_MOVES_PER_TURN = 60
 

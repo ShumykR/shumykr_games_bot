@@ -56,10 +56,10 @@ describe('LocalSession', () => {
     expect(last().room.view).toEqual(before.view)
   })
 
-  it('paces the opponent at about 700 ms a move', () => {
+  it('paces the opponent at a second a move', () => {
     const { updates, last } = start({ first: 1, policy: () => ({ t: 'endAttack' }) })
     expect(updates).toHaveLength(1)
-    vi.advanceTimersByTime(699)
+    vi.advanceTimersByTime(999)
     expect(updates).toHaveLength(1)
     vi.advanceTimersByTime(1)
     expect(updates).toHaveLength(2)
@@ -68,7 +68,7 @@ describe('LocalSession', () => {
 
   it('ends the opponent turn when the policy makes an illegal move', () => {
     const { last } = start({ first: 1, policy: () => ({ t: 'pickCard', index: 9 }) })
-    vi.advanceTimersByTime(700)
+    vi.advanceTimersByTime(1000)
     expect(last().room.view?.current).toBe(0)
   })
 
