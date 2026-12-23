@@ -14,11 +14,27 @@ export const CONFIG = {
   capitalMinCap: 4,
   capitalMinDistance: 3,
 
+  /** Attacks per turn: the row with the latest round already reached applies. */
+  attackSchedule: [
+    { fromRound: 1, attacks: 3 },
+    { fromRound: 5, attacks: 4 },
+    { fromRound: 8, attacks: 5 },
+  ],
+  /** The very first turn of the game. */
+  firstTurnAttacks: 2,
+  /** Extra attacks for taking the enemy's capital from them. */
+  capitalCaptureAttacks: 1,
   minAttackUnits: 2,
   airborneDistance: 2,
 
   territoriesPerReinforcement: 2,
   minIncome: 1,
+  /** Catch-up income: 1 per this many territories fewer than the opponent, rounded up... */
+  catchUpTerritories: 2,
+  /** ...at most this much... */
+  catchUpMax: 3,
+  /** ...and only up to this round. */
+  catchUpLastRound: 7,
   capitalDefenseBonus: 1,
   capitalLossPenalty: 2,
 
