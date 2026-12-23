@@ -18,7 +18,7 @@
 - Crimea (with Sevastopol) belongs to Ukraine on every map.
 - Usable at 360×640 portrait up to desktop; touch targets at least 44 px; `env(safe-area-inset-*)` respected.
 - UI copy in Ukrainian (default) and English, all through `src/web/i18n.ts`; no literal copy in components.
-- Players: yellow is player 0, red is player 1, neutral grey; colour is never the only signal (marker shape differs too).
+- Players: blue (bright, not dark) is player 0, red is player 1, neutral grey; colour is never the only signal (marker shape differs too).
 - Original artwork only. No assets from the reference game.
 - No analytics, no external requests at runtime (fonts are bundled or system).
 - Commit messages end with the two attribution lines given in the dispatch. No model names anywhere in the repository.
@@ -145,7 +145,7 @@ Decisions the spec leaves open:
 
 - Source: Natural Earth GeoJSON downloaded into git-ignored `.cache/maps`. Outputs are committed; the app never downloads.
 - Config per map: projection, territories as lists of source feature ids, regions, cap, sea links, optional label nudge. The pipeline builds shared topology, merges, simplifies, drops tiny islands, and outputs rounded coordinates in a frame whose longer side is 1000. Shared borders must stay gap-free. Neighbours come from topology plus sea links. Label = pole of inaccessibility.
-- Ukraine: 25 territories; Kyiv city merged with the oblast, Sevastopol with Crimea. Five regions as in the spec. Regions bonus 1–3; caps 2–5 by area. Crimea is linked to Kherson by land.
+- Ukraine: 25 territories; Kyiv city merged with the oblast, Sevastopol with Crimea. Five regions as in the spec. Regions bonus 1–3; caps 2–5 by population, only Kyiv has 5; sea link Odesa–Crimea. Crimea is linked to Kherson by land.
 
 - [ ] Failing tests for every available map: connected; symmetric neighbours; no self or duplicate neighbours; each territory in exactly one existing region; caps 2–5; bonus 1–3; labels at least 44 units apart; non-empty path; label inside the frame; JSON under 150 KB. Ukraine: 25 ids, contains `crimea`. 200 random games complete.
 - [ ] Implement; render each map to PNG with Playwright into the scratch directory and look at it; fix gaps and bad labels. Commit.
@@ -164,7 +164,7 @@ export interface SessionUpdate { room: RoomSnapshot; events: GameEvent[]; error?
 ```
 `LocalSession(mapId, profile, opponentPolicy)` implements it in the browser. `scripts/shots.mjs` captures named states at 390×844, scale 2.
 
-- Look: vivid sea with subtle wave texture, thick dark coastlines with an offset shadow, light shore glow, round "3/4" counters for yellow and rounded-square ones for red, dashed sea links, capital star, region tint on the frame of the territory. Chunky, playful, readable. Bottom bar within thumb reach.
+- Look: vivid sea with subtle wave texture, thick dark coastlines with an offset shadow, light shore glow, round "3/4" counters for blue and rounded-square ones for red, dashed sea links, capital star, region tint on the frame of the territory. Chunky, playful, readable. Bottom bar within thumb reach.
 - Pan and pinch with Pointer Events; a drag never triggers a tap; double tap or a button resets the view. Counters keep a constant screen size.
 - Attack: tap own cell with ≥2 units → targets highlighted with win chance; tap a target attacks. Dice overlay about 900 ms, tappable to skip.
 - Maneuver: source → destination → stepper for the count. Reinforce: tap to add, minus to undo, Auto, Finish. All include a hint line saying what to do now.
