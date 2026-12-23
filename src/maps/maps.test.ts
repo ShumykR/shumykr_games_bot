@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+import { applyAction, createGame, finishTurn } from '../engine'
+import { randomAction } from '../engine/testPlay'
+import { seededRng } from '../engine/testRng'
+import type { MapDef } from '../engine/types'
+import { getMap, MAP_IDS } from '.'
+
+/** Rings of an "M x y L x y ... Z" path. */
+const ringsOf = (path: string): [number, number][][] =>
+  path
+    .split('Z')
+    .filter(Boolean)
+    .map((ring) => {
+      const n = ring.match(/-?[\d.]+/g)!.map(Number)
+      return Array.from({ length: n.length / 2 }, (_, i) => [n[2 * i], n[2 * i + 1]] as [number, number])
+    })
+
+/** Even-odd point in path. */
+function inside(path: string, [x, y]: [number, number]): boolean {
+  let result = false
+  for (const ring of ringsOf(path)) {
+    ring.forEach(([ax, ay], i) => {
+      const [bx, by] = ring[(i + 1) % ring.length]
+      if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) result = !result
+    })
+  }
+  return result
+}
+
+function reachable(map: MapDef): number {
+  const seen = new Set([map.territories[0].id])
+  for (const id of seen) {
+    for (const n of map.territories.find((t) => t.id === id)!.neighbors) seen.add(n)
+  }
+  return seen.size
+}
+
+it('has at least the Ukraine map', () => {
+  expect(MAP_IDS).toContain('ukraine')
+})
+
+describe.each(MAP_IDS)('map %s', (id) => {
+  const map = getMap(id)
+  const ids = map.territories.map((t) => t.id)
+
+  it('has its own id, unique territory ids and both names everywhere', () => {
+    expect(map.id).toBe(id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const x of [map, ...map.territories, ...map.regions]) {
+      expect(x.name.uk && x.name.en).toBeTruthy()
+    }
+  })
+
+  it('is connected', () => {
+    expect(reachable(map)).toBe(map.territories.length)
+  })
+
+  it('has symmetric neighbours without self or duplicates', () => {
+    for (const t of map.territories) {
+      expect(t.neighbors).not.toContain(t.id)
+      expect(new Set(t.neighbors).size).toBe(t.neighbors.length)
+      for (const n of t.neighbors) expect(map.territories.find((o) => o.id === n)?.neighbors).toContain(t.id)
+    }
+    for (const [a, b] of map.seaLinks) {
+      expect(map.territories.find((t) => t.id === a)?.neighbors).toContain(b)
+    }
+  })
+
+  it('puts each territory in exactly one existing region, with no empty region', () => {
+    const regions = map.regions.map((r) => r.id)
+    expect(new Set(regions).size).toBe(regions.length)
+    for (const t of map.territories) expect(regions).toContain(t.region)
+    for (const r of regions) expect(map.territories.some((t) => t.region === r)).toBe(true)
+  })
+
+  it('has caps 2-5 and region bonuses 1-3', () => {
+    for (const t of map.territories) expect([2, 3, 4, 5]).toContain(t.cap)
+    for (const r of map.regions) expect([1, 2, 3]).toContain(r.bonus)
+  })
+
+  it('has a frame with a longer side of 1000 that holds all shapes', () => {
+    expect(Math.max(map.width, map.height)).toBe(1000)
+    for (const t of map.territories) {
+      expect(t.path.length).toBeGreaterThan(0)
+      for (const [x, y] of ringsOf(t.path).flat()) {
+        expect(x >= 0 && x <= map.width && y >= 0 && y <= map.height).toBe(true)
+      }
+    }
+  })
+
+  it('has labels inside their own shape, at least 44 units apart', () => {
+    for (const t of map.territories) expect(inside(t.path, t.label), t.id).toBe(true)
+    map.territories.forEach((a, i) => {
+      for (const b of map.territories.slice(i + 1)) {
+        const distance = Math.hypot(a.label[0] - b.label[0], a.label[1] - b.label[1])
+        expect(distance, `${a.id} ${b.id}`).toBeGreaterThanOrEqual(44)
+      }
+    })
+  })
+
+  it('is under 150 KB', () => {
+    expect(new TextEncoder().encode(JSON.stringify(map)).length).toBeLessThan(150 * 1024)
+  })
+
+  it('completes 200 random games', () => {
+    for (let game = 0; game < 200; game++) {
+      const rng = seededRng(game + 1)
+      let s = createGame(map, rng)
+      for (let step = 0; s.phase !== 'over'; step++) {
+        if (step >= 3000) throw new Error(`game ${game} does not end`)
+        s = (rng() < 0.03 ? finishTurn(map, s, rng) : applyAction(map, s, s.current, randomAction(map, s, rng), rng)).state
+      }
+      expect(s.winner).not.toBeNull()
+    }
+  }, 60_000)
+})
+
+describe('ukraine', () => {
+  const map = getMap('ukraine')
+  const get = (id: string) => map.territories.find((t) => t.id === id)!
+
+  it('has 25 territories including Crimea, linked to Kherson by land', () => {
+    expect(map.territories.map((t) => t.id).sort()).toEqual(
+      [
+        'cherkasy', 'chernihiv', 'chernivtsi', 'crimea', 'dnipro', 'donetsk', 'ivano-frankivsk', 'kharkiv', 'kherson',
+        'khmelnytskyi', 'kirovohrad', 'kyiv', 'luhansk', 'lviv', 'mykolaiv', 'odesa', 'poltava', 'rivne', 'sumy',
+        'ternopil', 'vinnytsia', 'volyn', 'zakarpattia', 'zaporizhzhia', 'zhytomyr',
+      ].sort(),
+    )
+    expect(get('crimea').neighbors).toContain('kherson')
+    expect(map.seaLinks).toEqual([])
+  })
+
+  it('has the five regions of the spec', () => {
+    expect(map.regions.map((r) => r.name.uk)).toEqual(['Захід', 'Північ', 'Центр', 'Південь', 'Схід'])
+  })
+
+  it('has no hole in Kyiv oblast and one piece of Crimea that includes Sevastopol', () => {
+    expect(ringsOf(get('kyiv').path)).toHaveLength(1)
+    expect(ringsOf(get('crimea').path)).toHaveLength(1)
+  })
+
+  it('matches real borders', () => {
+    expect(get('lviv').neighbors.sort()).toEqual(['ivano-frankivsk', 'rivne', 'ternopil', 'volyn', 'zakarpattia'])
+    expect(get('kyiv').neighbors.sort()).toEqual(['cherkasy', 'chernihiv', 'poltava', 'vinnytsia', 'zhytomyr'])
+    expect(get('crimea').neighbors).toEqual(['kherson'])
+  })
+})
