@@ -9,6 +9,8 @@ function label(line: IncomeLine): string {
       return t('incomeTerritories', { n: line.count })
     case 'region':
       return tx(line.name)
+    case 'catchUp':
+      return t('incomeCatchUp')
     case 'capital':
       return t('incomeCapital')
     case 'minimum':

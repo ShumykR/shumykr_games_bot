@@ -40,6 +40,7 @@ npx wrangler dev --ip 0.0.0.0 --port 8787
 ```sh
 npm run typecheck
 npm test            # модульні тести
+npm run simulate    # баланс: бот грає сам із собою на всіх мапах
 npm run e2e         # два «телефони» в Chromium грають один з одним, потім перевірка без мережі
 ```
 
@@ -53,6 +54,7 @@ npm run e2e         # два «телефони» в Chromium грають од�
 | Тека | Що там |
 | --- | --- |
 | `src/engine` | правила гри без мережі й графіки |
+| `src/bot` | бот для гри без суперника |
 | `src/maps` | готові мапи (JSON) |
 | `src/server` | Cloudflare Worker: кімнати та черга швидкої гри (Durable Objects) |
 | `src/web` | застосунок на React, переклади, service worker |

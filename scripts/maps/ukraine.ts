@@ -18,7 +18,7 @@ export const ukraine: MapConfig = {
   regions: [
     { id: 'west', name: { uk: 'Захід', en: 'West' }, bonus: 3 },
     { id: 'north', name: { uk: 'Північ', en: 'North' }, bonus: 2 },
-    { id: 'center', name: { uk: 'Центр', en: 'Center' }, bonus: 3 },
+    { id: 'center', name: { uk: 'Центр', en: 'Center' }, bonus: 2 },
     { id: 'south', name: { uk: 'Південь', en: 'South' }, bonus: 2 },
     { id: 'east', name: { uk: 'Схід', en: 'East' }, bonus: 1 },
   ],

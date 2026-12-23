@@ -7,7 +7,7 @@ import { Screen } from './Screen'
 
 const SECTIONS: [TextKey, TextKey[]][] = [
   ['ruleGoalTitle', ['ruleGoal']],
-  ['ruleTurnTitle', ['ruleAttack', 'ruleManeuver', 'ruleReinforce']],
+  ['ruleTurnTitle', ['ruleAttack', 'ruleAttackLimit', 'ruleManeuver', 'ruleReinforce', 'ruleCatchUp']],
   ['ruleCapitalTitle', ['ruleCapital']],
   ['ruleCardsTitle', ['ruleCards']],
   ['ruleOnlineTitle', ['ruleOnline']],
@@ -17,7 +17,17 @@ const ATTACK = [2, 3, 4, 5, 6]
 const DEFENSE = [1, 2, 3, 4, 5, 6]
 
 export function RulesContent() {
-  const params = { rounds: CONFIG.maxRounds, penalty: CONFIG.capitalLossPenalty, limit: CONFIG.handLimit }
+  const params = {
+    rounds: CONFIG.maxRounds,
+    penalty: CONFIG.capitalLossPenalty,
+    limit: CONFIG.handLimit,
+    attacks: CONFIG.attackSchedule.map((row) => t('ruleAttackRow', { round: row.fromRound, n: row.attacks })).join(', '),
+    first: CONFIG.firstTurnAttacks,
+    capitalAttacks: CONFIG.capitalCaptureAttacks,
+    behind: CONFIG.catchUpTerritories,
+    help: CONFIG.catchUpMax,
+    helpRound: CONFIG.catchUpLastRound,
+  }
   return (
     <div className="rules">
       {SECTIONS.map(([title, lines]) => (

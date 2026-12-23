@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chooseAction } from '../../bot'
 import { seededRng } from '../../engine/testRng'
 import { getMap } from '../../maps'
 import { LocalSession, type OpponentPolicy } from './local'
-import { randomPolicy } from './randomPolicy'
 import type { SessionUpdate } from './types'
 
 const profile = { nick: 'Tester', avatar: 3 }
 
 function start(options: { seed?: number; first?: 0 | 1; policy?: OpponentPolicy } = {}) {
-  const session = new LocalSession('ukraine', profile, options.policy ?? randomPolicy, { seed: options.seed ?? 1, first: options.first ?? 0 })
+  const session = new LocalSession('ukraine', profile, options.policy ?? chooseAction, { seed: options.seed ?? 1, first: options.first ?? 0 })
   const updates: SessionUpdate[] = []
   session.subscribe((u) => updates.push(u))
   return { session, updates, last: () => updates[updates.length - 1] }
@@ -77,7 +77,7 @@ describe('LocalSession', () => {
     const rng = seededRng(99)
     for (let i = 0; i < 2000 && last().room.status !== 'over'; i++) {
       const view = last().room.view!
-      if (view.current === 0) session.act(randomPolicy(getMap('ukraine'), view, rng))
+      if (view.current === 0) session.act(chooseAction(getMap('ukraine'), view, rng))
       else vi.advanceTimersByTime(2000)
     }
     expect(last().room.status).toBe('over')
@@ -90,7 +90,7 @@ describe('LocalSession', () => {
     const rng = seededRng(5)
     for (let i = 0; i < 2000 && last().room.status !== 'over'; i++) {
       const view = last().room.view!
-      if (view.current === 0) session.act(randomPolicy(getMap('ukraine'), view, rng))
+      if (view.current === 0) session.act(chooseAction(getMap('ukraine'), view, rng))
       else vi.advanceTimersByTime(2000)
     }
     const draws = updates.flatMap((u) => u.events).filter((e) => e.t === 'draw' && e.player === 1)

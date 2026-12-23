@@ -277,6 +277,18 @@ button:disabled {
   color: #fff;
 }
 
+/* Attacks still allowed this turn. */
+.attacks-left {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #fff;
+  color: #2b2627;
+  font-weight: 900;
+}
+
 /* Map */
 
 .board {

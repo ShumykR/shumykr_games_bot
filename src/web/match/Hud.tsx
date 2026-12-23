@@ -103,6 +103,11 @@ export function Hud({ map, room, view, clockOffset, emote }: Props) {
         {steps.map((phase) => (
           <li key={phase} aria-current={view.phase === phase ? 'step' : undefined}>
             {t(phaseKey[phase])}
+            {phase === 'attack' && view.phase === 'attack' && (
+              <b key={view.attacksLeft} className="attacks-left" data-testid="attacks-left" aria-label={t('attacksLeft', { n: view.attacksLeft })}>
+                {view.attacksLeft}
+              </b>
+            )}
           </li>
         ))}
       </ol>

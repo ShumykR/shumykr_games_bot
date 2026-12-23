@@ -40,7 +40,7 @@ export function ActionBar({ map, view, match, lastEvent, picked, openCard, act, 
     switch (view.phase) {
       case 'attack':
         if (ui.source) return t('hintPickTarget', { from: name(ui.source) })
-        return t(Object.keys(view.cells).some((id) => canAttackFrom(map, view, id)) ? 'hintPickSource' : 'hintNoAttack')
+        return t(Object.keys(view.cells).some((id) => canAttackFrom(map, view, id)) ? 'hintPickSource' : 'hintNoAttack', { n: view.attacksLeft })
       case 'maneuver':
         if (ui.source && ui.dest) return t('hintManeuverCount', { from: name(ui.source), to: name(ui.dest) })
         if (ui.source) return t('hintManeuverDest', { from: name(ui.source) })
