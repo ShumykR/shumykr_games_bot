@@ -1,0 +1,54 @@
+import type { PlayerId } from '../../engine/types'
+import { INK } from './colors'
+
+interface Props {
+  owner: PlayerId | null
+  units: number
+  cap: number
+  capital: boolean
+  fortified: boolean
+  added: number
+}
+
+const FILL = { 0: '#f79a00', 1: '#c4201c', null: '#8f877d' }
+
+/** Shape tells the owner apart without colour: circle, rounded square, hexagon for neutral. */
+function Body({ owner, fill, stroke, width, dy = 0 }: { owner: PlayerId | null; fill: string; stroke: string; width: number; dy?: number }) {
+  const props = { fill, stroke, strokeWidth: width, strokeLinejoin: 'round' as const }
+  if (owner === 0) return <circle cy={dy} r="18.5" {...props} />
+  if (owner === 1) return <rect x="-17.5" y={-17.5 + dy} width="35" height="35" rx="8" {...props} />
+  return <path transform={`translate(0 ${dy})`} d="M-10 -17H10L20 0 10 17H-10L-20 0Z" {...props} />
+}
+
+/** Drawn in screen pixels around the origin; the map scales it to stay readable. */
+export function Counter({ owner, units, cap, capital, fortified, added }: Props) {
+  const fill = FILL[`${owner}`]
+  return (
+    <>
+      <Body owner={owner} fill="rgb(0 0 0 / .35)" stroke="none" width={0} dy={3.5} />
+      <Body owner={owner} fill={fill} stroke={INK} width={5} />
+      <Body owner={owner} fill={fill} stroke="#fff" width={1.8} />
+      <text className="counter-text" y="0.5">
+        {units + added}/{cap}
+      </text>
+      {capital && (
+        <g transform="translate(15 -15)">
+          <circle r="9" fill={INK} />
+          <path d="m0-7 2 4.400 4.800.600-3.500 3.300.900 4.700L0 3.700l-4.200 2.300.900-4.700-3.500-3.300 4.800-.600z" fill="#ffe14d" />
+        </g>
+      )}
+      {fortified && (
+        <g transform="translate(-15 -15)">
+          <circle r="9" fill={INK} />
+          <path d="M0-6-5-4v4c0 3 2 5 5 6 3-1 5-3 5-6v-4z" fill="#7be0ff" />
+        </g>
+      )}
+      {added > 0 && (
+        <g transform="translate(15 15)">
+          <rect x="-11" y="-8.500" width="22" height="17" rx="8.500" fill="#2f9e44" stroke="#fff" strokeWidth="1.500" />
+          <text className="added-text" y="0.500">+{added}</text>
+        </g>
+      )}
+    </>
+  )
+}

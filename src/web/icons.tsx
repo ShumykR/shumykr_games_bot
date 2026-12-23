@@ -1,0 +1,72 @@
+import type { ReactNode } from 'react'
+import type { CardType } from '../engine/types'
+
+function Svg({ children, size = 20 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+
+export const FlagIcon = ({ size }: { size?: number }) => (
+  <Svg size={size}>
+    <path d="M5 2a1.5 1.5 0 0 1 1.5 1.5V4H19l-3 4.5 3 4.5H6.500v8a1.5 1.5 0 0 1-3 0V3.500A1.500 1.500 0 0 1 5 2z" />
+  </Svg>
+)
+
+export const TroopIcon = ({ size }: { size?: number }) => (
+  <Svg size={size}>
+    <circle cx="12" cy="7" r="5" />
+    <path d="M2.500 22c0-6 4-9.500 9.500-9.500s9.500 3.500 9.500 9.500z" />
+  </Svg>
+)
+
+export const OverviewIcon = () => (
+  <Svg size={24}>
+    <path {...line} d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" />
+    <circle cx="12" cy="12" r="3.500" />
+  </Svg>
+)
+
+export const HomeIcon = () => (
+  <Svg size={24}>
+    <path d="m12 2 2.900 6.300 6.900.800-5.100 4.700 1.400 6.800L12 17.200l-6.100 3.400 1.400-6.800L2.200 9.100l6.900-.800z" />
+  </Svg>
+)
+
+export const MinusIcon = () => (
+  <Svg>
+    <path {...line} strokeWidth={4} d="M5 12h14" />
+  </Svg>
+)
+
+export const PlusIcon = () => (
+  <Svg>
+    <path {...line} strokeWidth={4} d="M5 12h14M12 5v14" />
+  </Svg>
+)
+
+const CARD_PATHS: Record<CardType, ReactNode> = {
+  assault: <path d="M14 2 4 14h6l-2 8 12-13h-7z" />,
+  airborne: (
+    <>
+      <path d="M2 11a10 9 0 0 1 20 0c-2.500-2-4.500-2-6.500 0-2-2-5-2-7 0-2-2-4-2-6.500 0z" />
+      <path {...line} strokeWidth={1.8} d="m3 12 8 8M21 12l-8 8M12 11v8" />
+      <circle cx="12" cy="20.500" r="2.500" />
+    </>
+  ),
+  fortify: <path d="M12 2 3.500 5v7c0 5 3.500 8.500 8.500 10 5-1.500 8.500-5 8.500-10V5z" />,
+  sabotage: (
+    <>
+      <circle cx="10" cy="14.500" r="7.500" />
+      <path {...line} d="m15 9 3-3m1.500-3.500v.5M21.500 6h.5" />
+    </>
+  ),
+  mobilize: <path {...line} strokeWidth={3.400} d="m5 12 7-7 7 7M5 20l7-7 7 7" />,
+  retreat: <path {...line} strokeWidth={3.200} d="M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12h-3" />,
+}
+
+export const CardIcon = ({ card, size }: { card: CardType; size?: number }) => <Svg size={size}>{CARD_PATHS[card]}</Svg>
