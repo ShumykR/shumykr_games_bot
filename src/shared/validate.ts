@@ -75,6 +75,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       return EMOTES.includes(msg.emote as Emote) ? { t: 'emote', emote: msg.emote as Emote } : null
     case 'rematch':
       return { t: 'rematch' }
+    case 'leave':
+      return { t: 'leave' }
     default:
       return null
   }

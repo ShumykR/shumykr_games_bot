@@ -20,6 +20,8 @@ import { Tutorial } from './Tutorial'
 import { destinationsOf, targetsOf, useMatchUi } from './useMatchUi'
 import { useSession, type Snapshot } from './useSession'
 
+const SETTLE_MS = 500
+
 interface ScreenProps {
   session: MatchSession
   mode: 'online' | 'bot'
@@ -57,6 +59,14 @@ function Match({ session, mode, onExit, snapshot, view, frame, skip, map }: Matc
   const [picked, setPicked] = useState<number | null>(null)
   const act = (a: Action) => session.act(a)
   const rematch = () => session.rematch()
+
+  // The main button means something else in the next phase: the end of a double tap must not press it.
+  const step = `${view.round}/${view.current}/${view.phase}`
+  const [settled, setSettled] = useState(step)
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(step), SETTLE_MS)
+    return () => clearTimeout(id)
+  }, [step])
 
   const drawing = view.current === view.you && view.phase === 'draw' ? view.drawChoice : null
 
@@ -141,7 +151,8 @@ function Match({ session, mode, onExit, snapshot, view, frame, skip, map }: Matc
         }}
         act={act}
         rematch={rematch}
-        locked={!connected}
+        locked={!connected || (view.phase === 'maneuver' && !frame.idle)}
+        settled={settled === step}
       />
       {view.phase === 'over' && frame.idle && (
         <Result room={update.room} view={view} tallies={update.tallies} partial={update.partial} online={online} rematch={rematch} onExit={onExit} />

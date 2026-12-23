@@ -17,9 +17,11 @@ interface Props {
   rematch: () => void
   /** No connection: nothing can be sent. */
   locked: boolean
+  /** False just after the phase has changed: taps on the main button are ignored. */
+  settled: boolean
 }
 
-export function ActionBar({ map, view, match, lastEvent, picked, openCard, act, rematch, locked }: Props) {
+export function ActionBar({ map, view, match, lastEvent, picked, openCard, act, rematch, locked, settled }: Props) {
   const { ui, step, place, auto } = match
   const name = (id: string) => tx(map.territories.find((x) => x.id === id)!.name)
   const mine = view.current === view.you && view.phase !== 'over'
@@ -112,7 +114,7 @@ export function ActionBar({ map, view, match, lastEvent, picked, openCard, act, 
         <p>{hint()}</p>
       </div>
       <div className="tools">{tools()}</div>
-      <button type="button" className={`primary${mine || view.phase === 'over' ? '' : ' waiting'}`} disabled={!button.run || locked} onClick={() => button.run?.()}>
+      <button type="button" className={`primary${mine || view.phase === 'over' ? '' : ' waiting'}`} disabled={!button.run || locked} onClick={() => settled && button.run?.()}>
         {button.label}
       </button>
     </footer>

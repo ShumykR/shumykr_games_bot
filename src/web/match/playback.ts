@@ -40,7 +40,7 @@ const DICE_MS = 900
 const TRAVEL_MS = 320
 const AIRBORNE_MS = 480
 const CAPTURE_MS = 450
-const CAPITAL_MS = 900
+const CAPITAL_MS = 1400
 const ARRIVE_MS = 200
 const POP_MS = 500
 

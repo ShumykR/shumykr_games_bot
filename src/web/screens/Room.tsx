@@ -114,7 +114,7 @@ function Connected({ code }: { code: string }) {
   if (state.room.status === 'waiting') {
     return (
       <>
-        <Lobby room={state.room} />
+        <Lobby room={state.room} giveUpSeat={() => session.giveUpSeat()} />
         {state.connection !== 'ok' && <div className="banner">{t('reconnecting')}</div>}
       </>
     )

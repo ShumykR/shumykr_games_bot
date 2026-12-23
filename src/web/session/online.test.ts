@@ -124,6 +124,21 @@ describe('OnlineSession', () => {
     expect(platform.sockets.length).toBe(2)
   })
 
+  it('takes actions again if the phone slept while one was unanswered', () => {
+    const { platform, session, last } = start()
+    platform.socket.open()
+    platform.socket.receive(room())
+    session.act({ t: 'endAttack' })
+    platform.emit('hidden')
+    platform.clock += 6_000
+    platform.emit('visible')
+    platform.socket.open()
+    platform.socket.receive(room()) // the action never arrived: same version
+    expect(last().busy).toBe(false)
+    session.act({ t: 'endAttack' })
+    expect(platform.socket.sent.at(-1)).toEqual({ t: 'action', version: 1, action: { t: 'endAttack' } })
+  })
+
   it('keeps the socket after a brief switch away', () => {
     const { platform } = start()
     platform.socket.open()

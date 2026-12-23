@@ -88,15 +88,20 @@ function Invite({ room }: { room: RoomSnapshot }) {
 }
 
 /** `queued` is the map searched for, if the room came from the queue. */
-function Matched({ room, queued }: { room: RoomSnapshot; queued: string }) {
+function Matched({ room, queued, giveUpSeat }: { room: RoomSnapshot; queued: string; giveUpSeat: () => void }) {
   const [late, setLate] = useState(false)
   useEffect(() => {
     const id = setTimeout(() => setLate(true), NO_SHOW_MS)
     return () => clearTimeout(id)
   }, [])
   const again = () => {
+    giveUpSeat()
     clearResume(room.code)
     navigate(`/queue?map=${queued}`, { replace: true })
+  }
+  const cancel = () => {
+    giveUpSeat()
+    goHome()
   }
   return (
     <Screen
@@ -111,14 +116,14 @@ function Matched({ room, queued }: { room: RoomSnapshot; queued: string }) {
     >
       <Versus room={room} />
       <p className="waiting-note">{t(late ? 'noShow' : 'waitingOpponent')}</p>
-      <button type="button" className="secondary cancel" onClick={goHome}>
+      <button type="button" className="secondary cancel" onClick={cancel}>
         {t('cancel')}
       </button>
     </Screen>
   )
 }
 
-export function Lobby({ room }: { room: RoomSnapshot }) {
+export function Lobby({ room, giveUpSeat }: { room: RoomSnapshot; giveUpSeat: () => void }) {
   const queued = (history.state as { queue?: string } | null)?.queue
-  return queued ? <Matched room={room} queued={queued} /> : <Invite room={room} />
+  return queued ? <Matched room={room} queued={queued} giveUpSeat={giveUpSeat} /> : <Invite room={room} />
 }

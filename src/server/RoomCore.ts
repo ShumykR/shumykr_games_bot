@@ -133,6 +133,11 @@ export class RoomCore {
         return [...out, ...SEATS.map((to): Out => ({ to, msg: { t: 'emote', from: seat, emote: msg.emote } }))]
       case 'rematch':
         return [...out, ...this.askRematch(seat, now, rng)]
+      case 'leave':
+        if (this.d.game) return out
+        this.d.seats[seat] = null
+        this.d.online[seat] = false
+        return this.broadcast(now)
     }
   }
 
@@ -198,6 +203,7 @@ export class RoomCore {
   private askRematch(seat: PlayerId, now: number, rng: Rng): Out[] {
     const { d } = this
     if (d.game?.phase !== 'over') return [errorTo(seat, 'illegal')]
+    if (d.rematch[seat]) return []
     d.rematch[seat] = true
     if (d.rematch[0] && d.rematch[1]) this.start(now, rng, other(d.game.first))
     return this.broadcast(now)

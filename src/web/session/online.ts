@@ -39,7 +39,12 @@ export class OnlineSession implements MatchSession {
     private readonly platform: Platform,
   ) {
     this.link = new Link(url, platform, {
-      open: () => this.link.send({ t: 'hello', ...hello } satisfies ClientMsg),
+      open: () => {
+        // A fresh socket may follow one that was dropped without a word: its unanswered action is gone.
+        this.welcomed = false
+        this.pending = null
+        this.link.send({ t: 'hello', ...hello } satisfies ClientMsg)
+      },
       message: (data) => this.receive(data),
       lost: (code) => this.lost(code),
     })
@@ -80,6 +85,11 @@ export class OnlineSession implements MatchSession {
 
   rematch(): void {
     if (this.welcomed) this.link.send({ t: 'rematch' } satisfies ClientMsg)
+  }
+
+  /** Frees the seat, so that nobody starts a game against someone who has gone. */
+  giveUpSeat(): void {
+    this.link.send({ t: 'leave' } satisfies ClientMsg)
   }
 
   leave(): void {

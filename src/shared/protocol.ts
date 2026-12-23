@@ -7,6 +7,7 @@ export type ClientMsg =
   | { t: 'hello'; token: string; profile: Profile }
   | { t: 'action'; version: number; action: Action } // version must equal the room's, else error 'stale'
   | { t: 'emote'; emote: Emote } | { t: 'rematch' }
+  | { t: 'leave' } // gives the seat up, before the game has started
 export interface RoomSnapshot {
   code: string; mapId: MapId; status: 'waiting' | 'playing' | 'over'; seat: PlayerId
   players: [PlayerInfo | null, PlayerInfo | null]; rematch: [boolean, boolean]

@@ -61,6 +61,25 @@ describe('joining', () => {
     expect(core.toJSON().game).toBeNull()
   })
 
+  it('does not start against a player who gave the seat up while waiting', () => {
+    const rng = seededRng(1)
+    const core = RoomCore.create('ABC234', 'ukraine', T0)
+    core.join(TOKENS[0], ann, T0, rng)
+    core.handle(0, { t: 'leave' }, T0 + 1, rng)
+    core.disconnect(0, T0 + 1)
+    core.join(TOKENS[1], bob, T0 + 2, rng)
+    expect(core.toJSON().game).toBeNull()
+    core.join('token-eve-secret', { nick: 'Eve', avatar: 0 }, T0 + 3, rng)
+    expect(core.toJSON().game).not.toBeNull()
+  })
+
+  it('leaving does nothing once the game has started', () => {
+    const { core, rng } = started()
+    const before = structuredClone(core.toJSON())
+    expect(core.handle(0, { t: 'leave' }, T0 + 1, rng)).toEqual([])
+    expect(core.toJSON()).toEqual(before)
+  })
+
   it('rejects a third visitor as full and changes nothing', () => {
     const { core, rng } = started()
     const before = structuredClone(core.toJSON())
@@ -256,6 +275,13 @@ describe('emotes and rematch', () => {
   it('refuses a rematch during the game', () => {
     const { core, rng } = started()
     expect(errors(core.handle(0, { t: 'rematch' }, T0 + 1, rng))).toEqual(['illegal'])
+  })
+
+  it('announces a repeated rematch request only once', () => {
+    const { core, rng } = started()
+    core.handle(0, { t: 'action', version: version(core), action: { t: 'resign' } }, T0 + 1, rng)
+    expect(core.handle(0, { t: 'rematch' }, T0 + 2, rng)).toHaveLength(2)
+    expect(core.handle(0, { t: 'rematch' }, T0 + 3, rng)).toEqual([])
   })
 
   it('starts a rematch when both ask, the other player first, with a newer version', () => {
