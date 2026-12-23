@@ -99,8 +99,8 @@ const seconds = async (page) => {
   const [m, s] = (await page.locator('.timer').innerText()).split(':').map(Number)
   return m * 60 + s
 }
-const until = async (what, check) => {
-  for (let i = 0; i < 200; i++) {
+const until = async (what, check, seconds = 10) => {
+  for (let i = 0; i < seconds * 20; i++) {
     if (await check()) return
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
@@ -502,7 +502,8 @@ async function offline() {
   await o.page.goto('/bot?seed=5&first=0')
   await inMatch(o.page)
   await takeTurn(o.page, 0, { fight: true })
-  await until('the bot has played its turn', async () => (await isOver(o.page)) || (await isActive(o.page, 0)))
+  // Up to three attacks, each with its dice.
+  await until('the bot has played its turn', async () => (await isOver(o.page)) || (await isActive(o.page, 0)), 30)
   await shot(o.page, '26-bot-offline')
   step('offline: home, a bot match, and plain words about online play')
   await o.context.close()
