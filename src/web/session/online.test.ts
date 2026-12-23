@@ -139,6 +139,31 @@ describe('OnlineSession', () => {
     expect(platform.socket.sent.at(-1)).toEqual({ t: 'action', version: 1, action: { t: 'endAttack' } })
   })
 
+  it('takes a fresh socket when an action stays unanswered, and only then', () => {
+    const { platform, session, last } = start()
+    platform.socket.open()
+    platform.socket.receive(room())
+    session.act({ t: 'endAttack' })
+    platform.socket.receive(room({ version: 2 }))
+    const first = platform.socket
+    vi.advanceTimersByTime(10_000)
+    expect(platform.socket).toBe(first)
+
+    session.act({ t: 'skipManeuver' })
+    vi.advanceTimersByTime(4_000)
+    expect(platform.socket).not.toBe(first)
+    platform.socket.open()
+    platform.socket.receive(room({ version: 2 }))
+    expect(last().busy).toBe(false)
+    session.act({ t: 'skipManeuver' })
+    expect(platform.socket.sent.at(-1)).toEqual({ t: 'action', version: 2, action: { t: 'skipManeuver' } })
+
+    const second = platform.socket
+    session.leave()
+    vi.advanceTimersByTime(10_000)
+    expect(platform.socket).toBe(second)
+  })
+
   it('keeps the socket after a brief switch away', () => {
     const { platform } = start()
     platform.socket.open()

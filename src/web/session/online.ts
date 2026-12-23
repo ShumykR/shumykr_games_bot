@@ -17,6 +17,8 @@ export interface OnlineState {
 
 /** A quick reconnect, after waking the phone, is not worth a banner. */
 const BANNER_AFTER_MS = 800
+/** An action unanswered for this long means a socket that only looks open: without a new one the turn is lost. */
+const ANSWER_WITHIN_MS = 4000
 const FATAL_CODES: Record<number, Fatal> = { 4000: 'replaced', 4001: 'full', 4004: 'not_found' }
 const TALLY_KEY = 'tally'
 
@@ -75,7 +77,13 @@ export class OnlineSession implements MatchSession {
     const { room, fatal } = this.state
     if (this.pending || fatal || !this.welcomed || !room) return
     if (!this.link.send({ t: 'action', version: room.version, action } satisfies ClientMsg)) return
-    this.pending = { action, version: room.version }
+    const sent = (this.pending = { action, version: room.version })
+    setTimeout(() => {
+      if (this.pending !== sent) return
+      this.welcomed = false
+      this.link.reopen()
+      this.expectWelcome()
+    }, ANSWER_WITHIN_MS)
     this.publish([])
   }
 
@@ -93,6 +101,7 @@ export class OnlineSession implements MatchSession {
   }
 
   leave(): void {
+    this.pending = null
     this.clearBanner()
     this.link.stop()
     this.listeners.clear()

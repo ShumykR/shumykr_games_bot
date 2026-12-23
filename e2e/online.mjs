@@ -138,7 +138,8 @@ async function attack(page, seat) {
 async function takeTurn(page, seat, { fight = false } = {}) {
   if (fight) await attack(page, seat)
   const primary = page.locator('.action-bar .primary')
-  for (let i = 0; i < 60; i++) {
+  // Long enough for the game to replace a socket that stopped answering, well within a turn.
+  for (const end = Date.now() + 15_000; Date.now() < end; ) {
     if ((await isOver(page)) || !(await isActive(page, seat))) return
     const draw = page.locator('.draw-card')
     const picked = page.locator('.draw-card[aria-pressed=true]')

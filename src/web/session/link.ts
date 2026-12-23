@@ -61,6 +61,11 @@ export class Link {
     this.attempts = 0
   }
 
+  /** Replaces a socket that looks open but does not answer. */
+  reopen(): void {
+    this.open()
+  }
+
   private open(): void {
     this.clearTimers()
     this.drop()
