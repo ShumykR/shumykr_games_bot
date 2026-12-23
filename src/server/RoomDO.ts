@@ -1,7 +1,7 @@
 /** A thin shell around RoomCore: sockets, persistence and the alarm. */
 import { DurableObject } from 'cloudflare:workers'
 import type { MapId, PlayerId } from '../engine'
-import type { ServerMsg } from '../shared/protocol'
+import type { RoomInfo, ServerMsg } from '../shared/protocol'
 import { parseClientMsg } from '../shared/validate'
 import type { Env } from './env'
 import { cryptoRng, roomCode } from './random'
@@ -50,6 +50,10 @@ export class RoomDO extends DurableObject<Env> {
     this.room = RoomCore.create(code, mapId, Date.now())
     await this.save()
     return true
+  }
+
+  async info(): Promise<RoomInfo | null> {
+    return this.room && !this.room.expired(Date.now()) ? this.room.info() : null
   }
 
   async fetch(): Promise<Response> {

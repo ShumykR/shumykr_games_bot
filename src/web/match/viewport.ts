@@ -54,8 +54,46 @@ export function centerOn(point: [number, number], k: number, map: Size, vp: Size
   return clampView({ k, x: vp.w / 2 - point[0] * k, y: vp.h / 2 - point[1] * k }, map, vp, limits)
 }
 
-export function openingView(map: Size, vp: Size, focus: [number, number], spacing: number): View {
-  return centerOn(focus, openingScale(map, vp, spacing), map, vp, limitsFor(map, vp, spacing))
+/** The capital keeps at least this far from the screen's edges: room for its counter and a badge. */
+const FOCUS_MARGIN = 48
+const PLACES = 12
+
+/**
+ * Where a match opens: zoomed in at `focus`, and shifted so that as much of the screen as possible
+ * is land while `focus` stays visible. `land` is an even sample of the map's land, see land.ts.
+ */
+export function openingView(map: Size, vp: Size, focus: [number, number], spacing: number, land: [number, number][] = []): View {
+  const limits = limitsFor(map, vp, spacing)
+  const centred = centerOn(focus, openingScale(map, vp, spacing), map, vp, limits)
+  if (!land.length) return centred
+  const { k } = centred
+  const landShown = (v: View) => {
+    let n = 0
+    for (const [x, y] of land) {
+      const sx = x * k + v.x
+      const sy = y * k + v.y
+      if (sx >= 0 && sx <= vp.w && sy >= 0 && sy <= vp.h) n++
+    }
+    return n
+  }
+  const marginX = Math.min(FOCUS_MARGIN, vp.w / 2)
+  const marginY = Math.min(FOCUS_MARGIN, vp.h / 2)
+  let best = centred
+  // Among equal views the one with the capital nearer the middle wins.
+  let bestScore = landShown(centred)
+  for (let i = 0; i <= PLACES; i++) {
+    for (let j = 0; j <= PLACES; j++) {
+      const at = { x: marginX + ((vp.w - 2 * marginX) * i) / PLACES, y: marginY + ((vp.h - 2 * marginY) * j) / PLACES }
+      const v = clampView({ k, x: at.x - focus[0] * k, y: at.y - focus[1] * k }, map, vp, limits)
+      const sx = focus[0] * k + v.x
+      const sy = focus[1] * k + v.y
+      if (sx < marginX || sx > vp.w - marginX || sy < marginY || sy > vp.h - marginY) continue
+      const off = Math.hypot((sx - vp.w / 2) / vp.w, (sy - vp.h / 2) / vp.h)
+      const score = landShown(v) * (1 - 0.08 * off)
+      if (score > bestScore) [best, bestScore] = [v, score]
+    }
+  }
+  return best
 }
 
 /** Zooms by `factor`, keeping the map point under screen position (px, py) in place. */

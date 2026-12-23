@@ -1,0 +1,124 @@
+/** Waiting in a room: inviting a friend, or for a queue match the other player's connection. */
+import { useEffect, useRef, useState } from 'react'
+import { getMap } from '../../maps'
+import type { RoomSnapshot } from '../../shared/protocol'
+import { Avatar } from '../avatars'
+import { t, tx } from '../i18n'
+import { ShareIcon } from '../icons'
+import { navigate } from '../router'
+import { clearResume } from '../storage'
+import { MapPreview } from './MapPreview'
+import { Dots, goHome, Screen } from './Screen'
+
+const NO_SHOW_MS = 15_000
+
+/** The clipboard API needs https; the old command works on any address. */
+async function copyText(text: string, field: HTMLInputElement | null): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    field?.select()
+    return document.execCommand('copy')
+  }
+}
+
+function Versus({ room }: { room: RoomSnapshot }) {
+  const me = room.players[room.seat]
+  return (
+    <div className="versus">
+      <div>
+        {me && <Avatar index={me.avatar} size={64} />}
+        <span>{me?.nick}</span>
+      </div>
+      <Dots />
+      <div>
+        <span className="empty-seat">?</span>
+        <span>…</span>
+      </div>
+    </div>
+  )
+}
+
+function Invite({ room }: { room: RoomSnapshot }) {
+  const link = `${location.origin}/r/${room.code}`
+  const field = useRef<HTMLInputElement>(null)
+  const [copied, setCopied] = useState(false)
+  const copy = async () => setCopied(await copyText(link, field.current))
+  const share = async () => {
+    if (!navigator.share) return copy()
+    try {
+      await navigator.share({ title: t('title'), text: t('shareText'), url: link })
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') await copy()
+    }
+  }
+  const map = getMap(room.mapId)
+  return (
+    <Screen
+      title={t('inviteTitle')}
+      testid="lobby"
+      footer={
+        <button type="button" className="primary share" onClick={share}>
+          <ShareIcon />
+          {t('share')}
+        </button>
+      }
+    >
+      <div className="card lobby-map">
+        <MapPreview id={room.mapId} />
+        <strong>{tx(map.name)}</strong>
+      </div>
+      <p className="lead">{t('inviteHint')}</p>
+      <div className="code" role="group" aria-label={`${t('roomCode')} ${room.code}`}>
+        {[...room.code].map((c, i) => (
+          <span key={i}>{c}</span>
+        ))}
+      </div>
+      <div className="link-row">
+        <input ref={field} readOnly value={link} data-testid="invite-link" onFocus={(e) => e.target.select()} />
+        <button type="button" className="copy" onClick={copy}>
+          {t(copied ? 'copied' : 'copy')}
+        </button>
+      </div>
+      <Versus room={room} />
+      <p className="waiting-note">{t('waitingFriend')}</p>
+    </Screen>
+  )
+}
+
+/** `queued` is the map searched for, if the room came from the queue. */
+function Matched({ room, queued }: { room: RoomSnapshot; queued: string }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const id = setTimeout(() => setLate(true), NO_SHOW_MS)
+    return () => clearTimeout(id)
+  }, [])
+  const again = () => {
+    clearResume(room.code)
+    navigate(`/queue?map=${queued}`, { replace: true })
+  }
+  return (
+    <Screen
+      testid="lobby"
+      footer={
+        late && (
+          <button type="button" className="primary" onClick={again}>
+            {t('searchAgain')}
+          </button>
+        )
+      }
+    >
+      <Versus room={room} />
+      <p className="waiting-note">{t(late ? 'noShow' : 'waitingOpponent')}</p>
+      <button type="button" className="secondary cancel" onClick={goHome}>
+        {t('cancel')}
+      </button>
+    </Screen>
+  )
+}
+
+export function Lobby({ room }: { room: RoomSnapshot }) {
+  const queued = (history.state as { queue?: string } | null)?.queue
+  return queued ? <Matched room={room} queued={queued} /> : <Invite room={room} />
+}

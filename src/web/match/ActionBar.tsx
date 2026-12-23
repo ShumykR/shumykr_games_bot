@@ -11,9 +11,11 @@ interface Props {
   lastEvent: GameEvent | null
   act: (a: Action) => void
   rematch: () => void
+  /** No connection: nothing can be sent. */
+  locked: boolean
 }
 
-export function ActionBar({ map, view, match, lastEvent, act, rematch }: Props) {
+export function ActionBar({ map, view, match, lastEvent, act, rematch, locked }: Props) {
   const { ui, step, place, auto } = match
   const name = (id: string) => tx(map.territories.find((x) => x.id === id)!.name)
   const mine = view.current === view.you && view.phase !== 'over'
@@ -53,7 +55,7 @@ export function ActionBar({ map, view, match, lastEvent, act, rematch }: Props) 
     if (mine && view.phase === 'reinforce') {
       return (
         <>
-          <ReinforceControls map={map} focus={ui.focus} added={ui.focus ? (ui.placements[ui.focus] ?? 0) : 0} left={left} onStep={(d) => ui.focus && place(ui.focus, d)} onAuto={auto} />
+          <ReinforceControls map={map} focus={ui.focus} added={ui.focus ? (ui.placements[ui.focus] ?? 0) : 0} left={left} done={canFinish(ui, map, view)} onStep={(d) => ui.focus && place(ui.focus, d)} onAuto={auto} />
           <CardRow view={view} cards={view.hand.filter((c) => playable(view, c))} act={act} />
         </>
       )
@@ -89,7 +91,7 @@ export function ActionBar({ map, view, match, lastEvent, act, rematch }: Props) 
       ) : (
         <>
           <div className="tools">{tools()}</div>
-          <button type="button" className={`primary${mine || view.phase === 'over' ? '' : ' waiting'}`} disabled={!button!.run} onClick={() => button!.run?.()}>
+          <button type="button" className={`primary${mine || view.phase === 'over' ? '' : ' waiting'}`} disabled={!button!.run || locked} onClick={() => button!.run?.()}>
             {button!.label}
           </button>
         </>

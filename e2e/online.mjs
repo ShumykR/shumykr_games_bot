@@ -1,0 +1,351 @@
+// Phones in headless Chromium play each other through the built app served by `wrangler dev`.
+// Run with `npm run e2e`. SHOTS=<dir> also saves screenshots.
+import assert from 'node:assert/strict'
+import { execSync, spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// Playwright is preinstalled globally; an ES module cannot import it by name.
+const require = createRequire(join(execSync('npm root -g').toString().trim(), 'x.js'))
+const { chromium } = require('playwright')
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const shots = process.env.SHOTS
+if (shots) mkdirSync(shots, { recursive: true })
+const state = mkdtempSync(join(tmpdir(), 'conquest-e2e-'))
+const startedAt = Date.now()
+const step = (name) => console.log(`${((Date.now() - startedAt) / 1000).toFixed(1).padStart(5)}s  ${name}`)
+
+const port = await new Promise((resolve) => {
+  const probe = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = probe.address()
+    probe.close(() => resolve(port))
+  })
+})
+const base = `http://127.0.0.1:${port}`
+
+let wrangler
+let browser
+let log = ''
+
+async function startWrangler() {
+  const args = ['dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state]
+  // Its own process group, so that stopping it also stops workerd and nothing else.
+  wrangler = spawn(join(root, 'node_modules/.bin/wrangler'), args, {
+    cwd: root,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: 'true' },
+  })
+  wrangler.stdout.on('data', (d) => (log += d))
+  wrangler.stderr.on('data', (d) => (log += d))
+  for (let i = 0; i < 240; i++) {
+    assert.equal(wrangler.exitCode, null, 'wrangler exited early')
+    if (await fetch(`${base}/api/ping`).then((r) => r.status === 404, () => false)) return
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  throw new Error('wrangler did not start')
+}
+
+const errors = []
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, locale: 'uk-UA', reducedMotion: 'reduce' }
+
+async function phone(name, options = {}) {
+  const context = await browser.newContext({ ...PHONE, baseURL: base, ...options })
+  context.on('page', (page) => page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)))
+  return { context, page: await context.newPage() }
+}
+
+const shot = async (page, name) => {
+  if (!shots) return
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: join(shots, `${name}.png`) })
+}
+
+const screen = (page, testid) => page.getByTestId(testid).waitFor()
+const inMatch = (page) => page.locator('.match .counter').first().waitFor()
+const isOver = async (page) => (await page.locator('.result-overlay').count()) > 0
+const isActive = async (page, seat) => (await page.locator(`[data-testid=player-${seat}].active`).count()) > 0
+const board = (page) =>
+  page.$$eval('.match .counter', (all) => all.map((c) => `${c.dataset.id}:${c.dataset.owner}:${c.dataset.units}`).join(' '))
+const seconds = async (page) => {
+  const [m, s] = (await page.locator('.timer').innerText()).split(':').map(Number)
+  return m * 60 + s
+}
+const until = async (what, check) => {
+  for (let i = 0; i < 200; i++) {
+    if (await check()) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(`timed out waiting until ${what}`)
+}
+
+const attacks = [0, 0]
+
+/** The view a match opens with: zoomed in at the capital. */
+const zoomIn = async (page) => {
+  const button = page.locator('.overview-button')
+  if ((await button.getAttribute('aria-label')) === 'До столиці') await button.click()
+  await page.waitForTimeout(100)
+}
+
+/** Makes the best available attack, if there is one. */
+async function attack(page, seat) {
+  const overview = page.locator('.overview-button')
+  if ((await overview.getAttribute('aria-label')) === 'Уся мапа') await overview.click()
+  const sources = await page.$$eval(`.counter[data-owner="${seat}"]`, (all) => all.filter((c) => Number(c.dataset.units) >= 2).map((c) => c.dataset.id))
+  for (const id of sources) {
+    const box = await page.locator(`.counter[data-id="${id}"]`).boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    const chances = await page.$$eval('.chance', (all) => all.map((c) => [Number(c.dataset.chance), c.dataset.id]))
+    if (!chances.length) continue
+    const [, target] = chances.sort((a, b) => b[0] - a[0])[0]
+    await page.locator(`.chance[data-id="${target}"]`).click()
+    attacks[seat]++
+    // The roll is shown once the server has answered; a tap dismisses it.
+    await page.locator('.dice-overlay').click()
+    return
+  }
+}
+
+async function takeTurn(page, seat, { fight = false } = {}) {
+  if (fight) await attack(page, seat)
+  const primary = page.locator('.action-bar .primary')
+  for (let i = 0; i < 60; i++) {
+    if ((await isOver(page)) || !(await isActive(page, seat))) return
+    const draw = page.locator('.draw-card')
+    const auto = page.locator('.auto-button:enabled')
+    // A click can find its button gone because the server has just moved on: try again.
+    const press = (target) => target.click({ timeout: 500 }).catch(() => {})
+    if (await draw.count()) await press(draw.first())
+    else if (await auto.count()) await press(auto)
+    else if (await primary.and(page.locator(':enabled')).count()) await press(primary)
+    await page.waitForTimeout(60)
+  }
+  await page.screenshot({ path: join(process.env.SHOTS ?? tmpdir(), 'stuck.png') })
+  throw new Error(`seat ${seat} could not finish a turn: ${await page.locator('.action-bar').innerText()}`)
+}
+
+/** Waits for whoever's turn it is and plays it. */
+async function playTurn(pages, options) {
+  let seat
+  await until('somebody is to move', async () => {
+    for (const s of [0, 1]) if ((await isActive(pages[s], s)) || (await isOver(pages[s]))) return (seat = s), true
+    return false
+  })
+  if (await isOver(pages[seat])) return
+  await takeTurn(pages[seat], seat, options)
+  const other = 1 - seat
+  await until('the turn passes on the other phone', async () => (await isActive(pages[other], other)) || (await isOver(pages[other])))
+}
+
+async function friendMatch() {
+  const a = await phone('A')
+  const b = await phone('B')
+  await a.page.goto('/')
+  await screen(a.page, 'home')
+  await shot(a.page, '01-home')
+  await a.page.getByRole('button', { name: 'Грати з другом' }).click()
+  await screen(a.page, 'map-picker')
+  await shot(a.page, '02-map-picker')
+  await a.page.locator('[data-map=ukraine]').click()
+  await screen(a.page, 'lobby')
+  const link = await a.page.getByTestId('invite-link').inputValue()
+  assert.match(link, /\/r\/[A-Z2-9]{6}$/)
+  await shot(a.page, '03-lobby')
+  step('room created')
+
+  const second = await a.context.newPage()
+  await second.goto(link)
+  await screen(second, 'lobby')
+  await screen(a.page, 'replaced')
+  await shot(a.page, '04-replaced')
+  await a.page.getByRole('button', { name: 'Грати тут' }).click()
+  await screen(a.page, 'lobby')
+  await screen(second, 'replaced')
+  await second.close()
+  step('the creator’s second tab keeps the same seat')
+
+  await b.page.goto(link)
+  await screen(b.page, 'invitation')
+  await shot(b.page, '05-invitation')
+  await b.page.getByRole('button', { name: 'Приєднатися' }).click()
+  await inMatch(a.page)
+  await inMatch(b.page)
+  const c = await phone('C')
+  await c.page.goto(link)
+  await screen(c.page, 'full')
+  await shot(c.page, '06-full')
+  await c.context.close()
+  step('both joined, a third is turned away')
+
+  const pages = [a.page, b.page]
+  for (let i = 0; i < 4; i++) await playTurn(pages, { fight: true })
+  await until('A is to move', async () => {
+    if (await isActive(a.page, 0)) return true
+    await playTurn(pages, { fight: true })
+    return false
+  })
+  await until('the phones agree', async () => (await board(a.page)) === (await board(b.page)))
+  assert.ok(Math.abs((await seconds(a.page)) - (await seconds(b.page))) <= 2, 'the clocks agree')
+  await zoomIn(a.page)
+  await zoomIn(b.page)
+  await shot(a.page, '07-match-A')
+  await shot(b.page, '07-match-B')
+  step('played a few turns')
+
+  await a.page.locator('.emote-button').click()
+  await shot(a.page, '08-emote-picker')
+  await a.page.locator('.emote-picker [data-emote=laugh]').click()
+  await b.page.locator('.emote-bubble[data-emote=laugh]').waitFor()
+  await shot(b.page, '09-emote')
+  await b.page.locator('.emote-bubble').waitFor({ state: 'detached' })
+  step('emote shown and gone')
+
+  await b.context.setOffline(true)
+  await b.page.locator('.banner').waitFor()
+  await shot(b.page, '10-reconnecting')
+  await shot(a.page, '10-opponent-offline')
+  const before = await board(b.page)
+  await takeTurn(a.page, 0, { fight: true })
+  assert.equal(await board(b.page), before, 'nothing reaches a phone that is offline')
+  await b.context.setOffline(false)
+  await b.page.locator('.banner').waitFor({ state: 'detached' })
+  await until('B catches up', async () => (await isActive(b.page, 1)) && (await board(a.page)) === (await board(b.page)))
+  assert.ok(Math.abs((await seconds(a.page)) - (await seconds(b.page))) <= 2, 'the clocks agree after the return')
+  step('B went offline and came back')
+
+  const kept = await board(a.page)
+  await a.page.reload()
+  await inMatch(a.page)
+  assert.equal(await board(a.page), kept, 'a reload returns into the match')
+  await a.page.goto('/')
+  await shot(a.page, '11-home-resume')
+  await a.page.locator('.resume').click()
+  await inMatch(a.page)
+  await a.page.locator('.menu-button').click()
+  await shot(a.page, '12-menu')
+  await a.page.getByTestId('menu-leave').click()
+  await shot(a.page, '13-leave-warning')
+  await a.page.getByRole('button', { name: 'Грати далі' }).click()
+  step('reload, resume and menu')
+
+  for (let i = 0; i < 24 && !(await isOver(a.page)); i++) await playTurn(pages, { fight: i < 2 })
+  await a.page.locator('.result-overlay').waitFor()
+  await b.page.locator('.result-overlay').waitFor()
+  const titles = [await a.page.locator('#result-title').innerText(), await b.page.locator('#result-title').innerText()].sort()
+  assert.ok(['Перемога!|Поразка', 'Нічия|Нічия'].includes(titles.join('|')), `results: ${titles}`)
+  const own = await a.page.locator('.scores tbody tr').nth(2).locator('td').first().innerText()
+  assert.equal(Number(own.split('/')[1]), attacks[0], 'attacks are counted across the reload')
+  await shot(a.page, '14-result-A')
+  await shot(b.page, '14-result-B')
+  step('played to the end')
+
+  await a.page.locator('.result-overlay .primary').click()
+  await b.page.getByText('Суперник хоче реванш!').waitFor()
+  await shot(a.page, '15-rematch-sent')
+  await shot(b.page, '15-rematch-asked')
+  await b.page.locator('.result-overlay .primary').click()
+  await until('the rematch starts', async () => !(await isOver(a.page)) && !(await isOver(b.page)))
+  assert.match(await a.page.locator('.round strong').innerText(), /^1\//)
+  step('rematch')
+
+  await a.page.locator('.menu-button').click()
+  await a.page.getByTestId('menu-resign').click()
+  await a.page.getByTestId('menu-confirm').click()
+  await b.page.getByText('Суперник здався').waitFor()
+  await a.page.getByText('Ви здалися').waitFor()
+  await a.page.getByRole('button', { name: 'На головну' }).click()
+  await screen(a.page, 'home')
+  assert.equal(await a.page.locator('.resume').count(), 0)
+  step('resignation')
+  await a.context.close()
+  await b.context.close()
+}
+
+async function queue() {
+  const d = await phone('D')
+  const e = await phone('E')
+  await d.page.goto('/')
+  await d.page.getByRole('button', { name: 'Швидка гра' }).click()
+  await shot(d.page, '16-quick-picker')
+  await d.page.locator('[data-map=any]').click()
+  await screen(d.page, 'queue')
+  await shot(d.page, '17-queue')
+  await e.page.goto('/queue?map=ukraine')
+  await inMatch(d.page)
+  await inMatch(e.page)
+  step('quick match pairs two players')
+  await d.context.close()
+  await e.context.close()
+
+  const f = await phone('F')
+  await f.page.clock.install()
+  await f.page.goto('/queue?map=any')
+  await screen(f.page, 'queue')
+  await f.page.clock.runFor(21_000)
+  await screen(f.page, 'bot-offer')
+  await shot(f.page, '18-bot-offer')
+  await f.page.getByTestId('bot-offer').getByRole('button').click()
+  await inMatch(f.page)
+  assert.match(f.page.url(), /\/bot\?map=/)
+  step('bot offered after 20 s')
+
+  // A partner that is matched and never turns up.
+  const ghost = new WebSocket(`ws://127.0.0.1:${port}/api/queue/ws?map=any`)
+  await new Promise((resolve) => (ghost.onopen = resolve))
+  ghost.send(JSON.stringify({ token: 'ghost-token-123' }))
+  await f.page.goto('/queue?map=any')
+  await screen(f.page, 'lobby')
+  await shot(f.page, '19-waiting-opponent')
+  await f.page.clock.runFor(16_000)
+  await shot(f.page, '20-no-show')
+  await f.page.getByRole('button', { name: 'Шукати знову' }).click()
+  await screen(f.page, 'queue')
+  step('searching again when the opponent never shows up')
+
+  await f.page.goto('/r/ZZZZZZ')
+  await screen(f.page, 'not-found')
+  await shot(f.page, '21-not-found')
+  await f.context.close()
+}
+
+async function sizes() {
+  if (!shots) return
+  for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
+    const g = await phone(name, { viewport })
+    await g.page.goto('/')
+    await screen(g.page, 'home')
+    await shot(g.page, `home-${name}`)
+    await g.context.close()
+  }
+}
+
+try {
+  await startWrangler()
+  step('server up')
+  browser = await chromium.launch()
+  await friendMatch()
+  await queue()
+  await sizes()
+  assert.deepEqual(errors, [], 'no page errors')
+  step('PASS')
+} catch (error) {
+  console.error(error)
+  console.error(log.slice(-3000))
+  process.exitCode = 1
+} finally {
+  await browser?.close()
+  if (wrangler) {
+    try {
+      process.kill(-wrangler.pid, 'SIGKILL')
+    } catch {
+      // Already gone.
+    }
+  }
+  rmSync(state, { recursive: true, force: true })
+}

@@ -9,6 +9,8 @@ const NAMES_SPACING_PX = 82
 interface Options {
   map: Size
   spacing: number
+  /** Sample of the map's land, so that the opening view shows land rather than sea. */
+  land: [number, number][]
   /** Where the opening zoom looks: the player's capital. */
   home: [number, number]
   /** Returns false when the tap hit open sea. */
@@ -19,7 +21,7 @@ interface Options {
  * Pan and zoom of the map. The camera lives in refs and writes straight to the DOM,
  * so dragging does not re-render React.
  */
-export function useCamera({ map, spacing, home, onTap }: Options) {
+export function useCamera({ map, spacing, land, home, onTap }: Options) {
   const boxRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<SVGGElement>(null)
   const view = useRef<View>({ k: 1, x: 0, y: 0 })
@@ -47,6 +49,8 @@ export function useCamera({ map, spacing, home, onTap }: Options) {
     box.style.setProperty('--counter-scale', String(counterSize(k, spacing) / 40 / k))
     // The chance badge carries text, so it stops shrinking earlier.
     box.style.setProperty('--badge-scale', String(Math.max(34, counterSize(k, spacing)) / 40 / k))
+    // The region frame thins out with the zoom, or in the overview it would hide whose land it is.
+    box.style.setProperty('--frame-width', `${Math.max(3, Math.min(6, k * spacing * 0.12))}px`)
     box.classList.toggle('show-names', k * spacing >= NAMES_SPACING_PX)
     setOverview(k <= overviewView(map, size.current).k * 1.08)
   }
@@ -72,7 +76,7 @@ export function useCamera({ map, spacing, home, onTap }: Options) {
 
   const goHome = () => {
     before.current = null
-    flyTo(openingView(map, size.current, home, spacing))
+    flyTo(openingView(map, size.current, home, spacing, land))
   }
   const toggleOverview = () => {
     before.current = null
@@ -110,7 +114,7 @@ export function useCamera({ map, spacing, home, onTap }: Options) {
       const first = !size.current.w
       size.current = next
       lastK.current = 0
-      set(first ? openingView(map, next, home, spacing) : clampView(view.current, map, next, limits()))
+      set(first ? openingView(map, next, home, spacing, land) : clampView(view.current, map, next, limits()))
       if (first) setReady(true)
     })
     observer.observe(box)

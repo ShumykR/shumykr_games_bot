@@ -7,6 +7,8 @@ interface Props {
   focus: string | null
   added: number
   left: number
+  /** Nothing left to place, or nowhere to put it. */
+  done: boolean
   onStep: (delta: 1 | -1) => void
   onAuto: () => void
 }
@@ -28,7 +30,7 @@ export function Stepper({ value, label, onStep, canLess, canMore }: { value: str
   )
 }
 
-export function ReinforceControls({ map, focus, added, left, onStep, onAuto }: Props) {
+export function ReinforceControls({ map, focus, added, left, done, onStep, onAuto }: Props) {
   const territory = map.territories.find((x) => x.id === focus)
   return (
     <>
@@ -39,7 +41,7 @@ export function ReinforceControls({ map, focus, added, left, onStep, onAuto }: P
         canLess={added > 0}
         canMore={!!territory && left > 0}
       />
-      <button type="button" className="auto-button" disabled={left <= 0} onClick={onAuto}>
+      <button type="button" className="auto-button" disabled={done} onClick={onAuto}>
         {t('auto')}
       </button>
     </>

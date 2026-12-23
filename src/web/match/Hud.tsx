@@ -3,11 +3,21 @@ import { incomeFor } from '../../engine'
 import { CONFIG } from '../../engine/config'
 import type { GameView, MapDef, Phase, PlayerId } from '../../engine/types'
 import type { PlayerInfo, RoomSnapshot } from '../../shared/protocol'
+import type { SessionUpdate } from '../session/types'
+import { EmoteArt } from './Emotes'
 import { Avatar } from '../avatars'
 import { phaseKey, t } from '../i18n'
 import { FlagIcon, TroopIcon } from '../icons'
 
-function PlayerCard({ map, view, seat, player }: { map: MapDef; view: GameView; seat: PlayerId; player: PlayerInfo }) {
+interface CardProps {
+  map: MapDef
+  view: GameView
+  seat: PlayerId
+  player: PlayerInfo
+  emote: SessionUpdate['emote'] | null
+}
+
+function PlayerCard({ map, view, seat, player, emote }: CardProps) {
   const active = view.current === seat && view.phase !== 'over'
   const territories = Object.values(view.cells).filter((c) => c.owner === seat).length
   return (
@@ -16,7 +26,7 @@ function PlayerCard({ map, view, seat, player }: { map: MapDef; view: GameView; 
       <div className="player-text">
         <div className="nick">
           <span className="marker" />
-          {player.nick}
+          <span className="nick-text">{player.nick}</span>
         </div>
         <div className="stats">
           <span title={t('territories')}>
@@ -29,15 +39,19 @@ function PlayerCard({ map, view, seat, player }: { map: MapDef; view: GameView; 
         </div>
       </div>
       {active && <span className="turn-badge">{t('turnBadge')}</span>}
+      {!player.online && <span className="offline-badge">{t('offline')}</span>}
+      {emote?.from === seat && (
+        <span key={emote.id} className="emote-bubble" data-emote={emote.emote}>
+          <EmoteArt emote={emote.emote} size={44} />
+        </span>
+      )}
     </div>
   )
 }
 
 /** Seconds left, counted on the server's clock. */
-function Timer({ deadline, now }: { deadline: number; now: number }) {
-  const [offset, setOffset] = useState(() => now - Date.now())
+function Timer({ deadline, offset }: { deadline: number; offset: number }) {
   const [, tick] = useState(0)
-  useEffect(() => setOffset(now - Date.now()), [now])
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 500)
     return () => clearInterval(id)
@@ -52,20 +66,28 @@ function Timer({ deadline, now }: { deadline: number; now: number }) {
 
 const STEPS: Exclude<Phase, 'over' | 'draw'>[] = ['attack', 'maneuver', 'reinforce']
 
-export function Hud({ map, room, view }: { map: MapDef; room: RoomSnapshot; view: GameView }) {
+interface Props {
+  map: MapDef
+  room: RoomSnapshot
+  view: GameView
+  clockOffset: number
+  emote: SessionUpdate['emote'] | null
+}
+
+export function Hud({ map, room, view, clockOffset, emote }: Props) {
   const steps: Exclude<Phase, 'over'>[] = view.phase === 'draw' ? [...STEPS, 'draw'] : STEPS
   return (
     <header className="hud">
       <div className="hud-row">
-        {room.players[0] && <PlayerCard map={map} view={view} seat={0} player={room.players[0]} />}
+        {room.players[0] && <PlayerCard map={map} view={view} seat={0} player={room.players[0]} emote={emote} />}
         <div className="round">
           <span>{t('round')}</span>
           <strong>
             {view.round}/{CONFIG.maxRounds}
           </strong>
-          {room.deadline !== null && view.phase !== 'over' && <Timer deadline={room.deadline} now={room.now} />}
+          {room.deadline !== null && view.phase !== 'over' && <Timer deadline={room.deadline} offset={clockOffset} />}
         </div>
-        {room.players[1] && <PlayerCard map={map} view={view} seat={1} player={room.players[1]} />}
+        {room.players[1] && <PlayerCard map={map} view={view} seat={1} player={room.players[1]} emote={emote} />}
       </div>
       <ol className={`phases turn-${view.current}`}>
         {steps.map((phase) => (

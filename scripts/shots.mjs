@@ -14,7 +14,7 @@ mkdirSync(out, { recursive: true })
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 0 } })
 await server.listen()
-const url = `http://localhost:${server.httpServer.address().port}/?seed=${SEED}`
+const url = `http://localhost:${server.httpServer.address().port}/bot?seed=${SEED}`
 const browser = await chromium.launch()
 const problems = []
 

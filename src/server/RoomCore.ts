@@ -18,7 +18,7 @@ import {
   type Rng,
 } from '../engine'
 import { getMap } from '../maps'
-import type { ClientMsg, Profile, RoomSnapshot, ServerMsg } from '../shared/protocol'
+import type { ClientMsg, Profile, RoomInfo, RoomSnapshot, ServerMsg } from '../shared/protocol'
 
 export const TURN_MS = 90_000
 export const EXPIRY_MS = 60 * 60 * 1000 // unstarted and finished rooms
@@ -82,6 +82,12 @@ export class RoomCore {
 
   expired(now: number): boolean {
     return this.d.expiresAt !== null && now >= this.d.expiresAt
+  }
+
+  info(): RoomInfo {
+    const { mapId, game, seats } = this.d
+    const status = !game ? 'waiting' : game.phase === 'over' ? 'over' : 'playing'
+    return { status, mapId, host: seats[0]?.profile ?? null }
   }
 
   /** When `alarm` next has something to do. */

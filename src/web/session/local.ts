@@ -3,6 +3,7 @@ import { seededRng } from '../../engine/testRng'
 import { GameError, type Action, type GameEvent, type GameState, type GameView, type MapDef, type MapId, type PlayerId, type Rng } from '../../engine/types'
 import { getMap } from '../../maps'
 import type { Emote, Profile, RoomSnapshot } from '../../shared/protocol'
+import { countAttacks, emptyTallies } from './tally'
 import type { MatchSession, SessionUpdate } from './types'
 
 export type OpponentPolicy = (map: MapDef, view: GameView, rng: Rng) => Action
@@ -32,6 +33,7 @@ export class LocalSession implements MatchSession {
   private timer: ReturnType<typeof setTimeout> | null = null
   private delay = MOVE_DELAY
   private moves = 0
+  private tallies = emptyTallies()
 
   constructor(
     mapId: MapId,
@@ -73,6 +75,7 @@ export class LocalSession implements MatchSession {
     this.state = createGame(this.map, this.rng, this.options.first)
     this.moves = 0
     this.delay = MOVE_DELAY
+    this.tallies = emptyTallies()
     this.version++
     this.publish([])
     this.schedule()
@@ -86,6 +89,7 @@ export class LocalSession implements MatchSession {
   private commit(state: GameState, events: GameEvent[]) {
     this.state = state
     this.version++
+    this.tallies = countAttacks(this.tallies, events)
     this.delay = events.some((e) => e.t === 'attack') ? AFTER_ATTACK_DELAY : MOVE_DELAY
     if (state.phase === 'over') this.cancel()
     this.publish(events)
@@ -135,7 +139,16 @@ export class LocalSession implements MatchSession {
       deadline: null,
       now: Date.now(),
     }
-    return { room, events: eventsFor(events, HUMAN), connection: 'ok', ...(error ? { error } : {}) }
+    return {
+      room,
+      events: eventsFor(events, HUMAN),
+      connection: 'ok',
+      busy: false,
+      clockOffset: 0,
+      tallies: this.tallies,
+      partial: false,
+      ...(error ? { error } : {}),
+    }
   }
 
   private publish(events: GameEvent[], error?: string) {
