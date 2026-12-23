@@ -228,7 +228,7 @@ export interface SessionUpdate { room: RoomSnapshot; events: GameEvent[]; error?
 **Files:** `src/bot/{index,index.test}.ts`, `scripts/simulate.ts`, `docs/balance.md`; local session uses the bot.
 
 - One level: values attacks by win chance, region completion and denial, capital threat, and exposure after the move; reinforces borders; uses cards and maneuver. Decision under 50 ms.
-- Simulation: 2 000 games per map; reports first-player win rate (target 45–55%), win rate of the leader after round 5 (at most 80%), average final gap, eliminations, turns. Tune `config.ts` only; if a target is missed, report it with a proposed rule change.
+- Simulation: 2 000 games per map; reports first-player win rate (target 45–55%), win rate of the leader after round 5 (at most 80%), average final gap, eliminations, turns. Tune `config.ts`, and where needed single territory caps (Kyiv stays the only 5 in Ukraine; record each deviation from population); if a target is missed, report it with a proposed rule change.
 
 - [ ] Tests: always legal over 200 games per map; beats the random policy at least 90% of 200 games. Implement, simulate, tune, record. Commit.
 
