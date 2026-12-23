@@ -1,0 +1,226 @@
+/**
+ * The rules of one online room: seats, the game, the turn clock, rematch and expiry.
+ * Pure: time and randomness are passed in, and outgoing messages are returned per seat.
+ */
+import {
+  applyAction,
+  createGame,
+  eventsFor,
+  finishTurn,
+  forfeit,
+  GameError,
+  viewFor,
+  type Action,
+  type GameEvent,
+  type GameState,
+  type MapId,
+  type PlayerId,
+  type Rng,
+} from '../engine'
+import { getMap } from '../maps'
+import type { ClientMsg, Profile, RoomSnapshot, ServerMsg } from '../shared/protocol'
+
+export const TURN_MS = 90_000
+export const EXPIRY_MS = 60 * 60 * 1000 // unstarted and finished rooms
+const TIMEOUTS_TO_FORFEIT = 3
+const EMOTE_GAP_MS = 1000
+const SEATS = [0, 1] as const
+
+export interface Out {
+  to: PlayerId
+  msg: ServerMsg
+}
+
+interface Seat {
+  token: string // secret: identifies the seat, never sent to anyone
+  profile: Profile
+}
+
+export interface RoomData {
+  code: string
+  mapId: MapId
+  seats: [Seat | null, Seat | null]
+  online: [boolean, boolean]
+  game: GameState | null
+  version: number // bumped on every change of the game
+  deadline: number | null // end of the current turn
+  expiresAt: number | null // set while unstarted or finished
+  missed: [number, number] // consecutive timed-out turns
+  rematch: [boolean, boolean]
+  lastEmote: [number, number]
+}
+
+const other = (seat: PlayerId): PlayerId => (seat === 0 ? 1 : 0)
+const errorTo = (to: PlayerId, code: Extract<ServerMsg, { t: 'error' }>['code']): Out => ({ to, msg: { t: 'error', code } })
+
+export class RoomCore {
+  private constructor(private readonly d: RoomData) {}
+
+  static create(code: string, mapId: MapId, now: number): RoomCore {
+    return new RoomCore({
+      code,
+      mapId,
+      seats: [null, null],
+      online: [false, false],
+      game: null,
+      version: 0,
+      deadline: null,
+      expiresAt: now + EXPIRY_MS,
+      missed: [0, 0],
+      rematch: [false, false],
+      lastEmote: [0, 0],
+    })
+  }
+
+  static fromJSON(data: RoomData): RoomCore {
+    return new RoomCore(structuredClone(data))
+  }
+
+  toJSON(): RoomData {
+    return this.d
+  }
+
+  expired(now: number): boolean {
+    return this.d.expiresAt !== null && now >= this.d.expiresAt
+  }
+
+  /** When `alarm` next has something to do. */
+  nextAlarm(): number {
+    return (this.d.deadline ?? this.d.expiresAt)!
+  }
+
+  /** Seats a new token, or returns its seat on reconnect. */
+  join(token: string, profile: Profile, now: number, rng: Rng): { seat: PlayerId; out: Out[] } | { seat: null; error: 'full'; out: Out[] } {
+    const { d } = this
+    let seat: PlayerId | undefined = SEATS.find((i) => d.seats[i]?.token === token)
+    seat ??= SEATS.find((i) => d.seats[i] === null)
+    if (seat === undefined) return { seat: null, error: 'full', out: [] }
+    const out = this.tick(now, rng)
+    d.seats[seat] = { token, profile }
+    d.online[seat] = true
+    if (!d.game && d.seats[0] && d.seats[1]) this.start(now, rng)
+    return { seat, out: [...out, ...this.broadcast(now)] }
+  }
+
+  disconnect(seat: PlayerId, now: number): Out[] {
+    if (!this.d.online[seat]) return []
+    this.d.online[seat] = false
+    return this.broadcast(now)
+  }
+
+  /** Restores the online flags after a restart, without telling anyone. */
+  setOnline(seat: PlayerId, online: boolean): void {
+    this.d.online[seat] = online
+  }
+
+  handle(seat: PlayerId, msg: ClientMsg, now: number, rng: Rng): Out[] {
+    // A late alarm must not let an action slip in after the deadline.
+    const out = this.tick(now, rng)
+    switch (msg.t) {
+      case 'hello':
+        return [...out, errorTo(seat, 'bad_message')]
+      case 'action':
+        return [...out, ...this.act(seat, msg.version, msg.action, now, rng)]
+      case 'emote':
+        if (now - this.d.lastEmote[seat] < EMOTE_GAP_MS) return out
+        this.d.lastEmote[seat] = now
+        return [...out, ...SEATS.map((to): Out => ({ to, msg: { t: 'emote', from: seat, emote: msg.emote } }))]
+      case 'rematch':
+        return [...out, ...this.askRematch(seat, now, rng)]
+    }
+  }
+
+  alarm(now: number, rng: Rng): { out: Out[]; expired: boolean } {
+    return { out: this.tick(now, rng), expired: this.expired(now) }
+  }
+
+  private act(seat: PlayerId, version: number, action: Action, now: number, rng: Rng): Out[] {
+    const { d } = this
+    if (!d.game) return [errorTo(seat, 'illegal')]
+    if (version !== d.version) return [errorTo(seat, 'stale')]
+    let result
+    try {
+      result = applyAction(getMap(d.mapId), d.game, seat, action, rng)
+    } catch (error) {
+      if (error instanceof GameError) return [errorTo(seat, 'illegal')]
+      throw error
+    }
+    d.missed[seat] = 0
+    this.advance(result.state, now)
+    return this.broadcast(now, result.events)
+  }
+
+  /** Ends the current turn if its time is up. */
+  private tick(now: number, rng: Rng): Out[] {
+    const { d } = this
+    if (!d.game || d.deadline === null || now < d.deadline) return []
+    const player = d.game.current
+    d.missed[player]++
+    if (d.missed[player] >= TIMEOUTS_TO_FORFEIT) {
+      this.advance(forfeit(d.game, player, 'timeout'), now)
+      return this.broadcast(now, [{ t: 'over', winner: other(player) }])
+    }
+    const { state, events } = finishTurn(getMap(d.mapId), d.game, rng)
+    this.advance(state, now)
+    return this.broadcast(now, events)
+  }
+
+  /** Takes a new game state: bumps the version and moves the clock when the turn passes. */
+  private advance(state: GameState, now: number): void {
+    const { d } = this
+    const newTurn = state.current !== d.game!.current
+    d.game = state
+    d.version++
+    if (state.phase === 'over') {
+      d.deadline = null
+      d.expiresAt = now + EXPIRY_MS
+    } else if (newTurn) {
+      d.deadline = now + TURN_MS
+    }
+  }
+
+  private start(now: number, rng: Rng, first?: PlayerId): void {
+    const { d } = this
+    d.game = createGame(getMap(d.mapId), rng, first)
+    d.version++
+    d.deadline = now + TURN_MS
+    d.expiresAt = null
+    d.missed = [0, 0]
+    d.rematch = [false, false]
+  }
+
+  private askRematch(seat: PlayerId, now: number, rng: Rng): Out[] {
+    const { d } = this
+    if (d.game?.phase !== 'over') return [errorTo(seat, 'illegal')]
+    d.rematch[seat] = true
+    if (d.rematch[0] && d.rematch[1]) this.start(now, rng, other(d.game.first))
+    return this.broadcast(now)
+  }
+
+  private snapshot(seat: PlayerId, now: number): RoomSnapshot {
+    const { d } = this
+    const info = (i: PlayerId) => {
+      const taken = d.seats[i]
+      return taken && { ...taken.profile, online: d.online[i] }
+    }
+    return {
+      code: d.code,
+      mapId: d.mapId,
+      status: !d.game ? 'waiting' : d.game.phase === 'over' ? 'over' : 'playing',
+      seat,
+      players: [info(0), info(1)],
+      rematch: [...d.rematch],
+      view: d.game && viewFor(d.game, seat),
+      version: d.version,
+      deadline: d.deadline,
+      now,
+    }
+  }
+
+  private broadcast(now: number, events: GameEvent[] = []): Out[] {
+    return SEATS.filter((i) => this.d.seats[i]).map((to) => ({
+      to,
+      msg: { t: 'room', room: this.snapshot(to, now), events: eventsFor(events, to) },
+    }))
+  }
+}
