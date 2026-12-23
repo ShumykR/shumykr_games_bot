@@ -64,6 +64,13 @@ describe('chooseAction', () => {
     expect(action.placements.r0c0 ?? 0).toBe(0)
   })
 
+  it('plans the chain: how many attacks are left decides where the first one goes', () => {
+    // r1c0 holds only 2 units, r0c1 holds 3 and so can carry an attack further
+    const s = position({ r0c0: [0, 4], r2c0: [1, 1], r3c3: [1, 2] }, { capitals: ['r0c0', 'r3c3'], round: 2, capitalClaimed: [true, true] })
+    expect(decide({ ...s, attacksLeft: 1 })).toEqual({ t: 'attack', from: 'r0c0', to: 'r1c0' })
+    expect(decide({ ...s, attacksLeft: 2 })).toEqual({ t: 'attack', from: 'r0c0', to: 'r0c1' })
+  })
+
   it('never asks the view for anything hidden', () => {
     const s = position({ r0c0: [0, 4], r0c1: [1, 3] }, { capitals: ['r0c0', 'r0c1'] })
     const view = viewFor(s, 0)

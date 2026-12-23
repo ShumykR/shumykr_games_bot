@@ -40,8 +40,11 @@ function attacks({ view, g, board }: Bot, map: MapDef, airborne: boolean): Attac
   return list
 }
 
-/** Expected change of the position's value from one attack. */
-function attackGain(bot: Bot, { from, to }: Attack, now: number, assault: boolean, retreat: boolean): number {
+/**
+ * Expected change of the position's value from one attack. With `ahead`, a capture also counts
+ * the best attack that can carry on from the new territory, since attacks are few and order matters.
+ */
+function attackGain(bot: Bot, { from, to }: Attack, now: number, assault: boolean, retreat: boolean, ahead: boolean): number {
   const { view, g, c, board } = bot
   const p = chance(board.units[from] + (assault ? CONFIG.assaultBonus : 0), defense(board, c.capitals, to))
 
@@ -52,7 +55,19 @@ function attackGain(bot: Bot, { from, to }: Attack, now: number, assault: boolea
   won.units[to] = moved
   won.units[from] -= moved
   if (loser !== NEUTRAL && won.fortified[loser] === to) won.fortified[loser] = -1
-  let success = evaluate(c, won)
+  const value = evaluate(c, won)
+  let success = value
+  const enemyCapital = loser !== NEUTRAL && to === c.capitals[loser]
+  const left = view.attacksLeft - 1 + (enemyCapital ? CONFIG.capitalCaptureAttacks : 0)
+  if (ahead && left > 0 && won.units[to] >= CONFIG.minAttackUnits) {
+    let next = 0
+    const onwards = { ...bot, board: won, view: { ...view, attacksLeft: left, captured: true } }
+    for (const n of g.neighbors[to]) {
+      if (won.owner[n] === view.you) continue
+      next = Math.max(next, attackGain(onwards, { from: to, to: n, airborne: false }, value, false, false, false))
+    }
+    success += c.w.followUp * next
+  }
   if (view.hand.length < CONFIG.handLimit) {
     const enemy = 1 - view.you
     const firstCapital = to === c.capitals[enemy] && !view.capitalClaimed[enemy]
@@ -69,7 +84,7 @@ function bestAttack(bot: Bot, list: Attack[], assault: boolean, retreat: boolean
   const now = evaluate(bot.c, bot.board)
   let best: (Attack & { gain: number }) | null = null
   for (const a of list) {
-    const gain = attackGain(bot, a, now, assault, retreat) + bot.rng() * 1e-6
+    const gain = attackGain(bot, a, now, assault, retreat, true) + bot.rng() * 1e-6
     if (!best || gain > best.gain) best = { ...a, gain }
   }
   return best

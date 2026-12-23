@@ -1,10 +1,12 @@
-import { CONFIG, type GameView } from '../engine'
+import { catchUpIncome, CONFIG, type GameView } from '../engine'
 import { chance, defense, NEUTRAL, type Board, type Graph } from './position'
 
 /** How the bot weighs a position. Tuned by playing variants against each other. */
 export const WEIGHTS = {
   /** An attack must be worth more than this. */
   minAttackGain: 0.8,
+  /** How much the next attack of a chain counts. */
+  followUp: 0.5,
   territory: 1,
   /** Added to the territory weight, growing towards the last round: territories decide the game. */
   territoryLate: 2,
@@ -30,6 +32,7 @@ export interface Context {
   territory: number
   horizon: number
   threat: number
+  round: number
 }
 
 export function contextOf(g: Graph, view: GameView, w: Weights): Context {
@@ -45,6 +48,7 @@ export function contextOf(g: Graph, view: GameView, w: Weights): Context {
     territory: w.territory + w.territoryLate * progress * progress,
     horizon: Math.min(roundsLeft, 3) / 3,
     threat: !opponentMoves ? 0 : view.phase === 'attack' ? w.threatEarly : w.threat,
+    round: view.round,
   }
 }
 
@@ -66,7 +70,7 @@ export function evaluate(c: Context, b: Board): number {
 
   let score = 0
   for (let p = 0; p < 2; p++) {
-    let income = Math.ceil(count[p] / CONFIG.territoriesPerReinforcement)
+    let income = Math.ceil(count[p] / CONFIG.territoriesPerReinforcement) + catchUpIncome(count[p], count[1 - p], c.round)
     let progress = 0
     for (let r = 0; r < g.regionSize.length; r++) {
       const share = held[p][r] / g.regionSize[r]

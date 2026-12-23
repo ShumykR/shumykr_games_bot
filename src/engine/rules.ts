@@ -51,11 +51,9 @@ export function rings(map: MapDef, from: string): string[][] {
 
 const owned = (s: Board, player: PlayerId): string[] => Object.keys(s.cells).filter((id) => s.cells[id].owner === player)
 
-/** Attacks allowed on the current player's turn, before any capital is taken. */
-function attacksFor(s: Board): number {
-  if (s.round === 1 && s.current === s.first) return CONFIG.firstTurnAttacks
-  return CONFIG.attackSchedule.reduce((allowed, row) => (s.round >= row.fromRound ? row.attacks : allowed), 0)
-}
+/** Attacks a turn of this round starts with (the very first turn of the game has fewer). */
+export const scheduledAttacks = (round: number): number =>
+  CONFIG.attackSchedule.reduce((allowed, row) => (round >= row.fromRound ? row.attacks : allowed), 0)
 
 /** Extra reinforcements for a player with fewer territories than the opponent. */
 export function catchUpIncome(mine: number, theirs: number, round: number): number {
@@ -337,7 +335,7 @@ function endTurn({ s, events }: Turn) {
   s.captured = s.cardPlayed = s.assault = s.retreat = s.mobilize = false
   s.reinforcements = 0
   s.fortified[s.current] = null
-  s.attacksLeft = attacksFor(s)
+  s.attacksLeft = scheduledAttacks(s.round)
   events.push({ t: 'turn', player: s.current, round: s.round })
 }
 
