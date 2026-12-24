@@ -1,6 +1,6 @@
 // @ts-expect-error The server is typed for Workers; this test runs in Node.
 import { createHmac } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answer, webhook } from './bot'
 import type { Env } from './env'
 import { MAX_AGE_S, telegramId, telegramUser, webhookSecret } from './initData'
@@ -49,6 +49,7 @@ describe('launch data', () => {
 })
 
 describe('the bot', () => {
+  afterEach(() => vi.unstubAllGlobals())
   const say = (text: string, type = 'private') => ({ message: { chat: { id: 7, type }, text } })
   const button = (reply: any) => reply.reply_markup.inline_keyboard[0][0].web_app.url
 
@@ -64,14 +65,21 @@ describe('the bot', () => {
     const friends = Array.from({ length: 7 }, (_, i) => ({ ref: `ref${i}`, nick: `Друг ${i}`, avatar: 0, reachable: true }))
     const rows = (answer(say('/start'), 'https://game', friends) as any).reply_markup.inline_keyboard
     expect(rows.map(([b]: any) => b.web_app.url)).toEqual(['https://game/', ...[0, 1, 2, 3, 4].map((i) => `https://game/play/ref${i}`), 'https://game/new?mode=friend'])
-    expect(rows[1][0].text).toContain('Друг 0')
+    expect(rows[0][1].web_app.url).toBe('https://shumykr.github.io/head-bash/')
+    expect(rows.slice(1).map(([, b]: any) => b.callback_data)).toEqual(['hb:ref0', 'hb:ref1', 'hb:ref2', 'hb:ref3', 'hb:ref4', 'hbnew'])
+    expect(rows[1].map((b: any) => b.text)).toEqual(['Друг 0 🗺️', 'Друг 0 🚗'])
   })
 
   it('passes the buttons of invitations and a blocked bot on to the hub', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ ok: true, result: { username: 'games_bot' } }))
     const heard: unknown[] = []
+    let arena = 'ok'
     const hub = {
       decline: async (...a: unknown[]) => (heard.push(['decline', ...a]), a[0] === 7),
       block: async (...a: unknown[]) => void heard.push(['block', ...a]),
+      arenaInvite: async (...a: unknown[]) => (heard.push(['arenaInvite', ...a]), arena),
+      arenaDecline: async (...a: unknown[]) => (heard.push(['arenaDecline', ...a]), true),
+      arenaCancel: async (...a: unknown[]) => (heard.push(['arenaCancel', ...a]), false),
       setCanWrite: async (...a: unknown[]) => void heard.push(['setCanWrite', ...a]),
     }
     const env = { TELEGRAM_BOT_TOKEN: TOKEN, HUB: { idFromName: () => 0, get: () => hub } } as unknown as Env
@@ -88,6 +96,16 @@ describe('the bot', () => {
     await press('drop table')
     await post({ my_chat_member: { chat: { id: 7, type: 'private' }, new_chat_member: { status: 'kicked' } } })
     expect(heard).toEqual([['decline', 7, 'ABC234'], ['decline', 8, 'ABC234'], ['block', 7, 'ref1', true, 5], ['block', 7, 'ref1', false, 5], ['setCanWrite', 7, false]])
+
+    heard.length = 0
+    expect(JSON.parse(await press('hb:ref1'))).toEqual({ method: 'answerCallbackQuery', callback_query_id: 'q' })
+    arena = 'unavailable'
+    expect(JSON.parse(await press('hbnew')).text).toBe('Head Bash зараз недоступний')
+    expect(JSON.parse(await press('hn:K7Q2M')).text).toBeUndefined()
+    expect(JSON.parse(await press('hx:K7Q2M')).text).toBeTruthy()
+    // Permission given in a Mini App: noted, not answered.
+    expect(await post({ message: { chat: { id: 7, type: 'private' }, write_access_allowed: { from_request: true } } })).toBe('ok')
+    expect(heard).toEqual([['arenaInvite', 7, 'ref1', 'games_bot'], ['arenaInvite', 7, null, 'games_bot'], ['arenaDecline', 7, 'K7Q2M'], ['arenaCancel', 7, 'K7Q2M'], ['setCanWrite', 7, true]])
   })
 
   it('says nothing in groups or to other updates', () => {

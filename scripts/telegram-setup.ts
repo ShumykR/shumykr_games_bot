@@ -26,8 +26,8 @@ const me = await call('getMe')
 await call('setWebhook', { url: `${origin}/api/telegram/webhook`, secret_token: await webhookSecret(token), allowed_updates: ['message', 'callback_query', 'my_chat_member'] })
 await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Грати', web_app: { url: `${origin}/` } } })
 await call('setMyCommands', { commands: [{ command: 'start', description: 'Грати або покликати друга' }] })
-await call('setMyShortDescription', { short_description: 'Покрокова стратегія на двох: захоплюйте мапу друга.' })
-await call('setMyDescription', { description: 'Conquest — покрокова стратегія на двох. Захоплюйте мапу кубиками й картками: проти друга, випадкового суперника або бота.' })
+await call('setMyShortDescription', { short_description: 'Ігри на двох: стратегія Conquest й авто-сумо Head Bash.' })
+await call('setMyDescription', { description: 'Ігри на двох: покличте друга одним натисканням.\n\n🗺️ Conquest — покрокова стратегія: захоплюйте мапу кубиками й картками.\n🚗 Head Bash — авто-сумо: вдарте суперника в голову!' })
 
 console.log(`@${me.username} opens ${origin}`)
 if (!me.has_main_web_app) {

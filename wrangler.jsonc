@@ -3,6 +3,8 @@
   "name": "shumykr-games",
   "main": "src/server/index.ts",
   "compatibility_date": "2026-12-01",
+  // Lets the hub reach the server of Head Bash, another Worker on the same workers.dev subdomain.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "send_metrics": false,
   "assets": {
     "directory": "./dist",

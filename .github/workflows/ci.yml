@@ -39,7 +39,8 @@ jobs:
       - run: npm run e2e
 
   # Publishes main to Cloudflare and points the Telegram bot at it.
-  # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, TELEGRAM_BOT_TOKEN (without the last: no bot).
+  # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, TELEGRAM_BOT_TOKEN (without it: no bot),
+  # HBA_API_KEY (without it the bot cannot call friends to Head Bash).
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [test, e2e]
@@ -62,6 +63,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          HBA_API_KEY: ${{ secrets.HBA_API_KEY }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deploy.ndjson
           SECRETS: ${{ runner.temp }}/secrets.json
         run: |
@@ -69,8 +71,9 @@ jobs:
             echo "::error::Add the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID"
             exit 1
           fi
-          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
-            (umask 077 && jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN}' > "$SECRETS")
+          [ -n "$HBA_API_KEY" ] || echo "::warning::No HBA_API_KEY secret: the bot cannot call friends to Head Bash"
+          if [ -n "$TELEGRAM_BOT_TOKEN$HBA_API_KEY" ]; then
+            (umask 077 && jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN, HBA_API_KEY: env.HBA_API_KEY} | with_entries(select(.value != ""))' > "$SECRETS")
             npx wrangler deploy --secrets-file "$SECRETS"
             rm "$SECRETS"
           else

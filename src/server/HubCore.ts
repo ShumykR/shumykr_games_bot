@@ -1,18 +1,11 @@
 /**
- * Who has played with whom, and the invitations the bot delivers.
- * Pure and synchronous over a key-value store: returns the Bot API calls to make. Telegram ids stay
- * inside; everyone else sees a random `ref`.
+ * The invitations to Conquest that the bot delivers.
+ * Pure and synchronous over a key-value store: returns the Bot API calls to make.
  */
-import type { MapId, PlayerId, Rng } from '../engine'
+import type { MapId, PlayerId } from '../engine'
 import { getMap } from '../maps'
-import type { Friend, Profile, RoomInfo } from '../shared/protocol'
-
-export interface Store {
-  get<T>(key: string): T | undefined
-  put(key: string, value: unknown): void
-  delete(key: string): void
-  list<T>(prefix: string): [string, T][]
-}
+import type { Profile, RoomInfo } from '../shared/protocol'
+import type { People, Store } from './People'
 
 export interface Call {
   method: string
@@ -31,15 +24,6 @@ export interface RoomReport {
   status: RoomInfo['status']
   players: [Who | null, Who | null]
   winner: PlayerId | 'draw' | null
-}
-
-interface Player {
-  ref: string
-  nick: string
-  avatar: number
-  canWrite: boolean
-  friends: { id: number; at: number; mapId: MapId }[] // latest first
-  blocked: number[]
 }
 
 interface Invite {
@@ -62,21 +46,17 @@ interface Room {
 }
 
 export const INVITE_MS = 60 * 60 * 1000 // as long as an unstarted room lives
-const KEEP_MS = 24 * 60 * 60 * 1000
+export const KEEP_MS = 24 * 60 * 60 * 1000
 /** A second tap within this time means the same invitation. */
-const REPEAT_MS = 60 * 1000
-const FRIENDS_KEPT = 30
-const REF_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
-const REF_LENGTH = 12
-
-const appButton = (text: string, url: string) => ({ text, web_app: { url } })
-const actionButton = (text: string, data: string) => ({ text, callback_data: data })
+export const REPEAT_MS = 60 * 1000
+export const appButton = (text: string, url: string) => ({ text, web_app: { url } })
+export const actionButton = (text: string, data: string) => ({ text, callback_data: data })
 const mapName = (id: MapId) => getMap(id).name.uk
 
 export class HubCore {
   constructor(
     private readonly store: Store,
-    private readonly rng: Rng,
+    private readonly people: People,
   ) {}
 
   /** The address of the game, for buttons in messages that no request asked for. */
@@ -84,38 +64,23 @@ export class HubCore {
     if (this.origin() !== origin) this.store.put('origin', origin)
   }
 
-  /** `canWrite`: whether the player lets the bot write to them, if that is known. */
-  seen(id: number, canWrite?: boolean): void {
-    const player = this.player(id)
-    if (canWrite === undefined || player.canWrite === canWrite) return
-    this.save(id, { ...player, canWrite })
-  }
-
-  friends(id: number): Friend[] {
-    return (this.find(id)?.friends ?? []).map((f) => {
-      const { ref, nick, avatar, canWrite } = this.player(f.id)
-      return { ref, nick, avatar, reachable: canWrite }
-    })
-  }
-
   /** Whom `ref` means to `from`, or null if they are not friends. `pending` is the room of an invitation just made. */
-  prepare(from: number, ref: string, now: number): { to: number; nick: string; mapId: MapId; pending?: string; sent?: boolean } | null {
-    const friend = this.friendBy(from, ref)
+  prepare(from: number, ref: string, now: number): { to: number; nick: string; mapId?: MapId; pending?: string; sent?: boolean } | null {
+    const friend = this.people.friendBy(from, ref)
     if (!friend) return null
     const code = this.store.get<string>(this.pair(from, friend.id))
     const invite = code ? this.invitation(code) : undefined
     const pending = invite?.status === 'open' && now - invite.at < REPEAT_MS ? { pending: code!, sent: invite.sent } : {}
-    return { to: friend.id, nick: this.player(friend.id).nick, mapId: friend.mapId, ...pending }
+    return { to: friend.id, nick: this.people.player(friend.id).nick, mapId: friend.mapId, ...pending }
   }
 
   /** Records an invitation into an existing room. The result of its `sendMessage` goes to `delivered`. */
   invite(from: number, to: number, code: string, mapId: MapId, now: number): { calls: Call[]; sent: boolean } {
     // One seat is free and one call per friend is enough: whatever was sent before is withdrawn.
     const calls = this.close(code)
-    const earlier = this.store.get<string>(this.pair(from, to))
-    if (earlier) calls.push(...this.close(earlier))
-    const inviter = this.player(from)
-    const friend = this.player(to)
+    calls.push(...this.withdraw(from, to))
+    const inviter = this.people.player(from)
+    const friend = this.people.player(to)
     const blocked = friend.blocked.includes(from)
     const text = `⚔️ ${inviter.nick} кличе в Conquest\nМапа: ${mapName(mapId)}`
     const sent = blocked || friend.canWrite // The inviter does not learn of a block.
@@ -131,11 +96,17 @@ export class HubCore {
     return { calls, sent }
   }
 
+  /** Ends the open invitation from one player to another, if there is one. */
+  withdraw(from: number, to: number): Call[] {
+    const code = this.store.get<string>(this.pair(from, to))
+    return code ? this.close(code) : []
+  }
+
   /** Telegram's answer to the invitation. `refused`: the friend does not let the bot write. */
   delivered(code: string, message: number | null, refused = false): Call[] {
     const invite = this.invitation(code)
     if (!invite) return []
-    if (refused) this.seen(invite.to, false)
+    if (refused) this.people.seen(invite.to, false)
     this.store.put(`invite:${code}`, { ...invite, message, sent: message !== null })
     return message === null ? [] : this.edit(code)
   }
@@ -144,19 +115,19 @@ export class HubCore {
   decline(id: number, code: string): { calls: Call[]; from: number; nick: string } | null {
     const invite = this.invitation(code)
     if (!invite || invite.to !== id || invite.status !== 'open') return null
-    const inviter = this.player(invite.from)
+    const inviter = this.people.player(invite.from)
     const calls = this.close(code, `${inviter.nick}: запрошення відхилено`, [[actionButton('Не отримувати від цього гравця', `bl:${inviter.ref}`)]])
-    return { calls, from: invite.from, nick: this.player(id).nick }
+    return { calls, from: invite.from, nick: this.people.player(id).nick }
   }
 
   /** Stops or resumes invitations from a friend; answers in the message whose button was pressed. */
   block(id: number, ref: string, on: boolean, message: number): Call | null {
-    const friend = this.friendBy(id, ref)
+    const friend = this.people.friendBy(id, ref)
     if (!friend) return null
-    const player = this.player(id)
+    const player = this.people.player(id)
     const rest = player.blocked.filter((b) => b !== friend.id)
-    this.save(id, { ...player, blocked: on ? [...rest, friend.id] : rest })
-    const { nick } = this.player(friend.id)
+    this.people.save(id, { ...player, blocked: on ? [...rest, friend.id] : rest })
+    const { nick } = this.people.player(friend.id)
     return {
       method: 'editMessageText',
       body: {
@@ -170,23 +141,22 @@ export class HubCore {
 
   /** Tells a player who is not in the game. */
   tell(id: number, text: string, code: string): Call[] {
-    if (!this.player(id).canWrite) return []
+    if (!this.people.player(id).canWrite) return []
     return [{ method: 'sendMessage', body: { chat_id: id, text, reply_markup: { inline_keyboard: [[appButton('🎮 Відкрити гру', this.roomUrl(code))]] } } }]
   }
 
   report(r: RoomReport, now: number): Call[] {
     for (const who of r.players) {
       if (!who || who.id === null) continue
-      const player = this.player(who.id)
-      if (player.nick !== who.nick || player.avatar !== who.avatar) this.save(who.id, { ...player, nick: who.nick, avatar: who.avatar })
+      const player = this.people.player(who.id)
+      if (player.nick !== who.nick || player.avatar !== who.avatar) this.people.save(who.id, { ...player, nick: who.nick, avatar: who.avatar })
     }
     const before = this.store.get<Room>(`room:${r.code}`)?.status
     if (before !== r.status) this.store.put(`room:${r.code}`, { status: r.status, forgetAt: now + KEEP_MS } satisfies Room)
 
     const [a, b] = r.players
     if (r.status === 'over' && before !== 'over' && a && b && a.id !== null && b.id !== null && a.id !== b.id) {
-      this.befriend(a.id, b.id, r.mapId, now)
-      this.befriend(b.id, a.id, r.mapId, now)
+      this.people.befriend(a.id, b.id, now, r.mapId)
     }
 
     const calls = this.follow(r, now)
@@ -239,7 +209,7 @@ export class HubCore {
   private close(code: string, text?: string, keyboard: object[][] = []): Call[] {
     const invite = this.invitation(code)
     if (invite?.status !== 'open') return []
-    const said = text ?? `${this.player(invite.from).nick}: запрошення вже неактуальне`
+    const said = text ?? `${this.people.player(invite.from).nick}: запрошення вже неактуальне`
     this.store.put(`invite:${code}`, { ...invite, status: 'closed', text: said } satisfies Invite)
     return this.edit(code, keyboard)
   }
@@ -251,30 +221,6 @@ export class HubCore {
     return [{ method: 'editMessageText', body: { chat_id: invite.to, message_id: invite.message, text: invite.text, reply_markup: { inline_keyboard: keyboard } } }]
   }
 
-  private befriend(id: number, friend: number, mapId: MapId, at: number): void {
-    const player = this.player(id)
-    const rest = player.friends.filter((f) => f.id !== friend)
-    this.save(id, { ...player, friends: [{ id: friend, at, mapId }, ...rest].slice(0, FRIENDS_KEPT) })
-  }
-
-  private friendBy(id: number, ref: string) {
-    const friend = this.store.get<number>(`ref:${ref}`)
-    return friend === undefined ? undefined : this.find(id)?.friends.find((f) => f.id === friend)
-  }
-
-  private find = (id: number) => this.store.get<Player>(`player:${id}`)
-
-  private player(id: number): Player {
-    const known = this.find(id)
-    if (known) return known
-    const ref = Array.from({ length: REF_LENGTH }, () => REF_ALPHABET[Math.floor(this.rng() * REF_ALPHABET.length)]).join('')
-    const player: Player = { ref, nick: 'Гравець', avatar: 0, canWrite: false, friends: [], blocked: [] }
-    this.store.put(`ref:${ref}`, id)
-    this.save(id, player)
-    return player
-  }
-
-  private save = (id: number, player: Player) => this.store.put(`player:${id}`, player)
   private invitation = (code: string) => this.store.get<Invite>(`invite:${code}`)
   private pair = (from: number, to: number) => `pair:${from}:${to}`
   private origin = () => this.store.get<string>('origin') ?? ''

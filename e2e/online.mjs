@@ -45,12 +45,37 @@ const telegramApi = createHttpServer(async (request, response) => {
 })
 await new Promise((resolve) => telegramApi.listen(0, '127.0.0.1', resolve))
 
+/** Stands in for the server of Head Bash. */
+const arena = { up: true, lobbies: [], cancelled: [], events: [], polls: 0 }
+const arenaServer = createHttpServer(async (request, response) => {
+  for await (const _ of request);
+  const url = new URL(request.url, 'http://arena')
+  const send = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (!arena.up) return send(503, { error: { code: 'api_disabled' } })
+  if (request.headers.authorization !== 'Bearer e2e-arena-key') return send(401, { error: { code: 'unauthorized' } })
+  if (url.pathname === '/api/v1/lobbies') {
+    const code = `ARN${'ABCDEFGH'[arena.lobbies.length]}2`
+    arena.lobbies.push(code)
+    return send(201, { code, status: 'waiting' })
+  }
+  const cancel = /^\/api\/v1\/lobbies\/(\w+)\/cancel$/.exec(url.pathname)
+  if (cancel) {
+    arena.cancelled.push(cancel[1])
+    return send(200, {})
+  }
+  arena.polls++
+  const events = arena.events.filter((e) => e.id > Number(url.searchParams.get('after')))
+  send(200, { events, cursor: String(events.at(-1)?.id ?? url.searchParams.get('after')) })
+})
+await new Promise((resolve) => arenaServer.listen(0, '127.0.0.1', resolve))
+const arenaEvent = (type, code, data) => arena.events.push({ id: arena.events.length + 1, type, code, data, at: new Date().toISOString(), meta: null })
+
 let wrangler
 let browser
 let log = ''
 
 async function startWrangler() {
-  const args = ['dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--var', `TELEGRAM_BOT_TOKEN:${BOT_TOKEN}`, '--var', `TELEGRAM_API:http://127.0.0.1:${telegramApi.address().port}`]
+  const args = ['dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--var', `TELEGRAM_BOT_TOKEN:${BOT_TOKEN}`, '--var', `TELEGRAM_API:http://127.0.0.1:${telegramApi.address().port}`, '--var', 'HBA_API_KEY:e2e-arena-key', '--var', `HBA_URL:http://127.0.0.1:${arenaServer.address().port}`]
   // Its own process group, so that stopping it also stops workerd and nothing else.
   wrangler = spawn(join(root, 'node_modules/.bin/wrangler'), args, {
     cwd: root,
@@ -455,6 +480,65 @@ async function telegram() {
   await a.context.close()
   await b.context.close()
   await calls(start, hook)
+  await headBash(start, hook)
+}
+
+/** Olya (11) meets Petro (13) in Head Bash, then calls him by one tap. */
+async function headBash(start, hook) {
+  const press = (id, data) => hook({ callback_query: { id: 'q', from: { id }, data, message: { message_id: 1 } } })
+  const messagesTo = (id, since = 0) => botCalls.slice(since).filter((c) => c.method === 'sendMessage' && c.chat_id === id)
+  const said = (id) => botCalls.findLast((c) => c.chat_id === id).text
+  const olya = { slot: 0, name: 'Оля', tgUserId: 11 }
+  const petro = { slot: 1, name: 'Петро', tgUserId: 13 }
+  const match = (code, winner) => {
+    arenaEvent('match.started', code, { players: [olya, petro] })
+    arenaEvent('match.finished', code, { winner, scores: [2, 5], reason: 'score', players: [olya, petro] })
+  }
+  await start(13)
+
+  await press(11, 'hbnew')
+  const [first] = arena.lobbies
+  assert.match(messagesTo(11).at(-1).reply_markup.inline_keyboard[0][0].url, new RegExp(`^https://t.me/share/url.*arena.*l_${first}`))
+  match(first, petro)
+  await until('the result of the first match', () => /перемога — Петро/.test(said(11)))
+  arenaEvent('lobby.closed', first, { reason: 'empty' })
+
+  const button = (await start(11)).reply_markup.inline_keyboard.flat().find((b) => b.text === 'Петро 🚗')
+  let since = botCalls.length
+  await Promise.all([press(11, button.callback_data), press(11, button.callback_data)])
+  assert.equal(arena.lobbies.length, 2, 'one lobby for a double tap')
+  assert.equal(messagesTo(13, since).length, 1)
+  const [enter, notNow] = messagesTo(13, since)[0].reply_markup.inline_keyboard[0]
+  assert.equal(enter.web_app.url, `https://shumykr.github.io/head-bash/?room=${arena.lobbies[1]}`)
+  await press(13, notNow.callback_data)
+  assert.match(said(13), /відхилено/)
+  assert.match(said(11), /Петро: зараз не можу/)
+
+  since = botCalls.length
+  await press(11, button.callback_data)
+  assert.equal(messagesTo(13, since).length, 1)
+  const [, , third] = arena.lobbies
+  match(third, olya)
+  await until('both see the result', () => [11, 13].every((id) => /перемога — Оля/.test(said(id))))
+  arenaEvent('lobby.closed', third, { reason: 'empty' })
+  await new Promise((resolve) => setTimeout(resolve, 6000))
+  const { polls } = arena
+  await new Promise((resolve) => setTimeout(resolve, 6000))
+  assert.equal(arena.polls, polls, 'nothing is asked when no lobby is open')
+
+  // One invitation per friend: a call to Conquest takes the place of the one to Head Bash.
+  await press(11, button.callback_data)
+  const fourth = arena.lobbies[3]
+  const conquest = (await start(11)).reply_markup.inline_keyboard.flat().find((b) => b.text === 'Петро 🗺️')
+  arena.up = false
+  assert.equal((await press(11, 'hbnew')).text, 'Head Bash зараз недоступний')
+  arena.up = true
+  const a = await telegramPhone('TA3', { id: 11, first_name: 'Оля' }, undefined, conquest.web_app.url.replace(base, ''))
+  await screen(a.page, 'lobby')
+  await until('the lobby of Head Bash is cancelled', () => arena.cancelled.includes(fourth))
+  assert.match(messagesTo(13).at(-1).text, /кличе в Conquest/)
+  await a.context.close()
+  step('Head Bash: link, friendship, one-tap call, refusal, results, silence afterwards, no answer')
 }
 
 async function resign(page) {
@@ -614,5 +698,6 @@ try {
   await browser?.close()
   await stopWrangler()
   telegramApi.close()
+  arenaServer.close()
   rmSync(state, { recursive: true, force: true })
 }

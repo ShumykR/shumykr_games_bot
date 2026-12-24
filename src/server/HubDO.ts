@@ -1,40 +1,54 @@
-/** A thin shell around HubCore: storage, the alarm and the calls to Telegram. */
+/** A thin shell around HubCore and ArenaCore: storage, the alarm, the calls to Telegram and to Head Bash. */
 import { DurableObject } from 'cloudflare:workers'
 import type { Friend, Invited } from '../shared/protocol'
 import { ALL_MAP_IDS, currentMapId, MAP_IDS } from '../maps'
+import { ArenaCore } from './ArenaCore'
+import { arenaApi, EVENTS_PAGE } from './arenaApi'
 import { callTelegram, type Reply } from './botApi'
 import type { Env } from './env'
 import { HubCore, type Call, type RoomReport } from './HubCore'
+import { People, type Store } from './People'
 import { cryptoRng } from './random'
 import { createRoom } from './RoomDO'
 
+/** How often the events of Head Bash are read while a lobby is open, and after a failure. */
+const POLL_MS = 4000
+const POLL_RETRY_MS = 30_000
+
+/** `again`: the same invitation was made a moment ago. */
+export type ArenaInvited = 'ok' | 'again' | 'unavailable' | 'unknown'
+
 export class HubDO extends DurableObject<Env> {
+  private readonly people: People
   private readonly core: HubCore
+  private readonly arena: ArenaCore
   /** Invitations being made, so that a double tap does not make two. */
   private readonly making = new Map<string, Promise<Invited | null>>()
+  private readonly makingArena = new Map<string, Promise<ArenaInvited>>()
+  private pollAt = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     const { kv } = ctx.storage
-    this.core = new HubCore(
-      {
-        get: (key) => kv.get(key),
-        put: (key, value) => kv.put(key, value),
-        delete: (key) => void kv.delete(key),
-        list: <T>(prefix: string) => [...kv.list<T>({ prefix })],
-      },
-      cryptoRng,
-    )
+    const store: Store = {
+      get: (key) => kv.get(key),
+      put: (key, value) => kv.put(key, value),
+      delete: (key) => void kv.delete(key),
+      list: <T>(prefix: string) => [...kv.list<T>({ prefix })],
+    }
+    this.people = new People(store, cryptoRng)
+    this.core = new HubCore(store, this.people)
+    this.arena = new ArenaCore(store, this.people)
   }
 
-  /** The player's friends. `canWrite` as in HubCore.seen. */
+  /** The player's friends. `canWrite` as in People.seen. */
   async friends(id: number, canWrite?: boolean): Promise<Friend[]> {
-    this.core.seen(id, canWrite)
-    return this.core.friends(id)
+    this.people.seen(id, canWrite)
+    return this.people.friends(id)
   }
 
   async setCanWrite(id: number, canWrite: boolean): Promise<void> {
-    this.core.seen(id, canWrite)
+    this.people.seen(id, canWrite)
   }
 
   /** Invites a friend into the room `code`, or into a new one. Null if there is no such friend or room. */
@@ -55,7 +69,7 @@ export class HubDO extends DurableObject<Env> {
     if (pending && (given === undefined || given === pending)) return { code: pending, nick, sent: friend.sent! }
 
     let code = given
-    let mapId = currentMapId(friend.mapId) ?? MAP_IDS[0]
+    let mapId = currentMapId(friend.mapId ?? null) ?? MAP_IDS[Math.floor(cryptoRng() * MAP_IDS.length)]
     if (code === undefined) code = await createRoom(this.env, mapId, true)
     else {
       const room = this.env.ROOMS.get(this.env.ROOMS.idFromName(code))
@@ -64,6 +78,8 @@ export class HubDO extends DurableObject<Env> {
       mapId = info.mapId
       await room.setDeclined(null)
     }
+    // One invitation per friend, whatever the game.
+    const earlier = this.arena.withdraw(from, to)
     const { calls, sent } = this.core.invite(from, to, code, mapId, Date.now())
     await this.rearm()
     let delivered = sent
@@ -74,7 +90,75 @@ export class HubDO extends DurableObject<Env> {
       delivered = message !== null
       await this.send(this.core.delivered(code, message, refused(reply)))
     }
+    await this.drop(earlier)
     return { code, nick, sent: delivered }
+  }
+
+  /** Calls a friend to Head Bash, or with `ref` null makes a link for a new one. The answer comes as messages of the bot. */
+  arenaInvite(from: number, ref: string | null, bot: string): Promise<ArenaInvited> {
+    const key = `${from}:${ref ?? ''}`
+    const running = this.makingArena.get(key)
+    if (running) return running.then((made) => (made === 'ok' ? 'again' : made))
+    const made = this.makeArenaInvite(from, ref, bot).finally(() => this.makingArena.delete(key))
+    this.makingArena.set(key, made)
+    return made
+  }
+
+  private async makeArenaInvite(from: number, ref: string | null, bot: string): Promise<ArenaInvited> {
+    this.people.seen(from, true) // They are talking to the bot.
+    const friend = ref === null ? null : this.people.friendBy(from, ref)
+    if (friend === undefined) return 'unknown'
+    const to = friend?.id ?? null
+    if (this.arena.pending(from, to, Date.now())) return 'again'
+    const code = await arenaApi(this.env).createLobby(crypto.randomUUID())
+    if (!code) return 'unavailable'
+
+    const earlier = this.arena.withdraw(from, to)
+    if (to !== null) earlier.calls.push(...this.core.withdraw(from, to))
+    const { calls } = this.arena.invite(from, to, code, bot, Date.now())
+    this.pollAt = Date.now() + POLL_MS
+    await this.rearm()
+    for (const { note, call } of calls) {
+      const reply = await callTelegram(this.env, call)
+      const message = (reply.result as { message_id?: number } | undefined)?.message_id ?? null
+      await this.send(this.arena.delivered(code, note, message, refused(reply)))
+    }
+    await this.drop(earlier)
+    return 'ok'
+  }
+
+  /** False if the invitation is no longer open. */
+  async arenaDecline(id: number, code: string): Promise<boolean> {
+    const calls = this.arena.decline(id, code)
+    if (calls) await this.send(calls)
+    return calls !== null
+  }
+
+  async arenaCancel(id: number, code: string): Promise<boolean> {
+    const calls = this.arena.cancel(id, code)
+    if (calls) await this.drop({ calls, cancel: [code] })
+    return calls !== null
+  }
+
+  /** Tells about withdrawn invitations to Head Bash and closes their lobbies. */
+  private async drop({ calls, cancel }: { calls: Call[]; cancel: string[] }): Promise<void> {
+    await this.send(calls)
+    for (const code of cancel) await arenaApi(this.env).cancelLobby(code)
+  }
+
+  /** Reads what has happened in the open lobbies. */
+  private async poll(): Promise<void> {
+    this.pollAt = Date.now() + POLL_MS
+    for (;;) {
+      const page = await arenaApi(this.env).events(this.arena.cursor())
+      if (!page) {
+        this.pollAt = Date.now() + POLL_RETRY_MS
+        return
+      }
+      const before = this.arena.cursor()
+      await this.send(this.arena.events(page.events, page.cursor, Date.now()))
+      if (page.events.length < EVENTS_PAGE || this.arena.cursor() === before) return
+    }
   }
 
   /** False if the invitation is no longer open. */
@@ -100,13 +184,15 @@ export class HubDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    const calls = this.core.alarm(Date.now())
+    const calls = [...this.core.alarm(Date.now()), ...this.arena.expire(Date.now())]
+    if (this.arena.isOpen() && Date.now() >= this.pollAt) await this.poll()
     await this.rearm()
     await this.send(calls)
   }
 
   private async rearm(): Promise<void> {
-    const next = this.core.nextAlarm()
+    const times = [this.core.nextAlarm(), this.arena.nextExpiry(), this.arena.isOpen() ? this.pollAt : null].filter((t) => t !== null)
+    const next = times.length ? Math.min(...times) : null
     if (next === null) await this.ctx.storage.deleteAlarm()
     else await this.ctx.storage.setAlarm(next)
   }
@@ -114,7 +200,7 @@ export class HubDO extends DurableObject<Env> {
   private async send(calls: Call[]): Promise<void> {
     for (const call of calls) {
       const reply = await callTelegram(this.env, call)
-      if (refused(reply)) this.core.seen(call.body.chat_id as number, false)
+      if (refused(reply)) this.people.seen(call.body.chat_id as number, false)
     }
   }
 }

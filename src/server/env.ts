@@ -11,6 +11,10 @@ export interface Env {
   TELEGRAM_BOT_TOKEN?: string
   /** Stands in for api.telegram.org in tests. */
   TELEGRAM_API?: string
+  /** Secret: the key to the Bot API of Head Bash. Without it the bot cannot call friends there. */
+  HBA_API_KEY?: string
+  /** Stands in for the server of Head Bash in tests. */
+  HBA_URL?: string
 }
 
 /** The one object that knows the players. */

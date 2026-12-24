@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
-import { HubCore, INVITE_MS, type Call, type RoomReport, type Store } from './HubCore'
+import { HubCore, INVITE_MS, type Call, type RoomReport } from './HubCore'
+import { People } from './People'
+import { memory } from './testStore'
 
 const T0 = 1_000_000
 const ANN = 5_000_000_001
@@ -8,14 +10,12 @@ const BOB = 5_000_000_002
 const EVE = 5_000_000_003
 const ORIGIN = 'https://game'
 
-function memory(): Store {
-  const data = new Map<string, string>()
-  return {
-    get: (key) => (data.has(key) ? JSON.parse(data.get(key)!) : undefined),
-    put: (key, value) => void data.set(key, JSON.stringify(value)),
-    delete: (key) => void data.delete(key),
-    list: (prefix) => [...data].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, JSON.parse(v)]),
-  }
+/** The hub with the players it knows. */
+function make() {
+  const store = memory()
+  const people = new People(store, seededRng(1))
+  const hub = new HubCore(store, people)
+  return Object.assign(hub, { friends: (id: number) => people.friends(id), seen: (id: number, canWrite?: boolean) => people.seen(id, canWrite), known: people })
 }
 
 const who = (id: number | null, nick: string, online = true) => ({ id, nick, avatar: 1, online })
@@ -25,14 +25,14 @@ const room = (over: Partial<RoomReport> = {}): RoomReport => ({ code: 'AAAAAA', 
 
 /** Ann and Bob have played, and both let the bot write. */
 function friends() {
-  const hub = new HubCore(memory(), seededRng(1))
+  const hub = make()
   hub.setOrigin(ORIGIN)
   hub.seen(ANN, true)
   hub.seen(BOB, true)
   hub.report(room(), T0)
   return hub
 }
-const refOf = (hub: HubCore, me: number) => hub.friends(me)[0].ref
+const refOf = (hub: ReturnType<typeof make>, me: number) => hub.friends(me)[0].ref
 /** Ann invites Bob into BBBBBB, and Telegram delivers it as message 77. */
 function invited() {
   const hub = friends()
@@ -46,7 +46,7 @@ const text = (call: Call) => call.body.text as string
 
 describe('friends', () => {
   it('are those who finished a match together', () => {
-    const hub = new HubCore(memory(), seededRng(1))
+    const hub = make()
     hub.report(room({ status: 'playing', winner: null }), T0)
     expect(hub.friends(ANN)).toEqual([])
     hub.report(room(), T0)
@@ -56,7 +56,7 @@ describe('friends', () => {
   })
 
   it('are not made of one account on two devices, or of a player without Telegram', () => {
-    const hub = new HubCore(memory(), seededRng(1))
+    const hub = make()
     hub.report(room({ players: [ann, who(ANN, 'Анна 2')] }), T0)
     hub.report(room({ players: [ann, who(null, 'Гість')] }), T0)
     expect(hub.friends(ANN)).toEqual([])
@@ -76,6 +76,15 @@ describe('inviting', () => {
     expect(hub.prepare(EVE, bobRef, T0)).toBeNull()
     expect(hub.prepare(ANN, 'nonsense', T0)).toBeNull()
     expect(hub.prepare(ANN, bobRef, T0)).toMatchObject({ to: BOB, nick: 'Богдан', mapId: 'ukraine' })
+  })
+
+  it('a friend from another game has no map yet, and keeps the one they get', () => {
+    const hub = make()
+    hub.known.befriend(ANN, BOB, T0)
+    expect(hub.prepare(ANN, refOf(hub, ANN), T0)).toMatchObject({ to: BOB, mapId: undefined })
+    hub.report(room({ mapId: 'usa' }), T0 + 1)
+    hub.known.befriend(ANN, BOB, T0 + 2)
+    expect(hub.prepare(ANN, refOf(hub, ANN), T0)!.mapId).toBe('usa')
   })
 
   it('writes to the friend, with one tap to enter and no Telegram id', () => {
