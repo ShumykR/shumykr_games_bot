@@ -71,6 +71,13 @@ export function shareInTelegram(url: string, text: string): void {
   app?.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`)
 }
 
+/** Opens another game of the bot, which has its own address: only Telegram can give it the player's launch data. `url` if the bot's name cannot be learned. */
+export async function openMiniApp(name: string, url: string): Promise<void> {
+  await loadBot()
+  if (app && bot) app.openTelegramLink(`https://t.me/${bot.username}/${name}`)
+  else location.assign(url)
+}
+
 /** Asks, once, to let the bot write to the player. */
 export function askToWrite(granted: () => void): void {
   if (!app?.isVersionAtLeast('6.9') || app.initDataUnsafe.user?.allows_write_to_pm || read('askedToWrite')) return
@@ -144,6 +151,8 @@ export async function startTelegram(onBack: () => void): Promise<void> {
   // Only when just opened: after a reload the player may be somewhere else.
   const code = fresh ? roomFrom(app.initDataUnsafe.start_param) : null
   if (code) history.replaceState(null, '', `/r/${code}`)
+  // The Main Mini App in @BotFather has the bare address.
+  else if (fresh && location.pathname === '/') history.replaceState(null, '', '/games')
 }
 
 /** Learns the bot's name for invitations. */

@@ -1,0 +1,15 @@
+import { existsSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { GAMES } from './games'
+
+describe('the games', () => {
+  it('have pictures of their own, so nothing is loaded from other sites', () => {
+    for (const { icon } of GAMES) expect(existsSync(`public${icon}`), icon).toBe(true)
+  })
+
+  it('have buttons that Telegram accepts and that do not mix up', () => {
+    const data = GAMES.filter((g) => g.call.kind === 'button').flatMap((g) => [g.call.friend, g.call.stranger])
+    expect(new Set(data).size).toBe(data.length)
+    for (const d of data) expect(new TextEncoder().encode(d).length + 12).toBeLessThanOrEqual(64)
+  })
+})

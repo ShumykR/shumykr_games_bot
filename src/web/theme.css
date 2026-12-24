@@ -1133,6 +1133,7 @@ button:disabled {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .profile-chip {
@@ -1145,6 +1146,13 @@ button:disabled {
   background: var(--paper);
   font-weight: 700;
   box-shadow: 0 4px 0 var(--ink);
+  min-width: 0;
+}
+
+.profile-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .round-button.lang-button {
@@ -1248,6 +1256,69 @@ button:disabled {
   background: var(--blue-soft);
   font-weight: 900;
   box-shadow: 0 4px 0 var(--ink);
+}
+
+/* All games */
+
+.games {
+  height: var(--screen-height);
+  overflow-y: auto;
+  background: var(--sea) var(--waves);
+  padding: calc(10px + var(--safe-top)) max(16px, var(--safe-right)) calc(20px + var(--safe-bottom)) max(16px, var(--safe-left));
+}
+
+.games-top,
+.games-list {
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.games-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.games-top h1 {
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.games-list {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.game-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.game-card img {
+  flex: none;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+}
+
+.game-card strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.game-card span span {
+  line-height: 1.35;
 }
 
 /* Map picker and previews */
@@ -2729,11 +2800,13 @@ button.player.p1 {
   width: 100%;
 }
 
+.round-button.games-button,
 .round-button.help-button {
   position: static;
 }
 
 .home-tools {
+  flex: none;
   display: flex;
   gap: 8px;
 }

@@ -4,6 +4,8 @@ import { parseRoute } from './router'
 describe('parseRoute', () => {
   it('reads the screens from the address', () => {
     expect(parseRoute('/', '')).toEqual({ name: 'home' })
+    expect(parseRoute('/conquest', '')).toEqual({ name: 'home' })
+    expect(parseRoute('/games', '')).toEqual({ name: 'games' })
     expect(parseRoute('/r/abc234', '')).toEqual({ name: 'room', code: 'ABC234' })
     expect(parseRoute('/play/abc2', '')).toEqual({ name: 'play', friend: 'abc2' })
     expect(parseRoute('/play/../x', '')).toEqual({ name: 'home' })

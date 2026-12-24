@@ -7,6 +7,7 @@ export type PickMode = 'friend' | 'quick' | 'bot'
 
 export type Route =
   | { name: 'home' }
+  | { name: 'games' }
   | { name: 'new'; mode: PickMode }
   | { name: 'profile' }
   | { name: 'rules' }
@@ -27,6 +28,8 @@ export function parseRoute(pathname: string, search: string): Route {
       const mode = query.get('mode')
       return { name: 'new', mode: mode === 'quick' || mode === 'bot' ? mode : 'friend' }
     }
+    case '/games':
+      return { name: 'games' }
     case '/profile':
       return { name: 'profile' }
     case '/rules':

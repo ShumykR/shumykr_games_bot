@@ -204,6 +204,10 @@ async function friendMatch() {
   const b = await phone('B')
   await a.page.goto('/')
   await screen(a.page, 'home')
+  await a.page.getByRole('button', { name: 'Ігри на двох' }).click()
+  assert.equal(await a.page.locator('[data-game=head-bash]').getAttribute('href'), 'https://shumykr.github.io/head-bash/')
+  await a.page.locator('[data-game=conquest]').click()
+  await screen(a.page, 'home')
   await shot(a.page, '01-home')
   await a.page.getByRole('button', { name: 'Грати з другом' }).click()
   await screen(a.page, 'map-picker')
@@ -442,11 +446,21 @@ async function telegram() {
   const hook = async (update) => (await fetch(`${base}/api/telegram/webhook`, { method: 'POST', body: JSON.stringify(update), headers: { 'x-telegram-bot-api-secret-token': secret } })).json()
   const start = (id) => hook({ message: { chat: { id, type: 'private' }, text: '/start' } })
   const reply = await start(1)
-  assert.equal(reply.reply_markup.inline_keyboard[0][0].web_app.url, `${base}/`)
+  assert.equal(reply.reply_markup.inline_keyboard[0][0].web_app.url, `${base}/conquest`)
   step('the bot answers Telegram and nobody else')
 
   mainApp = true
   const a = await telegramPhone('TA', { id: 11, first_name: 'Оля' })
+  await screen(a.page, 'games')
+  assert.ok((await a.page.locator('.games-top h1').boundingBox()).y >= 70, 'clear of the buttons of Telegram')
+  await shot(a.page, '27-telegram-games')
+  await a.page.locator('[data-game=head-bash]').click()
+  await until('Head Bash opens as a Mini App', async () => (await a.calls()).some(([name, url]) => name === 'openTelegramLink' && url === 'https://t.me/conquest_e2e_bot/arena'))
+  await a.page.locator('[data-game=conquest]').click()
+  await screen(a.page, 'home')
+  await a.page.evaluate(() => window.pressBack())
+  await screen(a.page, 'games')
+  await a.page.locator('[data-game=conquest]').click()
   await screen(a.page, 'home')
   assert.equal(await a.page.locator('.profile-chip span').innerText(), 'Оля')
   assert.ok((await a.page.locator('.home-top').boundingBox()).y >= 70, 'clear of the buttons of Telegram')
@@ -458,7 +472,7 @@ async function telegram() {
   const link = await a.page.getByTestId('invite-link').inputValue()
   const code = /^https:\/\/t\.me\/conquest_e2e_bot\?startapp=([A-Z2-9]{6})$/.exec(link)[1]
   await a.page.getByRole('button', { name: 'Поділитися посиланням' }).click()
-  const shared = (await a.calls()).find(([name]) => name === 'openTelegramLink')[1]
+  const shared = (await a.calls()).findLast(([name]) => name === 'openTelegramLink')[1]
   assert.equal(new URL(shared).searchParams.get('url'), link)
   await shot(a.page, '28-telegram-lobby')
 
@@ -503,7 +517,7 @@ async function headBash(start, hook) {
   await until('the result of the first match', () => /перемога — Петро/.test(said(11)))
   arenaEvent('lobby.closed', first, { reason: 'empty' })
 
-  const button = (await start(11)).reply_markup.inline_keyboard.flat().find((b) => b.text === 'Петро 🚗')
+  const { headBash: button, conquest } = await friendButtons(start, hook, 11, 'Петро')
   let since = botCalls.length
   await Promise.all([press(11, button.callback_data), press(11, button.callback_data)])
   assert.equal(arena.lobbies.length, 2, 'one lobby for a double tap')
@@ -529,7 +543,6 @@ async function headBash(start, hook) {
   // One invitation per friend: a call to Conquest takes the place of the one to Head Bash.
   await press(11, button.callback_data)
   const fourth = arena.lobbies[3]
-  const conquest = (await start(11)).reply_markup.inline_keyboard.flat().find((b) => b.text === 'Петро 🗺️')
   arena.up = false
   assert.equal((await press(11, 'hbnew')).text, 'Head Bash зараз недоступний')
   arena.up = true
@@ -539,6 +552,17 @@ async function headBash(start, hook) {
   assert.match(messagesTo(13).at(-1).text, /кличе в Conquest/)
   await a.context.close()
   step('Head Bash: link, friendship, one-tap call, refusal, results, silence afterwards, no answer')
+}
+
+/** The buttons for a friend: /start, then the friend. */
+async function friendButtons(start, hook, id, nick) {
+  const friend = (await start(id)).reply_markup.inline_keyboard.flat().find((b) => b.text === `👤 ${nick}`)
+  assert.ok(friend, `${nick} is in the menu`)
+  await hook({ callback_query: { id: 'q', from: { id }, data: friend.callback_data, message: { message_id: 1 } } })
+  const { text, reply_markup } = botCalls.at(-1)
+  assert.equal(text, `👤 ${nick}: у що граємо?`)
+  const [conquest, headBash] = reply_markup.inline_keyboard.flat()
+  return { conquest, headBash }
 }
 
 async function resign(page) {
@@ -552,10 +576,8 @@ async function calls(start, hook) {
   const pathOf = (button) => button.web_app.url.replace(base, '')
   const last = (method) => botCalls.findLast((c) => c.method === method)
   await start(12)
-  const menu = (await start(11)).reply_markup.inline_keyboard
-  const [friend] = menu[1]
-  assert.match(friend.text, /Ігор/)
-  assert.ok(!JSON.stringify(menu).includes('12"'), 'no Telegram id in the buttons')
+  assert.ok(!JSON.stringify((await start(11)).reply_markup).includes('12"'), 'no Telegram id in the buttons')
+  const { conquest: friend } = await friendButtons(start, hook, 11, 'Ігор')
 
   // One tap in the chat with the bot: Olya is in the room, Ihor has a message.
   const a = await telegramPhone('TA2', { id: 11, first_name: 'Оля' }, undefined, pathOf(friend))
@@ -673,6 +695,9 @@ async function sizes() {
     await g.page.goto('/')
     await screen(g.page, 'home')
     await shot(g.page, `home-${name}`)
+    await g.page.goto('/games')
+    await screen(g.page, 'games')
+    await shot(g.page, `games-${name}`)
     await g.context.close()
   }
 }

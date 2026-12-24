@@ -123,3 +123,12 @@ export const CardsIcon = () => (
     <rect x="10" y="4" width="11" height="15" rx="2.500" transform="rotate(8 15 11)" stroke="currentColor" strokeWidth="1" />
   </Svg>
 )
+
+export const GamesIcon = () => (
+  <Svg size={24}>
+    <rect x="3" y="3" width="8" height="8" rx="2" />
+    <rect x="13" y="3" width="8" height="8" rx="2" />
+    <rect x="3" y="13" width="8" height="8" rx="2" />
+    <rect x="13" y="13" width="8" height="8" rx="2" />
+  </Svg>
+)

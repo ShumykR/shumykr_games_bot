@@ -3,7 +3,7 @@ import type { RoomInfo } from '../../shared/protocol'
 import { Avatar } from '../avatars'
 import { switchLang, t } from '../i18n'
 import { useFriends } from '../friends'
-import { HelpIcon } from '../icons'
+import { GamesIcon, HelpIcon } from '../icons'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { clearResume, resumeCode } from '../storage'
@@ -48,6 +48,9 @@ export function Home() {
             <span>{profile.nick}</span>
           </button>
           <span className="home-tools">
+            <button type="button" className="round-button games-button" aria-label={t('games')} onClick={() => navigate('/games')}>
+              <GamesIcon />
+            </button>
             <button type="button" className="round-button help-button" aria-label={t('howToPlay')} onClick={() => navigate('/rules')}>
               <HelpIcon />
             </button>

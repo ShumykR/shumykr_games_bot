@@ -2,6 +2,7 @@
  * The invitations to Head Bash that the bot delivers. The game itself lives elsewhere: its API makes the
  * lobbies and tells what happens in them. Pure and synchronous, like HubCore.
  */
+import { HEAD_BASH } from '../shared/games'
 import { actionButton, appButton, INVITE_MS, KEEP_MS, REPEAT_MS, type Call } from './HubCore'
 import { NAMELESS, type People, type Store } from './People'
 
@@ -44,14 +45,11 @@ interface Lobby {
   forgetAt: number
 }
 
-export const ARENA_URL = 'https://shumykr.github.io/head-bash/'
-/** The short name of the Mini App in @BotFather. */
-const ARENA_APP = 'arena'
 /** A lobby this long without news is given up. */
 const SILENT_MS = 3 * 60 * 60 * 1000
 const NICK_MAX = 16
 
-const roomUrl = (code: string) => `${ARENA_URL}?room=${code}`
+const roomUrl = (code: string) => `${HEAD_BASH.home.url}?room=${code}`
 const play = (code: string, text = '🎮 Грати') => appButton(text, roomUrl(code))
 const mark = (note: Pick<Note, 'text' | 'keyboard'>) => note.text + JSON.stringify(note.keyboard)
 
@@ -248,7 +246,7 @@ export class ArenaCore {
 
   /** What the inviter reads when the link is theirs to send. */
   private byLink(lobby: Lobby, code: string): Pick<Note, 'text' | 'keyboard'> {
-    const link = encodeURIComponent(`https://t.me/${lobby.bot}/${ARENA_APP}?startapp=l_${code}`)
+    const link = encodeURIComponent(`https://t.me/${lobby.bot}/${HEAD_BASH.home.app}?startapp=l_${code}`)
     const share = `url=${link}&text=${encodeURIComponent('🚗 Гайда в Head Bash!')}`
     const text =
       lobby.to === null

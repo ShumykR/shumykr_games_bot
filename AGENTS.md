@@ -1,7 +1,7 @@
 # Guide for AI agents
 
 Conquest is a turn-based strategy game for two, played by link, by quick match or against an offline bot, in the
-browser and as a Telegram Mini App. It is the first game of a planned hub.
+browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash.
 Live: https://shumykr-games.headbash.workers.dev, bot [@shumykr_games_bot](https://t.me/shumykr_games_bot).
 
 **A push to `main` publishes to real players** once CI passes. Work on a branch, and do not push to `main`
@@ -44,7 +44,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   played with whom (`People`) and carries invitations through the bot: to Conquest (`HubCore`; friends' rooms report to it, quick
   matches do not) and to Head Bash (`ArenaCore`; `arenaApi.ts` makes lobbies there and the alarm reads their events). `bot.ts` is
   the Telegram webhook, `initData.ts` checks Telegram's signature.
-- `src/shared`: the wire protocol and its validation.
+- `src/shared`: the wire protocol and its validation; `games.ts` lists the games for the bot, `/games` and the bot's settings.
 - `src/web/session`: `OnlineSession` and `LocalSession` (the bot) share the interface `MatchSession`, so the
   match screen does not know which it shows. `link.ts` reconnects.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
@@ -63,7 +63,36 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Animation speed | `src/web/match/playback.ts`; keep the bot's pauses in `src/web/session/local.ts` in step |
 | Unit caps, regions, sea links | `scripts/maps/<map>.ts`, then `npm run build:maps`; never edit `src/maps/*.json` |
 | Telegram behaviour | client `src/web/telegram.ts`, bot `src/server/bot.ts`, bot settings `scripts/telegram-setup.ts` |
+| The list of games | `src/shared/games.ts`; see "Adding a game" |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
+
+## Adding a game
+
+Agree a short design with the owner first. Invitations are for two players in turn-based or real-time games; more than two
+means redesigning `HubCore` and `ArenaCore`. `People` (friends, blocks, permission to write) is shared: do not make a second one.
+
+**Always:** an entry in `src/shared/games.ts` and a picture in `public/icons`. The bot's menu, the screen `/games` and the bot's
+description follow from it. Add the game to the e2e, `README.md` and the bot's design. One invitation per friend at a time: a new one
+in any game withdraws the others (`HubDO.makeInvite` and `makeArenaInvite`), so the new game joins that rule.
+
+**A game in this repository** (preferred for new games: one address, one deployment, a friend is called without an extra "Грати"):
+
+1. Rules in a folder of their own, pure and tested, as `src/engine`. Its room is a new Durable Object class: a binding and a new
+   migration in `wrangler.jsonc`, a pure core and a thin shell, as `RoomCore` and `RoomDO`.
+2. `/r/`, `/play/`, `/new`, `/queue`, `/bot`, `/rules` and a bare code in `startapp` belong to Conquest and are in links people have
+   sent. The new game takes its own prefix for addresses and for `startapp`.
+3. `HubCore` has the name of Conquest and its maps in the texts and in `RoomReport`: make them parameters, keep the stored keys.
+4. `call.kind` is `page`: a page that invites and goes to the room, as `Play.tsx`. Load the game's code only when it is opened.
+
+**A game of its own** (it exists already, or needs another technology), as Head Bash:
+
+1. Its server offers the same API: `docs/integration/openapi.yaml` in `ShumykR/head-bash` (make a lobby, cancel it, read events), knows the
+   numeric id of the bot to check launch data, opens a room from `?room=CODE` and from `startapp=l_CODE`, and asks for `requestWriteAccess`.
+2. `arenaApi` and `ArenaCore` serve one game so far. For the second, give them the game, its address and key as parameters. Its stored
+   keys and callbacks need prefixes of their own; leave `arena:`, `hb`, `hn:` and `hx:` to Head Bash, messages with them are in chats.
+3. `call.kind` is `button`: handle its data in `bot.ts`. Add its key to `env.ts` and to the secrets file in `ci.yml`.
+4. The owner: `/newapp` in @BotFather, and one new key in the secrets of both repositories.
+5. Publish the game before the bot. After a change of the key the first run may fail with 401 while Cloudflare spreads it: run it again.
 
 ## Do not break
 
