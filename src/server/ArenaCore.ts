@@ -107,9 +107,9 @@ export class ArenaCore {
     return this.update(code, lobby)
   }
 
-  /** Ends the open invitation from one player to another. `cancel`: the lobbies to close. */
+  /** Ends the open invitation from one player to another. Links for new friends stay: they may be with different people. `cancel`: the lobbies to close. */
   withdraw(from: number, to: number | null): { calls: Call[]; cancel: string[] } {
-    const code = this.store.get<string>(this.pair(from, to))
+    const code = to === null ? undefined : this.store.get<string>(this.pair(from, to))
     const calls = code ? this.close(code) : null
     return calls ? { calls, cancel: [code!] } : { calls: [], cancel: [] }
   }
@@ -187,7 +187,7 @@ export class ArenaCore {
         if (!player) return []
         if (player.tgUserId) lobby.present = [...lobby.present.filter((id) => id !== player.tgUserId), player.tgUserId]
         const tell = lobby.status === 'open' && !lobby.told && player.tgUserId !== lobby.from && !lobby.present.includes(lobby.from)
-        this.save(code, { ...lobby, told: lobby.told || tell })
+        this.save(code, { ...lobby, told: lobby.told || tell, forgetAt: Math.max(lobby.forgetAt, now + INVITE_MS) })
         return tell ? this.tell(lobby.from, `🔥 ${player.name} уже в грі Head Bash і чекає!`, [[play(code)]]) : []
       }
       case 'lobby.player_left':
@@ -248,7 +248,8 @@ export class ArenaCore {
 
   /** What the inviter reads when the link is theirs to send. */
   private byLink(lobby: Lobby, code: string): Pick<Note, 'text' | 'keyboard'> {
-    const share = new URLSearchParams({ url: `https://t.me/${lobby.bot}/${ARENA_APP}?startapp=l_${code}`, text: '🚗 Гайда в Head Bash!' })
+    const link = encodeURIComponent(`https://t.me/${lobby.bot}/${ARENA_APP}?startapp=l_${code}`)
+    const share = `url=${link}&text=${encodeURIComponent('🚗 Гайда в Head Bash!')}`
     const text =
       lobby.to === null
         ? '🚗 Head Bash: надішліть другові посилання й заходьте в кімнату.'

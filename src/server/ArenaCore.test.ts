@@ -63,6 +63,7 @@ describe('calling to Head Bash', () => {
     const fresh = invited(null).calls
     expect(fresh.map((c) => c.note)).toEqual(['from'])
     expect(link(fresh[0].call).origin + link(fresh[0].call).pathname).toBe('https://t.me/share/url')
+    expect(buttons(fresh[0].call)[0].url).not.toContain('+') // some apps show it as is
     expect(link(fresh[0].call).searchParams.get('url')).toBe('https://t.me/shumykr_games_bot/arena?startapp=l_K7Q2M')
 
     const { core, people } = make()
@@ -96,6 +97,13 @@ describe('calling to Head Bash', () => {
     expect(core.pending(ANN, BOB, T0 + 61_000)).toBeNull()
     expect(core.pending(ANN, null, T0 + 5000)).toBeNull()
     expect(core.pending(BOB, ANN, T0 + 5000)).toBeNull()
+  })
+
+  it('links for new friends live side by side: they go to different people', () => {
+    const { core } = invited(null)
+    expect(core.withdraw(ANN, null)).toEqual({ calls: [], cancel: [] })
+    core.invite(ANN, null, 'ZZZZZ', BOT, T0 + 61_000)
+    expect(core.cancel(ANN, CODE)).toHaveLength(1)
   })
 
   it('a new call withdraws the earlier one, but not a match', () => {
@@ -177,6 +185,13 @@ describe('waiting', () => {
   it('the inviter who is there is left alone', () => {
     const { hear, event } = invited()
     expect(hear(T0 + 1, event('lobby.player_joined', { player: ann }), event('lobby.player_joined', { player: bob }))).toEqual([])
+  })
+
+  it('an invitation does not go out while players are still coming', () => {
+    const { core, hear, event } = invited()
+    hear(T0 + INVITE_MS - 1, event('lobby.player_joined', { player: ann }))
+    core.expire(T0 + INVITE_MS)
+    expect(core.isOpen()).toBe(true)
   })
 
   it('only the friend declines, and may then stop the invitations', () => {
