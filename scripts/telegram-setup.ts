@@ -23,9 +23,9 @@ async function call(method: string, body: object = {}): Promise<any> {
 }
 
 const me = await call('getMe')
-await call('setWebhook', { url: `${origin}/api/telegram/webhook`, secret_token: await webhookSecret(token), allowed_updates: ['message'] })
+await call('setWebhook', { url: `${origin}/api/telegram/webhook`, secret_token: await webhookSecret(token), allowed_updates: ['message', 'callback_query', 'my_chat_member'] })
 await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Грати', web_app: { url: `${origin}/` } } })
-await call('setMyCommands', { commands: [{ command: 'start', description: 'Відкрити гру' }] })
+await call('setMyCommands', { commands: [{ command: 'start', description: 'Грати або покликати друга' }] })
 await call('setMyShortDescription', { short_description: 'Покрокова стратегія на двох: захоплюйте мапу друга.' })
 await call('setMyDescription', { description: 'Conquest — покрокова стратегія на двох. Захоплюйте мапу кубиками й картками: проти друга, випадкового суперника або бота.' })
 

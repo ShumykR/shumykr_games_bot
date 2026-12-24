@@ -26,7 +26,10 @@ export function sameText(a: string, b: string): boolean {
 export const webhookSecret = async (token: string) => hex(await hmac(token, 'conquest-webhook'))
 
 /** The player's Telegram id if `initData` is genuine and recent, else null. `now` is in ms. */
-export async function telegramId(initData: string, botToken: string, now: number): Promise<number | null> {
+export const telegramId = async (initData: string, botToken: string, now: number) => (await telegramUser(initData, botToken, now))?.id ?? null
+
+/** The same with whether the player already lets the bot write to them. */
+export async function telegramUser(initData: string, botToken: string, now: number): Promise<{ id: number; canWrite: boolean } | null> {
   const fields = new URLSearchParams(initData)
   const hash = fields.get('hash')
   if (!hash) return null
@@ -38,8 +41,8 @@ export async function telegramId(initData: string, botToken: string, now: number
   const age = now / 1000 - Number(fields.get('auth_date') ?? NaN)
   if (!(age <= MAX_AGE_S && age >= -CLOCK_SKEW_S)) return null
   try {
-    const user = JSON.parse(fields.get('user') ?? 'null') as { id?: unknown } | null
-    return Number.isSafeInteger(user?.id) ? (user!.id as number) : null
+    const user = JSON.parse(fields.get('user') ?? 'null') as { id?: unknown; allows_write_to_pm?: unknown } | null
+    return Number.isSafeInteger(user?.id) ? { id: user!.id as number, canWrite: user!.allows_write_to_pm === true } : null
   } catch {
     return null
   }

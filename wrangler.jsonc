@@ -13,8 +13,12 @@
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomDO" },
-      { "name": "QUEUE", "class_name": "QueueDO" }
+      { "name": "QUEUE", "class_name": "QueueDO" },
+      { "name": "HUB", "class_name": "HubDO" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO", "QueueDO"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RoomDO", "QueueDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["HubDO"] }
+  ]
 }

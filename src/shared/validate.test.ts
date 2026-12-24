@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_MESSAGE_BYTES, parseClientMsg, parseCreateRoom, parseQueueHello } from './validate'
+import { MAX_MESSAGE_BYTES, parseClientMsg, parseCreateRoom, parseFriends, parseInvite, parseQueueHello } from './validate'
 
 const profile = { nick: 'Ann', avatar: 0 }
 const parse = (value: unknown) => parseClientMsg(JSON.stringify(value))
@@ -77,5 +77,17 @@ describe('client messages', () => {
     expect(parseCreateRoom(JSON.stringify({ mapId: 'ukraine' }), ['ukraine'])).toEqual({ mapId: 'ukraine' })
     expect(parseCreateRoom(JSON.stringify({ mapId: 'mars' }), ['ukraine'])).toBeNull()
     expect(parseCreateRoom('nope', ['ukraine'])).toBeNull()
+  })
+})
+
+describe('friends', () => {
+  it('accepts launch data, a reference and a room code, and nothing else', () => {
+    expect(parseFriends('{"tg":"x"}')).toEqual({ tg: 'x' })
+    expect(parseFriends('{"tg":"x","canWrite":true,"id":5}')).toEqual({ tg: 'x', canWrite: true })
+    expect(parseFriends('{"tg":"x","canWrite":"yes"}')).toEqual({ tg: 'x' })
+    for (const bad of ['{}', '{"tg":""}', '{"tg":5}', 'nope']) expect(parseFriends(bad)).toBeNull()
+    expect(parseInvite('{"tg":"x","friend":"abc2"}')).toEqual({ tg: 'x', friend: 'abc2' })
+    expect(parseInvite('{"tg":"x","friend":"abc2","code":"ABC234"}')).toEqual({ tg: 'x', friend: 'abc2', code: 'ABC234' })
+    for (const bad of ['{"tg":"x"}', '{"friend":"abc2"}', '{"tg":"x","friend":"../a"}', '{"tg":"x","friend":"abc2","code":"a b"}', '{"tg":"x","friend":"abc2","code":5}']) expect(parseInvite(bad)).toBeNull()
   })
 })

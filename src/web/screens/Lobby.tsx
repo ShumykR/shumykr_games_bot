@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { getMap } from '../../maps'
 import type { RoomSnapshot } from '../../shared/protocol'
 import { Avatar } from '../avatars'
+import { inviteFriend, useFriends } from '../friends'
 import { t, tx } from '../i18n'
 import { ShareIcon } from '../icons'
 import { navigate } from '../router'
 import { clearResume } from '../storage'
 import { inTelegram, loadBot, shareInTelegram, telegramInvite } from '../telegram'
+import { FriendRow } from './FriendRow'
 import { MapPreview } from './MapPreview'
 import { Dots, goHome, Screen } from './Screen'
 
@@ -41,7 +43,39 @@ function Versus({ room }: { room: RoomSnapshot }) {
   )
 }
 
-function Invite({ room }: { room: RoomSnapshot }) {
+/** Who has been called: the bot has written to them, or could not. */
+interface Called {
+  nick: string
+  sent: boolean
+}
+
+function Invite({ room, giveUpSeat }: { room: RoomSnapshot; giveUpSeat: () => void }) {
+  const [called, setCalled] = useState(() => (history.state as { invited?: Called } | null)?.invited ?? null)
+  const [calling, setCalling] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const friends = useFriends()
+  const call = async (ref: string) => {
+    setCalling(true)
+    setFailed(false)
+    try {
+      const { nick, sent } = await inviteFriend(ref, room.code)
+      setCalled({ nick, sent })
+      // Survives a reload.
+      history.replaceState({ invited: { nick, sent } }, '')
+    } catch {
+      setFailed(true)
+    }
+    setCalling(false)
+  }
+  const cancel = () => {
+    giveUpSeat()
+    goHome()
+  }
+  const news = failed
+    ? t('callFailedTitle')
+    : room.declined
+      ? t('callDeclined', { nick: room.declined })
+      : called && t(called.sent ? 'callSent' : 'callUnsent', { nick: called.nick })
   const [link, setLink] = useState(() => telegramInvite(room.code) ?? `${location.origin}/r/${room.code}`)
   useEffect(() => {
     void loadBot().then(() => setLink((plain) => telegramInvite(room.code) ?? plain))
@@ -74,6 +108,12 @@ function Invite({ room }: { room: RoomSnapshot }) {
         <MapPreview id={room.mapId} />
         <strong>{tx(map.name)}</strong>
       </div>
+      {news && (
+        <p className="call-news" role="status" data-testid="call-news">
+          {news}
+        </p>
+      )}
+      <FriendRow friends={friends} busy={calling} onPick={(f) => void call(f.ref)} />
       <p className="lead">{t('inviteHint')}</p>
       <div className="code" role="group" aria-label={`${t('roomCode')} ${room.code}`}>
         {[...room.code].map((c, i) => (
@@ -88,6 +128,11 @@ function Invite({ room }: { room: RoomSnapshot }) {
       </div>
       <Versus room={room} />
       <p className="waiting-note">{t('waitingFriend')}</p>
+      {called && (
+        <button type="button" className="secondary cancel" onClick={cancel}>
+          {t('cancel')}
+        </button>
+      )}
     </Screen>
   )
 }
@@ -130,5 +175,5 @@ function Matched({ room, queued, giveUpSeat }: { room: RoomSnapshot; queued: str
 
 export function Lobby({ room, giveUpSeat }: { room: RoomSnapshot; giveUpSeat: () => void }) {
   const queued = (history.state as { queue?: string } | null)?.queue
-  return queued ? <Matched room={room} queued={queued} giveUpSeat={giveUpSeat} /> : <Invite room={room} />
+  return queued ? <Matched room={room} queued={queued} giveUpSeat={giveUpSeat} /> : <Invite room={room} giveUpSeat={giveUpSeat} />
 }

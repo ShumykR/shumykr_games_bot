@@ -1,0 +1,37 @@
+/** Friends exist only in Telegram: the server knows from the launch data who is asking. */
+import { useEffect, useState } from 'react'
+import type { Friend, Invited } from '../shared/protocol'
+import { initData } from './telegram'
+
+let known: Friend[] = []
+
+async function ask<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(path, { method: 'POST', body: JSON.stringify({ tg: initData(), ...body }) })
+  if (!response.ok) throw new Error(`${path}: ${response.status}`)
+  return (await response.json()) as T
+}
+
+/** Calls a friend into the room `code`, or into a new one. */
+export const inviteFriend = (friend: string, code?: string) => ask<Invited>('/api/invite', { friend, code })
+
+/** The bot has just been allowed to write to this player. */
+export const allowWriting = () => ask('/api/friends', { canWrite: true }).catch(() => {})
+
+/** Latest first; empty outside Telegram. Shows at once what was known before. */
+export function useFriends(): Friend[] {
+  const [friends, setFriends] = useState(known)
+  useEffect(() => {
+    if (!initData()) return
+    let gone = false
+    ask<{ friends: Friend[] }>('/api/friends', {})
+      .then((answer) => {
+        known = answer.friends
+        if (!gone) setFriends(known)
+      })
+      .catch(() => {}) // Without them the link still works.
+    return () => {
+      gone = true
+    }
+  }, [])
+  return friends
+}

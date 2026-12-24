@@ -10,7 +10,8 @@ import { navigate } from '../router'
 import { OnlineSession, type OnlineState } from '../session/online'
 import { browser, socketUrl } from '../session/platform'
 import { clearResume, knowsRoom, rememberRoom, setResume, token } from '../storage'
-import { initData } from '../telegram'
+import { allowWriting } from '../friends'
+import { askToWrite, initData, inTelegram } from '../telegram'
 import { useOnline } from '../useOnline'
 import { Lobby } from './Lobby'
 import { MapPreview } from './MapPreview'
@@ -96,6 +97,8 @@ function Connected({ code }: { code: string }) {
     next.watch(setState)
     next.start()
     setSession(next)
+    // So that friends can call this player next time. Strangers from the queue cannot.
+    if (!(history.state as { queue?: string } | null)?.queue) askToWrite(() => void allowWriting())
     return () => next.leave()
   }, [code])
 
@@ -124,7 +127,11 @@ function Connected({ code }: { code: string }) {
 }
 
 export function Room({ code }: { code: string }) {
-  const [joined, setJoined] = useState(() => knowsRoom(code))
+  const [joined, setJoined] = useState(() => {
+    // In Telegram the invitation was the message: its button is the one tap.
+    if (inTelegram()) rememberRoom(code)
+    return knowsRoom(code)
+  })
   if (joined) return <Connected code={code} />
   return (
     <Invitation

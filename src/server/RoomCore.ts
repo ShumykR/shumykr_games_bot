@@ -21,6 +21,7 @@ import {
 } from '../engine'
 import { getMap } from '../maps'
 import type { ClientMsg, Profile, RoomInfo, RoomSnapshot, ServerMsg } from '../shared/protocol'
+import type { RoomReport } from './HubCore'
 
 export const TURN_MS = 90_000
 /** On a large map a turn has more attacks. */
@@ -55,6 +56,8 @@ export interface RoomData {
   missed: [number, number] // consecutive timed-out turns
   rematch: [boolean, boolean]
   lastEmote: [number, number]
+  friendly?: boolean // made to play with a friend: the hub follows it
+  declined?: string // the nick of the invited friend who cannot play now
 }
 
 const other = (seat: PlayerId): PlayerId => (seat === 0 ? 1 : 0)
@@ -63,7 +66,7 @@ const errorTo = (to: PlayerId, code: Extract<ServerMsg, { t: 'error' }>['code'])
 export class RoomCore {
   private constructor(private readonly d: RoomData) {}
 
-  static create(code: string, mapId: MapId, now: number): RoomCore {
+  static create(code: string, mapId: MapId, now: number, friendly = false): RoomCore {
     return new RoomCore({
       code,
       mapId,
@@ -76,6 +79,7 @@ export class RoomCore {
       missed: [0, 0],
       rematch: [false, false],
       lastEmote: [0, 0],
+      ...(friendly ? { friendly } : {}),
     })
   }
 
@@ -97,6 +101,24 @@ export class RoomCore {
     return { status, mapId, host: seats[0]?.profile ?? null }
   }
 
+  /** What the hub should know; null for a room of the quick match. */
+  report(): RoomReport | null {
+    const { d } = this
+    if (!d.friendly) return null
+    const who = (i: PlayerId) => {
+      const seat = d.seats[i]
+      return seat && { ...seat.profile, id: seat.tgId ?? null, online: d.online[i] }
+    }
+    return { code: d.code, mapId: d.mapId, status: this.info().status, players: [who(0), who(1)], winner: d.game?.winner ?? null }
+  }
+
+  /** The invited friend cannot play now; null once another invitation is sent. */
+  setDeclined(nick: string | null, now: number): Out[] {
+    if (nick === null) delete this.d.declined
+    else this.d.declined = nick
+    return this.broadcast(now)
+  }
+
   /** When `alarm` next has something to do. */
   nextAlarm(): number {
     return (this.d.deadline ?? this.d.expiresAt)!
@@ -106,6 +128,8 @@ export class RoomCore {
   join(token: string, profile: Profile, now: number, rng: Rng, tgId?: number | null): { seat: PlayerId; out: Out[] } | { seat: null; error: 'full'; out: Out[] } {
     const { d } = this
     let seat: PlayerId | undefined = SEATS.find((i) => d.seats[i]?.token === token)
+    // The same player on another device takes their own seat over, not the friend's.
+    if (tgId) seat ??= SEATS.find((i) => d.seats[i]?.tgId === tgId)
     seat ??= SEATS.find((i) => d.seats[i] === null)
     if (seat === undefined) return { seat: null, error: 'full', out: [] }
     const out = this.tick(now, rng)
@@ -235,6 +259,7 @@ export class RoomCore {
       version: d.version,
       deadline: d.deadline,
       now,
+      ...(d.declined && !d.game ? { declined: d.declined } : {}),
     }
   }
 

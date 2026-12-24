@@ -95,3 +95,19 @@ export function parseCreateRoom(raw: unknown, mapIds: readonly MapId[]): { mapId
   const body = parseObject(raw)
   return body && mapIds.includes(body.mapId as MapId) ? { mapId: body.mapId as MapId } : null
 }
+
+const isLaunchData = (v: unknown): v is string => isString(v) && v.length > 0 && v.length <= LAUNCH_DATA_MAX
+
+/** `canWrite`: the player has just let the bot write to them. */
+export function parseFriends(raw: unknown): { tg: string; canWrite?: true } | null {
+  const body = parseObject(raw)
+  return body && isLaunchData(body.tg) ? { tg: body.tg, ...(body.canWrite === true ? { canWrite: true } : {}) } : null
+}
+
+/** `code`: the room to call the friend into; without it a new one is made. */
+export function parseInvite(raw: unknown): { tg: string; friend: string; code?: string } | null {
+  const body = parseObject(raw)
+  if (!body || !isLaunchData(body.tg) || !isString(body.friend) || !/^[a-z0-9]{1,16}$/.test(body.friend)) return null
+  if (body.code === undefined) return { tg: body.tg, friend: body.friend }
+  return isString(body.code) && /^[A-Z0-9]{1,16}$/.test(body.code) ? { tg: body.tg, friend: body.friend, code: body.code } : null
+}

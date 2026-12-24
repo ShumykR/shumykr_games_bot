@@ -5,6 +5,8 @@ describe('parseRoute', () => {
   it('reads the screens from the address', () => {
     expect(parseRoute('/', '')).toEqual({ name: 'home' })
     expect(parseRoute('/r/abc234', '')).toEqual({ name: 'room', code: 'ABC234' })
+    expect(parseRoute('/play/abc2', '')).toEqual({ name: 'play', friend: 'abc2' })
+    expect(parseRoute('/play/../x', '')).toEqual({ name: 'home' })
     expect(parseRoute('/new', '?mode=quick')).toEqual({ name: 'new', mode: 'quick' })
     expect(parseRoute('/new', '?mode=zzz')).toEqual({ name: 'new', mode: 'friend' })
     expect(parseRoute('/queue', '?map=any')).toEqual({ name: 'queue', map: 'any' })

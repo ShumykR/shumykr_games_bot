@@ -12,6 +12,7 @@ export interface RoomSnapshot {
   code: string; mapId: MapId; status: 'waiting' | 'playing' | 'over'; seat: PlayerId
   players: [PlayerInfo | null, PlayerInfo | null]; rematch: [boolean, boolean]
   view: GameView | null; version: number; deadline: number | null; now: number // server ms
+  declined?: string // the nick of the invited friend who cannot play now
 }
 export interface PlayerInfo extends Profile { online: boolean }
 export type ServerMsg =
@@ -21,6 +22,12 @@ export type ServerMsg =
 
 /** What `GET /api/rooms/:code` tells anyone who has the code. */
 export interface RoomInfo { status: RoomSnapshot['status']; mapId: MapId; host: Profile | null }
+
+/** Someone the player has finished a match with. `ref` stands for the Telegram account, which stays on the server. */
+export interface Friend extends Profile { ref: string; reachable: boolean } // reachable: the bot may write to them
+
+/** What `POST /api/invite` returns. `sent`: the bot has written to the friend; if not, the player sends the link. */
+export interface Invited { code: string; nick: string; sent: boolean }
 
 /** What `GET /api/telegram/bot` returns. `mainApp`: t.me/<username>?startapp= opens the game at once. */
 export interface BotInfo { username: string; mainApp: boolean }

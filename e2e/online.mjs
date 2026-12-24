@@ -33,9 +33,15 @@ const base = `http://127.0.0.1:${port}`
 const BOT_TOKEN = '123456:e2e-token'
 /** Stands in for api.telegram.org. */
 let mainApp = false
-const telegramApi = createHttpServer((request, response) => {
+const botCalls = []
+const telegramApi = createHttpServer(async (request, response) => {
+  let body = ''
+  for await (const chunk of request) body += chunk
+  const method = request.url.replace(`/bot${BOT_TOKEN}/`, '')
+  if (method !== 'getMe') botCalls.push({ method, ...JSON.parse(body || '{}') })
+  const results = { getMe: { username: 'conquest_e2e_bot', has_main_web_app: mainApp }, sendMessage: { message_id: 100 + botCalls.length }, editMessageText: true }
   response.setHeader('content-type', 'application/json')
-  response.end(JSON.stringify(request.url === `/bot${BOT_TOKEN}/getMe` ? { ok: true, result: { username: 'conquest_e2e_bot', has_main_web_app: mainApp } } : { ok: false }))
+  response.end(JSON.stringify(method in results ? { ok: true, result: results[method] } : { ok: false, error_code: 404 }))
 })
 await new Promise((resolve) => telegramApi.listen(0, '127.0.0.1', resolve))
 
@@ -374,7 +380,7 @@ async function queue() {
 }
 
 /** Opens the game as Telegram does, with a stand-in for its script. */
-async function telegramPhone(name, user, startParam) {
+async function telegramPhone(name, user, startParam, path = '/') {
   const p = await phone(name)
   await p.page.route('https://telegram.org/js/**', (route) =>
     route.fulfill({
@@ -400,7 +406,7 @@ async function telegramPhone(name, user, startParam) {
   const text = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n')
   const key = createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest()
   const data = new URLSearchParams({ ...fields, hash: createHmac('sha256', key).update(text).digest('hex') })
-  await p.page.goto(`/#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=9.0&tgWebAppPlatform=android`)
+  await p.page.goto(`${path}#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=9.0&tgWebAppPlatform=android`)
   return { ...p, calls: () => p.page.evaluate(() => window.calls) }
 }
 
@@ -408,8 +414,9 @@ async function telegram() {
   const refused = await fetch(`${base}/api/telegram/webhook`, { method: 'POST', body: '{}' })
   assert.equal(refused.status, 403)
   const secret = createHmac('sha256', BOT_TOKEN).update('conquest-webhook').digest('hex')
-  const update = { message: { chat: { id: 1, type: 'private' }, text: '/start' } }
-  const reply = await (await fetch(`${base}/api/telegram/webhook`, { method: 'POST', body: JSON.stringify(update), headers: { 'x-telegram-bot-api-secret-token': secret } })).json()
+  const hook = async (update) => (await fetch(`${base}/api/telegram/webhook`, { method: 'POST', body: JSON.stringify(update), headers: { 'x-telegram-bot-api-secret-token': secret } })).json()
+  const start = (id) => hook({ message: { chat: { id, type: 'private' }, text: '/start' } })
+  const reply = await start(1)
   assert.equal(reply.reply_markup.inline_keyboard[0][0].web_app.url, `${base}/`)
   step('the bot answers Telegram and nobody else')
 
@@ -431,22 +438,88 @@ async function telegram() {
   await shot(a.page, '28-telegram-lobby')
 
   const b = await telegramPhone('TB', { id: 12, first_name: 'Ігор' }, code)
-  await screen(b.page, 'invitation')
-  await shot(b.page, '29-telegram-invitation')
-  await b.page.getByRole('button', { name: 'Приєднатися' }).click()
+  // The button in the chat was the one tap: no menu, no name, no "join".
   await inMatch(a.page)
   await inMatch(b.page)
   await shot(a.page, '30-telegram-match')
   const names = (await b.calls()).map(([name]) => name)
-  for (const name of ['ready', 'expand', 'requestFullscreen', 'disableVerticalSwipes', 'enableClosingConfirmation', 'back']) assert.ok(names.includes(name), name)
+  for (const name of ['ready', 'expand', 'requestFullscreen', 'disableVerticalSwipes', 'enableClosingConfirmation', 'back', 'requestWriteAccess']) assert.ok(names.includes(name), name)
   await b.page.evaluate(() => window.pressBack())
   await b.page.getByTestId('menu-resign').waitFor()
   await b.page.reload()
   await inMatch(b.page)
   assert.ok(await b.page.evaluate(() => document.documentElement.classList.contains('telegram')), 'still a Mini App after a reload')
+  step('two players in Telegram: names, one-tap entry, match, back button, reload')
+  await resign(b.page)
+  await until('the match is over', () => isOver(a.page))
   await a.context.close()
   await b.context.close()
-  step('two players in Telegram: names, invitation, match, back button, reload')
+  await calls(start, hook)
+}
+
+async function resign(page) {
+  await page.locator('.menu-button').click()
+  await page.getByTestId('menu-resign').click()
+  await page.getByRole('button', { name: 'Так, здаюся' }).click()
+}
+
+/** Olya (11) and Ihor (12) have played: now the bot carries their invitations. */
+async function calls(start, hook) {
+  const pathOf = (button) => button.web_app.url.replace(base, '')
+  const last = (method) => botCalls.findLast((c) => c.method === method)
+  await start(12)
+  const menu = (await start(11)).reply_markup.inline_keyboard
+  const [friend] = menu[1]
+  assert.match(friend.text, /Ігор/)
+  assert.ok(!JSON.stringify(menu).includes('12"'), 'no Telegram id in the buttons')
+
+  // One tap in the chat with the bot: Olya is in the room, Ihor has a message.
+  const a = await telegramPhone('TA2', { id: 11, first_name: 'Оля' }, undefined, pathOf(friend))
+  await screen(a.page, 'lobby')
+  await until('the inviter is told', async () => /Ігор: запрошення надіслано/.test(await a.page.getByTestId('call-news').innerText()))
+  const invitation = last('sendMessage')
+  assert.equal(invitation.chat_id, 12)
+  assert.match(invitation.text, /Оля кличе/)
+  const [enter, notNow] = invitation.reply_markup.inline_keyboard[0]
+  await shot(a.page, '31-telegram-called')
+
+  await hook({ callback_query: { id: 'q1', from: { id: 12 }, data: notNow.callback_data, message: { message_id: 1 } } })
+  await until('the refusal is shown', async () => /Ігор зараз не може/.test(await a.page.getByTestId('call-news').innerText()))
+  assert.match(last('editMessageText').text, /відхилено/)
+
+  // Another try, from the lobby this time, into the same room.
+  await a.page.locator('.friend').click()
+  await until('the second message', () => last('sendMessage') !== invitation)
+  await until('the refusal is gone', async () => /надіслано/.test(await a.page.getByTestId('call-news').innerText()))
+  const again = last('sendMessage').reply_markup.inline_keyboard[0][0]
+  assert.equal(again.web_app.url, enter.web_app.url)
+  const b = await telegramPhone('TB2', { id: 12, first_name: 'Ігор' }, undefined, pathOf(again))
+  await inMatch(b.page)
+  await inMatch(a.page)
+  await until('the message follows the match', () => /триває/.test(last('editMessageText').text))
+  await resign(a.page)
+  await until('the result is in the message', () => /перемога — Ігор/.test(last('editMessageText').text))
+  await a.context.close()
+
+  // Home offers the friend too, also on a small phone.
+  await b.page.goto('/')
+  await screen(b.page, 'home')
+  await b.page.locator('.friend').waitFor()
+  await shot(b.page, '32-telegram-friends')
+  await b.page.setViewportSize({ width: 360, height: 640 })
+  const box = await b.page.locator('.friend').boundingBox()
+  assert.ok(box.height >= 44 && box.y + box.height <= 640, 'friends fit a small phone')
+  await shot(b.page, '33-telegram-friends-small')
+
+  // A game made for one friend and cancelled: the message no longer leads anywhere.
+  await b.page.locator('.friend').click()
+  await screen(b.page, 'lobby')
+  await b.page.getByRole('button', { name: 'Скасувати' }).click()
+  await screen(b.page, 'home')
+  await until('the cancelled call is withdrawn', () => last('editMessageText').chat_id === 11 && /неактуальне/.test(last('editMessageText').text))
+  assert.equal((await fetch(`${base}/api/friends`, { method: 'POST', body: '{"tg":"user=1&hash=2"}' })).status, 401)
+  await b.context.close()
+  step('friends in Telegram: one-tap call, refusal, second call, one-tap entry, result')
 }
 
 /** What a phone needs to install the game, and a messenger to preview an invitation. */

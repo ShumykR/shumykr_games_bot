@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { answer, webhook } from './bot'
 import type { Env } from './env'
-import { MAX_AGE_S, telegramId, webhookSecret } from './initData'
+import { MAX_AGE_S, telegramId, telegramUser, webhookSecret } from './initData'
 
 const TOKEN = '123456:test-token'
 const NOW = 1_800_000_000_000
@@ -32,6 +32,12 @@ describe('launch data', () => {
     expect(await telegramId(sign(fields({ user: '{"id":"1"}' })), TOKEN, NOW)).toBeNull()
   })
 
+  it('tells whether the player lets the bot write', async () => {
+    expect(await telegramUser(sign(fields()), TOKEN, NOW)).toEqual({ id: 5_000_000_001, canWrite: false })
+    const user = JSON.stringify({ id: 9, allows_write_to_pm: true })
+    expect(await telegramUser(sign(fields({ user })), TOKEN, NOW)).toEqual({ id: 9, canWrite: true })
+  })
+
   it('refuses data that is old, from the future or undated', async () => {
     const at = (date: number) => telegramId(sign(fields({ auth_date: String(date) })), TOKEN, NOW)
     expect(await at(seconds - MAX_AGE_S)).not.toBeNull()
@@ -52,6 +58,36 @@ describe('the bot', () => {
     expect(button(answer(say('hello'), 'https://game'))).toBe('https://game/')
     expect(button(answer(say('/start abc234'), 'https://game'))).toBe('https://game/r/ABC234')
     expect(button(answer(say('/start ../evil'), 'https://game'))).toBe('https://game/')
+  })
+
+  it('offers up to five friends and a new one, by references only', () => {
+    const friends = Array.from({ length: 7 }, (_, i) => ({ ref: `ref${i}`, nick: `Друг ${i}`, avatar: 0, reachable: true }))
+    const rows = (answer(say('/start'), 'https://game', friends) as any).reply_markup.inline_keyboard
+    expect(rows.map(([b]: any) => b.web_app.url)).toEqual(['https://game/', ...[0, 1, 2, 3, 4].map((i) => `https://game/play/ref${i}`), 'https://game/new?mode=friend'])
+    expect(rows[1][0].text).toContain('Друг 0')
+  })
+
+  it('passes the buttons of invitations and a blocked bot on to the hub', async () => {
+    const heard: unknown[] = []
+    const hub = {
+      decline: async (...a: unknown[]) => (heard.push(['decline', ...a]), a[0] === 7),
+      block: async (...a: unknown[]) => void heard.push(['block', ...a]),
+      setCanWrite: async (...a: unknown[]) => void heard.push(['setCanWrite', ...a]),
+    }
+    const env = { TELEGRAM_BOT_TOKEN: TOKEN, HUB: { idFromName: () => 0, get: () => hub } } as unknown as Env
+    const secret = await webhookSecret(TOKEN)
+    const post = async (update: object) => {
+      const response = await webhook(new Request('https://game', { method: 'POST', body: JSON.stringify(update), headers: { 'x-telegram-bot-api-secret-token': secret } }), env, 'https://game')
+      return response.text()
+    }
+    const press = (data: string, id = 7) => post({ callback_query: { id: 'q', from: { id }, data, message: { message_id: 5 } } })
+    expect(JSON.parse(await press('no:ABC234'))).toEqual({ method: 'answerCallbackQuery', callback_query_id: 'q' })
+    expect(JSON.parse(await press('no:ABC234', 8)).text).toBeTruthy()
+    await press('bl:ref1')
+    await press('ub:ref1')
+    await press('drop table')
+    await post({ my_chat_member: { chat: { id: 7, type: 'private' }, new_chat_member: { status: 'kicked' } } })
+    expect(heard).toEqual([['decline', 7, 'ABC234'], ['decline', 8, 'ABC234'], ['block', 7, 'ref1', true, 5], ['block', 7, 'ref1', false, 5], ['setCanWrite', 7, false]])
   })
 
   it('says nothing in groups or to other updates', () => {

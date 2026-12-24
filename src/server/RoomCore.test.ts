@@ -399,3 +399,41 @@ describe('maps', () => {
     expect(play('europe2').core.toJSON().deadline).toBe(T0 + TURN_MS)
   })
 })
+
+describe('a room made to play with a friend', () => {
+  it('reports its state with Telegram accounts, which players never see', () => {
+    const rng = seededRng(1)
+    const core = RoomCore.create('ABC234', 'ukraine', T0, true)
+    expect(core.report()).toMatchObject({ code: 'ABC234', mapId: 'ukraine', status: 'waiting', players: [null, null], winner: null })
+    core.join(TOKENS[0], ann, T0, rng, 777001)
+    const { out } = core.join(TOKENS[1], bob, T0, rng)
+    expect(core.report()).toMatchObject({ status: 'playing', players: [{ id: 777001, nick: 'Ann', online: true }, { id: null, nick: 'Bob' }] })
+    expect(JSON.stringify(out)).not.toContain('777001')
+    core.handle(0, { t: 'action', version: version(core), action: { t: 'resign' } }, T0 + 1, rng)
+    expect(core.report()).toMatchObject({ status: 'over', winner: 1 })
+  })
+
+  it('gives one Telegram account one seat, whichever device it comes from', () => {
+    const rng = seededRng(1)
+    const core = RoomCore.create('ABC234', 'ukraine', T0, true)
+    core.join(TOKENS[0], ann, T0, rng, 777001)
+    expect(core.join('token-ann-computer', ann, T0 + 1, rng, 777001).seat).toBe(0)
+    expect(core.info().status).toBe('waiting')
+    expect(core.join(TOKENS[1], bob, T0 + 2, rng, 777002).seat).toBe(1)
+    expect(core.info().status).toBe('playing')
+  })
+
+  it('is the only kind that reports', () => {
+    expect(started().core.report()).toBeNull()
+  })
+
+  it('tells the inviter that the friend declined, until another call or the start', () => {
+    const rng = seededRng(1)
+    const core = RoomCore.create('ABC234', 'ukraine', T0, true)
+    core.join(TOKENS[0], ann, T0, rng)
+    expect(rooms(core.setDeclined('Bob', T0 + 1), 0)[0].room.declined).toBe('Bob')
+    expect(rooms(core.setDeclined(null, T0 + 2), 0)[0].room.declined).toBeUndefined()
+    core.setDeclined('Bob', T0 + 3)
+    expect(rooms(core.join(TOKENS[1], bob, T0 + 4, rng).out, 0)[0].room.declined).toBeUndefined()
+  })
+})

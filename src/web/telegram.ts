@@ -3,10 +3,11 @@
  * only then is its script loaded, so the game in a plain browser is untouched.
  */
 import type { BotInfo } from '../shared/protocol'
+import { read, write } from './storage'
 
 interface WebApp {
   initData: string
-  initDataUnsafe: { start_param?: string; user?: { first_name?: string; username?: string } }
+  initDataUnsafe: { start_param?: string; user?: { first_name?: string; username?: string; allows_write_to_pm?: boolean } }
   platform: string
   isVersionAtLeast(version: string): boolean
   ready(): void
@@ -19,6 +20,7 @@ interface WebApp {
   setBackgroundColor(color: string): void
   setBottomBarColor(color: string): void
   openTelegramLink(url: string): void
+  requestWriteAccess(answer: (granted: boolean) => void): void
   BackButton: { show(): void; hide(): void; onClick(run: () => void): void }
 }
 
@@ -67,6 +69,17 @@ export function telegramInvite(code: string, info: BotInfo | null = bot): string
 /** Telegram's own "send to a chat". */
 export function shareInTelegram(url: string, text: string): void {
   app?.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`)
+}
+
+/** Asks, once, to let the bot write to the player. */
+export function askToWrite(granted: () => void): void {
+  if (!app?.isVersionAtLeast('6.9') || app.initDataUnsafe.user?.allows_write_to_pm || read('askedToWrite')) return
+  write('askedToWrite', '1')
+  try {
+    app.requestWriteAccess((yes) => yes && granted())
+  } catch {
+    // Another question of Telegram is on the screen.
+  }
 }
 
 /** Asks before the window is closed in the middle of a match. */

@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers'
 import type { MapId, PlayerId } from '../engine'
 import type { RoomInfo, ServerMsg } from '../shared/protocol'
 import { parseClientMsg } from '../shared/validate'
-import type { Env } from './env'
+import { hubOf, type Env } from './env'
 import { telegramId } from './initData'
 import { cryptoRng, roomCode } from './random'
 import { RoomCore, type Out, type RoomData } from './RoomCore'
@@ -21,10 +21,10 @@ const CLOSE_CODES = { replaced: 4000, full: 4001, not_found: 4004 } as const
 const attachment = (ws: WebSocket): Attachment => (ws.deserializeAttachment() as Attachment | null) ?? {}
 
 /** Creates a room under a fresh code. */
-export async function createRoom(env: Env, mapId: MapId): Promise<string> {
+export async function createRoom(env: Env, mapId: MapId, friendly = false): Promise<string> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = roomCode(cryptoRng)
-    if (await env.ROOMS.get(env.ROOMS.idFromName(code)).create(code, mapId)) return code
+    if (await env.ROOMS.get(env.ROOMS.idFromName(code)).create(code, mapId, friendly)) return code
   }
   throw new Error('no free room code')
 }
@@ -32,6 +32,7 @@ export async function createRoom(env: Env, mapId: MapId): Promise<string> {
 export class RoomDO extends DurableObject<Env> {
   private room: RoomCore | null = null
   private saved = ''
+  private reported = ''
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -46,15 +47,22 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** False if the code is already taken. */
-  async create(code: string, mapId: MapId): Promise<boolean> {
+  async create(code: string, mapId: MapId, friendly = false): Promise<boolean> {
     if (this.room && !this.room.expired(Date.now())) return false
-    this.room = RoomCore.create(code, mapId, Date.now())
+    this.room = RoomCore.create(code, mapId, Date.now(), friendly)
     await this.save()
     return true
   }
 
   async info(): Promise<RoomInfo | null> {
     return this.room && !this.room.expired(Date.now()) ? this.room.info() : null
+  }
+
+  /** Shows the inviter that the friend declined, or clears it. False if the inviter is not looking. */
+  async setDeclined(nick: string | null): Promise<boolean> {
+    if (!this.room || this.room.expired(Date.now())) return false
+    await this.commit(this.room.setDeclined(nick, Date.now()))
+    return this.ctx.getWebSockets().some((ws) => !attachment(ws).dead)
   }
 
   async fetch(): Promise<Response> {
@@ -134,6 +142,25 @@ export class RoomDO extends DurableObject<Env> {
     const saved = this.save(rearm)
     for (const { to, msg } of out) for (const ws of this.socketsOf(to)) send(ws, msg)
     await saved
+    this.tellHub()
+  }
+
+  /** The match does not wait for the hub, nor depend on it. */
+  private tellHub(): void {
+    const report = this.room?.report()
+    if (!report) return
+    // Coming and going is not news: it is read only when something else has changed.
+    const news = JSON.stringify([report.status, report.winner, report.players.map((p) => p && [p.id, p.nick, p.avatar])])
+    if (news === this.reported) return
+    this.reported = news
+    this.ctx.waitUntil(
+      hubOf(this.env)
+        .report(report)
+        .catch((error) => {
+          this.reported = '' // The next change tells it again.
+          console.error('hub report failed', error)
+        }),
+    )
   }
 
   /** `rearm` sets the alarm even if nothing changed, because a fired alarm is gone. */

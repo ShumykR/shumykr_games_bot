@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import type { RoomInfo } from '../../shared/protocol'
 import { Avatar } from '../avatars'
 import { switchLang, t } from '../i18n'
+import { useFriends } from '../friends'
 import { HelpIcon } from '../icons'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { clearResume, resumeCode } from '../storage'
 import { useOnline } from '../useOnline'
+import { FriendRow } from './FriendRow'
 import { HeroMap } from './HeroMap'
 
 /** The last online room, if the server says it is still being played. */
@@ -35,6 +37,7 @@ export function Home() {
   const [profile] = useState(myProfile)
   const resume = useResume()
   const online = useOnline()
+  const friends = useFriends()
   return (
     <main className="home" data-testid="home">
       <div className="hero">
@@ -69,6 +72,7 @@ export function Home() {
         <button type="button" className="primary big" disabled={!online} aria-describedby={online ? undefined : 'offline-note'} onClick={() => navigate('/new?mode=friend')}>
           {t('playFriend')}
         </button>
+        {online && <FriendRow friends={friends} onPick={(f) => navigate(`/play/${f.ref}`)} />}
         <div className="home-pair">
           <button type="button" className="secondary accent" disabled={!online} aria-describedby={online ? undefined : 'offline-note'} onClick={() => navigate('/new?mode=quick')}>
             {t('quickMatch')}

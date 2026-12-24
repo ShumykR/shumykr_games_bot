@@ -1,12 +1,14 @@
 /** The Worker: routes the API to Durable Objects, everything else to the built web app. */
 import type { MapId } from '../engine'
 import { ALL_MAP_IDS } from '../maps'
-import { MAX_MESSAGE_BYTES, parseCreateRoom } from '../shared/validate'
+import { MAX_MESSAGE_BYTES, parseCreateRoom, parseFriends, parseInvite } from '../shared/validate'
 import { botInfo, webhook } from './bot'
-import type { Env } from './env'
+import { hubOf, type Env } from './env'
+import { telegramUser } from './initData'
 import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
+export { HubDO } from './HubDO'
 export { QueueDO } from './QueueDO'
 export { RoomDO } from './RoomDO'
 
@@ -15,6 +17,24 @@ const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
 
 const status = (code: number, text: string) => new Response(text, { status: code })
+
+/** The player's friends, and calling one of them. Only for those Telegram vouches for. */
+async function friends(request: Request, env: Env, url: URL): Promise<Response> {
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
+  const raw = await request.text()
+  const invite = url.pathname === '/api/invite' ? parseInvite(raw) : null
+  const body = invite ?? (url.pathname === '/api/friends' ? parseFriends(raw) : null)
+  if (!body) return status(400, 'bad request')
+  const user = env.TELEGRAM_BOT_TOKEN ? await telegramUser(body.tg, env.TELEGRAM_BOT_TOKEN, Date.now()) : null
+  if (!user) return status(401, 'unknown player')
+  if (invite) {
+    const invited = await hubOf(env).invite(user.id, invite.friend, invite.code, url.origin)
+    return invited ? Response.json(invited) : status(404, 'not found')
+  }
+  // Launch data is as old as the launch: a permission given since then is only known to the app.
+  const canWrite = user.canWrite || (body as { canWrite?: true }).canWrite || undefined
+  return Response.json({ friends: await hubOf(env).friends(user.id, canWrite) })
+}
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -25,8 +45,10 @@ export default {
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
       const body = parseCreateRoom(await request.text(), ALL_MAP_IDS)
-      return body ? Response.json({ code: await createRoom(env, body.mapId) }) : status(400, 'bad request')
+      return body ? Response.json({ code: await createRoom(env, body.mapId, true) }) : status(400, 'bad request')
     }
+
+    if ((url.pathname === '/api/friends' || url.pathname === '/api/invite') && request.method === 'POST') return friends(request, env, url)
 
     if (url.pathname === '/api/telegram/webhook' && request.method === 'POST') return webhook(request, env, url.origin)
     if (url.pathname === '/api/telegram/bot' && request.method === 'GET') {
