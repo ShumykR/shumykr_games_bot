@@ -231,11 +231,11 @@ describe('waiting', () => {
 
 describe('the events', () => {
   it('are not heard twice', () => {
-    const { core, started } = invited()
-    const event = started()
-    expect(core.events([event], '1', T0)).toHaveLength(2)
-    expect(core.cursor()).toBe('1')
-    expect(core.events([event], '1', T0)).toEqual([])
+    const { core, started, finished } = invited()
+    const events = [started(), finished()]
+    expect(core.events(events, '2', T0)).toHaveLength(4)
+    expect(core.cursor()).toBe('2')
+    expect(core.events(events, '2', T0)).toEqual([])
   })
 
   it('of other lobbies, of unknown types or without data do no harm', () => {

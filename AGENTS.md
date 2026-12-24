@@ -13,7 +13,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | --- | --- |
 | Setup, secrets, deployment, Telegram | [README.md](README.md) |
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
-| The bot that joins the games, and its part 2 (Head Bash) | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
+| The bot that joins the games (Conquest and Head Bash) | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
 
@@ -40,8 +40,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 - `src/engine`: pure rules. `applyAction(map, state, player, action, rng)` returns a new state and events, or
   throws `GameError`. `viewFor` and `eventsFor` strip what a player may not see.
 - `src/server`: a Worker. Each room is a Durable Object: `RoomCore` is the logic, pure and tested; `RoomDO` is a
-  thin shell with sockets, storage and the alarm. `QueueCore` and `QueueDO` pair up quick matches. `HubCore` and `HubDO` (one object) know who has
-  played with whom and carry invitations through the bot; friends' rooms report to them, quick matches do not. `bot.ts` is
+  thin shell with sockets, storage and the alarm. `QueueCore` and `QueueDO` pair up quick matches. `HubDO` (one object) knows who has
+  played with whom (`People`) and carries invitations through the bot: to Conquest (`HubCore`; friends' rooms report to it, quick
+  matches do not) and to Head Bash (`ArenaCore`; `arenaApi.ts` makes lobbies there and the alarm reads their events). `bot.ts` is
   the Telegram webhook, `initData.ts` checks Telegram's signature.
 - `src/shared`: the wire protocol and its validation.
 - `src/web/session`: `OnlineSession` and `LocalSession` (the bot) share the interface `MatchSession`, so the
@@ -62,17 +63,19 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Animation speed | `src/web/match/playback.ts`; keep the bot's pauses in `src/web/session/local.ts` in step |
 | Unit caps, regions, sea links | `scripts/maps/<map>.ts`, then `npm run build:maps`; never edit `src/maps/*.json` |
 | Telegram behaviour | client `src/web/telegram.ts`, bot `src/server/bot.ts`, bot settings `scripts/telegram-setup.ts` |
-| Friends and invitations | `src/server/HubCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
+| Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 
 ## Do not break
 
-- The bot may write only to those who have played with the inviter and let it write. A failing hub or Telegram never
-  touches a match.
+- The bot may write only to those who have played with the inviter and let it write. A failing hub, Telegram or
+  Head Bash never touches a match.
 - The server decides everything online: dice, deck, rules. The opponent's cards, seat tokens and Telegram ids
   never reach another player.
 - `src/engine` and `src/bot` import nothing from web, server, DOM or Node. Randomness only through `Rng`.
 - Rooms outlive deployments. New fields in `RoomData` or `GameState` must be optional, and an installed app may
   talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1` or `v2`.
+- Head Bash (`ShumykR/head-bash`) is a separate game with its own server; its API contract is `docs/integration` there. Both know the
+  same key: `HBA_API_KEY` here, `BOT_API_KEY` there. Its `server/wrangler.toml` names the bot.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and
   @BotFather point at it.
 - Do not change the territories of a published map: rooms hold them. Give the new version a new id and keep the old one
@@ -97,8 +100,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 ## State and plans
 
 Works: online by link and quick match, four maps, bot, PWA, Telegram bot and Mini App, calling friends
-through the bot, automatic deployment.
+through the bot to Conquest and Head Bash, automatic deployment.
 Known gaps: no rate limit on creating rooms; on the map of Ukraine the leader is hard to catch.
-Next: part 2 of the games bot, the owner's second game Head Bash through its Bot API (see the design). Then, when the
-owner asks: statistics and ratings (the hub already knows the players). All games should share one domain, because Telegram
+Rooms made inside Head Bash itself make no friends: its API reports only the lobbies of the bot.
+Next, when the owner asks: statistics and ratings (the hub already knows the players). All games should share one domain, because Telegram
 limits Mini App methods to the app's own domain.

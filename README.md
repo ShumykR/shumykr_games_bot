@@ -90,6 +90,7 @@ npm run e2e         # два «телефони» в Chromium грають од�
 | `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens → шаблон **Edit Cloudflare Workers** |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare → Workers & Pages → Account ID |
 | `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot`. Без нього гра публікується без бота |
+| `HBA_API_KEY` | Той самий ключ, що `BOT_API_KEY` у репозиторії `head-bash`. Без нього бот не кличе друзів у Head Bash |
 
 Встановлений застосунок отримує нову версію під час наступного запуску і не перезавантажується посеред партії.
 
@@ -98,7 +99,9 @@ npm run e2e         # два «телефони» в Chromium грають од�
 
 ### Telegram
 
-Бот відповідає на `/start` кнопкою, яка відкриває гру; така сама кнопка є в меню чату. Щоб запрошення відкривали
+Бот відповідає на `/start` кнопками обох ігор і друзів, яких можна покликати; кнопка Conquest є і в меню чату.
+Посилання в Head Bash для нових друзів відкриває застосунок `arena` (@BotFather → `/newapp` →
+`https://shumykr.github.io/head-bash/`). Щоб запрошення відкривали
 гру одразу, а не через чат із ботом, увімкніть Main Mini App після першої публікації:
 @BotFather → `/mybots` → ваш бот → **Bot Settings → Configure Mini App → Enable Mini App** → адреса гри.
 Сервер помітить це сам протягом 10 хвилин.
