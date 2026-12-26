@@ -4,3 +4,22 @@
 .phone-player strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone-player span { margin-left: auto; font-size: 13px; opacity: 0.7; }
 .phone-player.away { opacity: 0.5; }
+
+.phone-editor { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.phone-sheet { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; position: relative; }
+.phone-paper { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #fff; }
+.phone-picture { display: block; width: 100%; height: 100%; }
+.phone-live { position: absolute; inset: 0; touch-action: none; }
+.phone-full { position: absolute; bottom: 8px; left: 8px; right: 8px; text-align: center; background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; padding: 6px; }
+.phone-tools { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.phone-colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.swatch { height: 44px; border: 2px solid var(--ink); border-radius: 10px; }
+.swatch.on { border-width: 4px; box-shadow: inset 0 0 0 3px var(--paper); }
+.phone-toolbar { display: flex; justify-content: space-between; gap: 4px; }
+.tool { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; }
+.tool.on { background: #ffd84d; }
+.tool:disabled, .swatch:disabled { opacity: 0.4; }
+.phone-width { display: block; border-radius: 50%; background: var(--ink); }
+.phone-shapes { position: absolute; bottom: 50px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; background: var(--paper); border: 3px solid var(--ink); border-radius: 12px; z-index: 1; }
+.phone-filled { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.phone-filled input { width: 22px; height: 22px; }
