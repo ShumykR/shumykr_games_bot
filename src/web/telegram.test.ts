@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nickFrom, telegramInvite } from './telegram'
+import { launchPath, nickFrom, telegramInvite } from './telegram'
 
 describe('Telegram', () => {
   it('makes a nick the server accepts from any name', () => {
@@ -15,5 +15,14 @@ describe('Telegram', () => {
     expect(telegramInvite('ABC234', { username: 'x_bot', mainApp: true })).toBe('https://t.me/x_bot?startapp=ABC234')
     expect(telegramInvite('ABC234', { username: 'x_bot', mainApp: false })).toBe('https://t.me/x_bot?start=ABC234')
     expect(telegramInvite('ABC234', null)).toBeNull()
+    expect(telegramInvite('ABC234', { username: 'x_bot', mainApp: true }, 'p_')).toBe('https://t.me/x_bot?startapp=p_ABC234')
+  })
+
+  it('opens the room the player was called to, and the list of games otherwise', () => {
+    expect(launchPath('abc234', '/')).toBe('/r/ABC234')
+    expect(launchPath('p_ab12cd', '/')).toBe('/phone/r/AB12CD')
+    expect(launchPath(undefined, '/')).toBe('/games')
+    expect(launchPath('p_../evil', '/')).toBe('/games')
+    expect(launchPath(undefined, '/r/ABC234')).toBeNull()
   })
 })

@@ -51,8 +51,13 @@ export function answer(update: Update, origin: string, friends: Friend[] = []): 
   const { chat, text } = update.message ?? {}
   // A button that opens the game directly is allowed only in a private chat.
   if (chat?.type !== 'private' || typeof chat.id !== 'number' || typeof text !== 'string') return null
-  const code = /^\/start ([A-Za-z0-9]{1,16})$/.exec(text)?.[1].toUpperCase()
-  const said = code ? say('⚔️ Вас кличуть на партію в Conquest! Натисніть кнопку, щоб приєднатися.', [[open('⚔️ Прийняти виклик', `${origin}/r/${code}`)]]) : menu(origin, friends)
+  const [, phone, code] = /^\/start (p_)?([A-Za-z0-9]{1,16})$/.exec(text) ?? []
+  const room = code?.toUpperCase()
+  const said = !room
+    ? menu(origin, friends)
+    : phone
+      ? say('📞 Вас кличуть у «Зламаний телефон»! Натисніть кнопку, щоб приєднатися.', [[open('📞 Прийняти виклик', `${origin}/phone/r/${room}`)]])
+      : say('⚔️ Вас кличуть на партію в Conquest! Натисніть кнопку, щоб приєднатися.', [[open('⚔️ Прийняти виклик', `${origin}/r/${room}`)]])
   return { method: 'sendMessage', chat_id: chat.id, ...said }
 }
 

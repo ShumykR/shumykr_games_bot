@@ -1,0 +1,6 @@
+/* The broken phone. Colours and buttons come from theme.css. */
+.phone-players { display: flex; flex-direction: column; gap: 8px; }
+.phone-player { display: flex; align-items: center; gap: 10px; }
+.phone-player strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-player span { margin-left: auto; font-size: 13px; opacity: 0.7; }
+.phone-player.away { opacity: 0.5; }
