@@ -9,17 +9,17 @@ const NICK_MAX = 16
 const AVATARS = 12
 const TOKEN_MIN = 8
 const TOKEN_MAX = 128
-const LAUNCH_DATA_MAX = 6000
+export const LAUNCH_DATA_MAX = 6000
 
 type Json = Record<string, unknown>
 
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isString = (v: unknown): v is string => typeof v === 'string'
 const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
-const isToken = (v: unknown): v is string => isString(v) && v.length >= TOKEN_MIN && v.length <= TOKEN_MAX
+export const isToken = (v: unknown): v is string => isString(v) && v.length >= TOKEN_MIN && v.length <= TOKEN_MAX
 
-function parseObject(raw: unknown): Json | null {
-  if (!isString(raw) || raw.length > MAX_MESSAGE_BYTES || new TextEncoder().encode(raw).length > MAX_MESSAGE_BYTES) return null
+export function parseObject(raw: unknown, limit = MAX_MESSAGE_BYTES): Json | null {
+  if (!isString(raw) || raw.length > limit || new TextEncoder().encode(raw).length > limit) return null
   try {
     const value: unknown = JSON.parse(raw)
     return isObject(value) ? value : null
@@ -28,7 +28,7 @@ function parseObject(raw: unknown): Json | null {
   }
 }
 
-function profile(v: unknown): Profile | null {
+export function profile(v: unknown): Profile | null {
   if (!isObject(v) || !isString(v.nick) || !isCount(v.avatar) || v.avatar >= AVATARS) return null
   const nick = v.nick.trim()
   return nick.length >= 1 && nick.length <= NICK_MAX ? { nick, avatar: v.avatar } : null
