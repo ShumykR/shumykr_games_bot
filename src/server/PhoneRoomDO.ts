@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers'
 import type { Drawing } from '../phone/draw'
 import type { PhoneErrorCode, PhoneServerMsg } from '../shared/phoneProtocol'
 import { parsePhoneMsg } from '../shared/phoneValidate'
-import type { Env } from './env'
+import { hubOf, type Env } from './env'
 import { telegramId } from './initData'
 import { attach, detach, PhoneRoomCore, type PhoneOut, type PhoneRoomData } from './PhoneRoomCore'
 import { cryptoRng, roomCode } from './random'
@@ -31,6 +31,7 @@ export class PhoneRoomDO extends DurableObject<Env> {
   private room: PhoneRoomCore | null = null
   /** What storage holds, by key, so that only what changed is written. */
   private saved = new Map<string, string>()
+  private reported = ''
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -149,6 +150,24 @@ export class PhoneRoomDO extends DurableObject<Env> {
     const seats = this.room!.toJSON().seats
     for (const { to, msg } of out) for (const ws of this.socketsOf(seats[to].token)) send(ws, msg)
     await saved
+    this.tellHub()
+  }
+
+  /** The match does not wait for the hub, nor depend on it. */
+  private tellHub(): void {
+    const report = this.room!.report()
+    if (!report.players.length) return
+    const news = JSON.stringify(report)
+    if (news === this.reported) return
+    this.reported = news
+    this.ctx.waitUntil(
+      hubOf(this.env)
+        .phoneReport(report)
+        .catch((error) => {
+          this.reported = '' // The next change tells it again.
+          console.error('hub report failed', error)
+        }),
+    )
   }
 
   /** `rearm` sets the alarm even if nothing changed, because a fired alarm is gone. */
