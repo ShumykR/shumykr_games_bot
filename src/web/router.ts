@@ -13,6 +13,7 @@ export type Route =
   | { name: 'rules' }
   | { name: 'room'; code: string }
   | { name: 'play'; friend: string }
+  | { name: 'phone'; code?: string; friend?: string }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -23,6 +24,8 @@ export function parseRoute(pathname: string, search: string): Route {
   if (room) return { name: 'room', code: room[1].toUpperCase() }
   const friend = /^\/play\/([a-z0-9]{1,16})\/?$/.exec(pathname)
   if (friend) return { name: 'play', friend: friend[1] }
+  const phone = /^\/phone(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
+  if (phone) return { name: 'phone', ...(phone[1] ? { code: phone[1].toUpperCase() } : {}), ...(phone[2] ? { friend: phone[2] } : {}) }
   switch (pathname) {
     case '/new': {
       const mode = query.get('mode')

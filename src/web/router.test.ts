@@ -40,3 +40,11 @@ describe('parseRoute', () => {
     expect(parseRoute('/rules', '')).toEqual({ name: 'rules' })
   })
 })
+
+describe('the broken phone', () => {
+  it('has addresses of its own', () => {
+    expect(parseRoute('/phone', '')).toEqual({ name: 'phone' })
+    expect(parseRoute('/phone/r/ab12cd', '')).toEqual({ name: 'phone', code: 'AB12CD' })
+    expect(parseRoute('/phone/play/abcd2345', '')).toEqual({ name: 'phone', friend: 'abcd2345' })
+  })
+})

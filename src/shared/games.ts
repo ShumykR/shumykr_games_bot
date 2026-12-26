@@ -31,4 +31,14 @@ export const HEAD_BASH: Game & { home: { url: string; app: string } } = {
   call: { kind: 'button', friend: 'hb:', stranger: 'hbnew' },
 }
 
-export const GAMES: Game[] = [CONQUEST, HEAD_BASH]
+export const PHONE: Game & { home: { path: string } } = {
+  id: 'phone',
+  name: 'Зламаний телефон',
+  emoji: '📞',
+  icon: '/icons/phone.svg',
+  about: { uk: 'Малюйте фрази друзів і вгадуйте, що вийшло', en: 'Draw and guess with friends (in Ukrainian)' },
+  home: { path: '/phone' },
+  call: { kind: 'page', friend: '/phone/play/', stranger: '/phone' },
+}
+
+export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE]

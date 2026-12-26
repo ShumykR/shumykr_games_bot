@@ -1,0 +1,124 @@
+/**
+ * The invitations to the broken phone that the bot delivers. A room has many seats, so calling one friend leaves
+ * the calls to the others; blocks and permissions are those of People. Pure and synchronous, like HubCore.
+ */
+import { actionButton, appButton, INVITE_MS, KEEP_MS, type Call } from './HubCore'
+import type { People, Store } from './People'
+import type { PhoneReport } from './PhoneRoomCore'
+
+interface Invite {
+  from: number
+  to: number
+  code: string
+  message: number | null
+  text: string // what the message says, or should say once its id is known
+  shown: string
+  open: boolean
+  forgetAt: number
+}
+
+const STALE = 'запрошення вже неактуальне'
+
+export class PhoneInvites {
+  constructor(
+    private readonly store: Store,
+    private readonly people: People,
+  ) {}
+
+  setOrigin(origin: string): void {
+    if (this.store.get<string>('origin') !== origin) this.store.put('origin', origin)
+  }
+
+  /** Records an invitation into an existing room. The result of its `sendMessage` goes to `delivered`. */
+  invite(from: number, to: number, code: string, now: number): { calls: Call[]; sent: boolean } {
+    const calls = this.withdraw(from, to)
+    const inviter = this.people.player(from)
+    const friend = this.people.player(to)
+    const blocked = friend.blocked.includes(from)
+    const sent = blocked || friend.canWrite // The inviter does not learn of a block.
+    const text = `📞 ${inviter.nick} кличе в Зламаний телефон`
+    this.save({ from, to, code, message: null, text, shown: text, open: true, forgetAt: now + INVITE_MS })
+    this.store.put(this.pair(from, to), code)
+    if (sent && !blocked) {
+      const url = `${this.store.get<string>('origin') ?? ''}/phone/r/${code}`
+      calls.push({ method: 'sendMessage', body: { chat_id: to, text, reply_markup: { inline_keyboard: [[appButton('📞 Грати', url), actionButton('Не зараз', `pn:${code}`)]] } } })
+    }
+    return { calls, sent }
+  }
+
+  delivered(code: string, to: number, message: number | null, refused: boolean): Call[] {
+    const invite = this.find(code, to)
+    if (!invite) return []
+    if (refused) this.people.seen(to, false)
+    this.save({ ...invite, message })
+    return message === null ? [] : this.edit({ ...invite, message })
+  }
+
+  /** The friend cannot play now. Null if there is nothing to decline. */
+  decline(id: number, code: string): { calls: Call[]; nick: string } | null {
+    const invite = this.find(code, id)
+    if (!invite?.open) return null
+    const inviter = this.people.player(invite.from)
+    const calls = this.close(invite, `${inviter.nick}: запрошення відхилено`, [[actionButton('Не отримувати від цього гравця', `bl:${inviter.ref}`)]])
+    return { calls, nick: this.people.player(id).nick }
+  }
+
+  /** Ends the open invitation from one player to another, if there is one. */
+  withdraw(from: number, to: number): Call[] {
+    const code = this.store.get<string>(this.pair(from, to))
+    const invite = code ? this.find(code, to) : undefined
+    return invite?.open && invite.from === from ? this.close(invite) : []
+  }
+
+  report(r: PhoneReport, now: number): Call[] {
+    for (const who of r.players) {
+      const player = this.people.player(who.id)
+      if (player.nick !== who.nick || player.avatar !== who.avatar) this.people.save(who.id, { ...player, nick: who.nick, avatar: who.avatar })
+    }
+    const key = `proom:${r.code}`
+    const before = this.store.get<{ status: PhoneReport['status'] }>(key)?.status
+    this.store.put(key, { status: r.status, forgetAt: now + KEEP_MS })
+    if (r.status === 'over' && before !== 'over') {
+      // Two seats of one account are one friend.
+      const ids = [...new Set(r.players.map((p) => p.id))]
+      ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => this.people.befriend(a, b, now)))
+    }
+    if (r.status !== 'playing' && !r.full) return []
+    return this.invites().flatMap((i) => (i.code === r.code && i.open ? this.close(i) : []))
+  }
+
+  expire(now: number): Call[] {
+    const calls: Call[] = []
+    for (const invite of this.invites()) {
+      if (now < invite.forgetAt) continue
+      if (invite.open) calls.push(...this.close(invite))
+      this.store.delete(this.key(invite.code, invite.to))
+      if (this.store.get<string>(this.pair(invite.from, invite.to)) === invite.code) this.store.delete(this.pair(invite.from, invite.to))
+    }
+    for (const [key, room] of this.store.list<{ forgetAt: number }>('proom:')) if (now >= room.forgetAt) this.store.delete(key)
+    return calls
+  }
+
+  nextExpiry(): number | null {
+    const times = [...this.invites(), ...this.store.list<{ forgetAt: number }>('proom:').map(([, room]) => room)].map((i) => i.forgetAt)
+    return times.length ? Math.min(...times) : null
+  }
+
+  private close(invite: Invite, text?: string, keyboard: object[][] = []): Call[] {
+    const closed = { ...invite, open: false, text: text ?? `${this.people.player(invite.from).nick}: ${STALE}` }
+    this.save(closed)
+    return this.edit(closed, keyboard)
+  }
+
+  private edit(invite: Invite, keyboard: object[][] = []): Call[] {
+    if (invite.message === null || invite.text === invite.shown) return []
+    this.save({ ...invite, shown: invite.text })
+    return [{ method: 'editMessageText', body: { chat_id: invite.to, message_id: invite.message, text: invite.text, reply_markup: { inline_keyboard: keyboard } } }]
+  }
+
+  private invites = () => this.store.list<Invite>('pinv:').map(([, invite]) => invite)
+  private find = (code: string, to: number) => this.store.get<Invite>(this.key(code, to))
+  private save = (invite: Invite) => this.store.put(this.key(invite.code, invite.to), invite)
+  private key = (code: string, to: number) => `pinv:${code}:${to}`
+  private pair = (from: number, to: number) => `ppair:${from}:${to}`
+}

@@ -1,4 +1,4 @@
-/** A thin shell around HubCore and ArenaCore: storage, the alarm, the calls to Telegram and to Head Bash. */
+/** A thin shell around HubCore, ArenaCore and PhoneInvites: storage, the alarm, the calls to Telegram and to Head Bash. */
 import { DurableObject } from 'cloudflare:workers'
 import type { Friend, Invited } from '../shared/protocol'
 import { ALL_MAP_IDS, currentMapId, MAP_IDS } from '../maps'
@@ -8,6 +8,8 @@ import { callTelegram, type Reply } from './botApi'
 import type { Env } from './env'
 import { HubCore, type Call, type RoomReport } from './HubCore'
 import { People, type Store } from './People'
+import { PhoneInvites } from './PhoneInvites'
+import type { PhoneReport } from './PhoneRoomCore'
 import { cryptoRng } from './random'
 import { createRoom } from './RoomDO'
 
@@ -22,6 +24,7 @@ export class HubDO extends DurableObject<Env> {
   private readonly people: People
   private readonly core: HubCore
   private readonly arena: ArenaCore
+  private readonly phone: PhoneInvites
   /** Invitations being made, so that a double tap does not make two. */
   private readonly making = new Map<string, Promise<Invited | null>>()
   private readonly makingArena = new Map<string, Promise<ArenaInvited>>()
@@ -39,6 +42,7 @@ export class HubDO extends DurableObject<Env> {
     this.people = new People(store, cryptoRng)
     this.core = new HubCore(store, this.people)
     this.arena = new ArenaCore(store, this.people)
+    this.phone = new PhoneInvites(store, this.people)
   }
 
   /** The player's friends. `canWrite` as in People.seen. */
@@ -80,6 +84,7 @@ export class HubDO extends DurableObject<Env> {
     }
     // One invitation per friend, whatever the game.
     const earlier = this.arena.withdraw(from, to)
+    earlier.calls.push(...this.phone.withdraw(from, to))
     const { calls, sent } = this.core.invite(from, to, code, mapId, Date.now())
     await this.rearm()
     let delivered = sent
@@ -114,7 +119,7 @@ export class HubDO extends DurableObject<Env> {
     if (!code) return 'unavailable'
 
     const earlier = this.arena.withdraw(from, to)
-    if (to !== null) earlier.calls.push(...this.core.withdraw(from, to))
+    if (to !== null) earlier.calls.push(...this.core.withdraw(from, to), ...this.phone.withdraw(from, to))
     const { calls } = this.arena.invite(from, to, code, bot, Date.now())
     this.pollAt = Date.now() + POLL_MS
     await this.rearm()
@@ -171,6 +176,54 @@ export class HubDO extends DurableObject<Env> {
     return true
   }
 
+  /** Calls a friend into a room of the broken phone. Null if there is no such friend or no place for them. */
+  phoneInvite(from: number, ref: string, code: string, origin: string): Promise<Invited | null> {
+    const key = `phone:${from}:${ref}:${code}`
+    const running = this.making.get(key)
+    if (running) return running
+    const made = this.makePhoneInvite(from, ref, code, origin).finally(() => this.making.delete(key))
+    this.making.set(key, made)
+    return made
+  }
+
+  private async makePhoneInvite(from: number, ref: string, code: string, origin: string): Promise<Invited | null> {
+    this.phone.setOrigin(origin)
+    const friend = this.people.friendBy(from, ref)
+    if (!friend) return null
+    const info = await this.env.PHONE_ROOMS.get(this.env.PHONE_ROOMS.idFromName(code)).info()
+    if (info?.status !== 'waiting' || info.full) return null
+    // One invitation per friend, whatever the game.
+    const earlier = this.arena.withdraw(from, friend.id)
+    earlier.calls.push(...this.core.withdraw(from, friend.id))
+    const { calls, sent } = this.phone.invite(from, friend.id, code, Date.now())
+    await this.rearm()
+    let delivered = sent
+    for (const call of calls) {
+      const reply = await callTelegram(this.env, call)
+      if (call.method !== 'sendMessage') continue
+      const message = (reply.result as { message_id?: number } | undefined)?.message_id ?? null
+      delivered = message !== null
+      await this.send(this.phone.delivered(code, friend.id, message, refused(reply)))
+    }
+    await this.drop(earlier)
+    return { code, nick: this.people.player(friend.id).nick, sent: delivered }
+  }
+
+  /** False if the invitation is no longer open. */
+  async phoneDecline(id: number, code: string): Promise<boolean> {
+    const declined = this.phone.decline(id, code)
+    if (!declined) return false
+    await this.send(declined.calls)
+    await this.env.PHONE_ROOMS.get(this.env.PHONE_ROOMS.idFromName(code)).setDeclined(declined.nick)
+    return true
+  }
+
+  async phoneReport(report: PhoneReport): Promise<void> {
+    const calls = this.phone.report(report, Date.now())
+    await this.rearm()
+    await this.send(calls)
+  }
+
   async block(id: number, ref: string, on: boolean, message: number): Promise<boolean> {
     const call = this.core.block(id, ref, on, message)
     if (call) await this.send([call])
@@ -184,14 +237,14 @@ export class HubDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    const calls = [...this.core.alarm(Date.now()), ...this.arena.expire(Date.now())]
+    const calls = [...this.core.alarm(Date.now()), ...this.arena.expire(Date.now()), ...this.phone.expire(Date.now())]
     if (this.arena.isOpen() && Date.now() >= this.pollAt) await this.poll()
     await this.rearm()
     await this.send(calls)
   }
 
   private async rearm(): Promise<void> {
-    const times = [this.core.nextAlarm(), this.arena.nextExpiry(), this.arena.isOpen() ? this.pollAt : null].filter((t) => t !== null)
+    const times = [this.core.nextAlarm(), this.arena.nextExpiry(), this.phone.nextExpiry(), this.arena.isOpen() ? this.pollAt : null].filter((t) => t !== null)
     const next = times.length ? Math.min(...times) : null
     if (next === null) await this.ctx.storage.deleteAlarm()
     else await this.ctx.storage.setAlarm(next)

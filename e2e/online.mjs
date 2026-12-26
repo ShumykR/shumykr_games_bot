@@ -495,6 +495,7 @@ async function telegram() {
   await b.context.close()
   await calls(start, hook)
   await headBash(start, hook)
+  await phoneCalls(start, hook)
 }
 
 /** Olya (11) meets Petro (13) in Head Bash, then calls him by one tap. */
@@ -563,6 +564,69 @@ async function friendButtons(start, hook, id, nick) {
   assert.equal(text, `👤 ${nick}: у що граємо?`)
   const [conquest, headBash] = reply_markup.inline_keyboard.flat()
   return { conquest, headBash }
+}
+
+/** Friends of the broken phone: they become friends by playing, then one calls the other. */
+async function phoneCalls(start, hook) {
+  const last = (method) => botCalls.findLast((c) => c.method === method)
+  await start(21)
+  await start(22)
+  const a = await telegramPhone('PTA', { id: 21, first_name: 'Катя' }, undefined, '/phone')
+  const create = async () => {
+    await screen(a.page, 'phone-start')
+    await a.page.locator('.screen-footer .primary').click()
+    await screen(a.page, 'phone-lobby')
+    return (await a.page.getByTestId('invite-link').inputValue()).match(/startapp=p_([A-Z0-9]{6})$/)[1]
+  }
+  const code = await create()
+  const b = await telegramPhone('PTB', { id: 22, first_name: 'Юрко' }, `p_${code}`)
+  await screen(b.page, 'phone-lobby')
+  await a.page.locator('.screen-footer .primary:not(:disabled)').click()
+  const pages = [a.page, b.page]
+  for (let n = 1; n <= 6; n++) {
+    await atStep(pages, n)
+    for (const page of pages) {
+      if (n % 2 === 0) await page.getByTestId('phone-text').fill('здогадка')
+      await ready(page)
+    }
+  }
+  await screen(a.page, 'phone-reveal')
+  await b.context.close()
+
+  await a.page.locator('.screen-bar button').click()
+  await screen(a.page, 'games')
+  await a.page.locator('[data-game=phone]').click()
+  const second = await create()
+  const sent = botCalls.length
+  await a.page.locator('.friend', { hasText: 'Юрко' }).click()
+  const news = () => a.page.getByTestId('call-news').innerText().catch(() => '')
+  await until('the inviter is told', async () => /Юрко: запрошення надіслано/.test(await news()))
+  const invitation = botCalls.slice(sent).find((c) => c.method === 'sendMessage')
+  assert.equal(invitation.chat_id, 22)
+  assert.equal(invitation.text, '📞 Катя кличе в Зламаний телефон')
+  const [enter, notNow] = invitation.reply_markup.inline_keyboard[0]
+  assert.equal(enter.web_app.url, `${base}/phone/r/${second}`)
+  await hook({ callback_query: { id: 'q', from: { id: 22 }, data: notNow.callback_data, message: { message_id: 1 } } })
+  await until('the refusal is shown', async () => /Юрко зараз не може/.test(await news()))
+  assert.match(last('editMessageText').text, /відхилено/)
+  await a.context.close()
+
+  // From the menu of the bot: friend, then the game, and one tap for both.
+  const menu = await start(21)
+  const friend = menu.reply_markup.inline_keyboard.flat().find((x) => x.text === '👤 Юрко')
+  await hook({ callback_query: { id: 'q', from: { id: 21 }, data: friend.callback_data, message: { message_id: 1 } } })
+  const game = last('editMessageText').reply_markup.inline_keyboard.flat().find((x) => x.text === '📞 Зламаний телефон')
+  const before = botCalls.length
+  const c = await telegramPhone('PTC', { id: 21, first_name: 'Катя' }, undefined, game.web_app.url.replace(base, ''))
+  await screen(c.page, 'phone-lobby')
+  await until('the friend is written to', () => botCalls.slice(before).some((x) => x.method === 'sendMessage' && x.chat_id === 22))
+  const call = botCalls.slice(before).find((x) => x.method === 'sendMessage')
+  const d = await telegramPhone('PTD', { id: 22, first_name: 'Юрко' }, undefined, call.reply_markup.inline_keyboard[0][0].web_app.url.replace(base, ''))
+  await screen(d.page, 'phone-lobby')
+  await until('both are in', async () => (await c.page.locator('.phone-player').count()) === 2)
+  await c.context.close()
+  await d.context.close()
+  step('broken phone in Telegram: friends by playing, a call, a refusal, the menu of the bot')
 }
 
 async function resign(page) {
@@ -688,6 +752,171 @@ async function offline() {
   await o.context.close()
 }
 
+/** The server of the broken phone alone: a match of two over sockets, with a restart in the middle. */
+async function phoneServer() {
+  const { code } = await (await fetch(`${base}/api/phone/rooms`, { method: 'POST' })).json()
+  const open = async (token) => {
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/api/phone/rooms/${code}/ws`)
+    const got = { socket, room: null, entries: [], errors: [] }
+    socket.addEventListener('message', (e) => {
+      const msg = JSON.parse(e.data)
+      if (msg.t === 'room') got.room = msg.room
+      if (msg.t === 'entry') got.entries.push(msg)
+      if (msg.t === 'error') got.errors.push(msg.code)
+    })
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve)
+      socket.addEventListener('error', reject)
+    })
+    got.send = (msg) => socket.send(JSON.stringify(msg))
+    got.send({ t: 'hello', token, profile: { nick: token.slice(0, 8), avatar: 1 } })
+    return got
+  }
+  const tokens = ['phone-ann-token', 'phone-bob-token']
+  let players = [await open(tokens[0]), await open(tokens[1])]
+  await until('both are in the lobby', () => players.every((p) => p.room?.players.length === 2))
+  players[0].send({ t: 'start' })
+  await until('the match starts', () => players.every((p) => p.room.phase === 'play'))
+  const big = Array.from({ length: 25 }, () => ({ t: 'stroke', c: 0, w: 0, p: Array(1000).fill(400) }))
+  players[0].send({ t: 'put', step: 0, value: big, ready: false })
+  players[1].send({ t: 'put', step: 0, value: [{ t: 'clear' }], ready: true })
+  await until('one is ready', () => players[0].room.players[1].ready)
+
+  await stopWrangler()
+  await startWrangler()
+  players = [await open(tokens[0]), await open(tokens[1])]
+  await until('the match is still there', () => players.every((p) => p.room?.phase === 'play'))
+  assert.deepEqual(players[0].room.task.draft, big, 'the drawing survives a restart')
+  const late = await open('phone-eve-token')
+  await until('a latecomer is told', () => late.errors.includes('started'))
+
+  for (let step = 0; step < 6; step++) {
+    await until(`step ${step}`, () => players.every((p) => p.room.task?.step === step))
+    const value = step % 2 ? 'здогадка' : big
+    for (const p of players) p.send({ t: 'put', step, value, ready: true })
+  }
+  await until('the reveal', () => players.every((p) => p.room.phase === 'reveal' && p.entries.length === 1))
+  players[0].send({ t: 'next' })
+  await until('the drawing is shown', () => players[1].entries.length === 2)
+  assert.deepEqual(players[1].entries[1].entry.value, big)
+  for (const p of players) p.socket.close()
+  step('broken phone: a match over sockets, with a restart')
+}
+
+/** A drag on the drawing sheet, in shares of its side. */
+async function drag(page, from, to) {
+  const box = await page.getByTestId('phone-live').boundingBox()
+  const at = ([x, y]) => [box.x + x * box.width, box.y + y * box.height]
+  await page.mouse.move(...at(from))
+  await page.mouse.down()
+  await page.mouse.move(...at(to), { steps: 8 })
+  await page.mouse.up()
+}
+/** The colour of the drawing at a point, in shares of its side. */
+const pixel = (page, x, y) => page.getByTestId('phone-canvas').evaluate((c, [x, y]) => [...c.getContext('2d').getImageData(x * c.width, y * c.height, 1, 1).data].join(), [x, y])
+const INK = '46,42,43,255'
+const WHITE = '255,255,255,255'
+const atStep = (pages, n) => until(`everyone is at step ${n}`, async () => (await Promise.all(pages.map((p) => p.evaluate(() => document.querySelector('[data-testid=phone-step]')?.textContent ?? '')))).every((t) => t.startsWith(`${n} /`)), 20)
+const ready = (page) => page.getByTestId('phone-ready').click()
+
+async function phoneGame() {
+  const small = { viewport: { width: 360, height: 640 } }
+  const [a, b] = [await phone('PA', small), await phone('PB', small)]
+  await a.page.goto('/games')
+  await a.page.locator('[data-game=phone]').click()
+  await screen(a.page, 'phone-start')
+  await shot(a.page, '30-phone-start')
+  await a.page.locator('.screen-footer .primary').click()
+  await screen(a.page, 'phone-lobby')
+  const link = await a.page.getByTestId('invite-link').inputValue()
+  assert.match(link, /\/phone\/r\/[A-Z0-9]{6}$/)
+  assert.ok(await a.page.locator('.screen-footer .primary').isDisabled(), 'one cannot start alone')
+  await b.page.goto(link)
+  await screen(b.page, 'phone-invited')
+  await b.page.locator('.screen-footer .primary').click()
+  await screen(b.page, 'phone-lobby')
+  await shot(a.page, '31-phone-lobby')
+  await a.page.locator('.screen-footer .primary:not(:disabled)').click()
+
+  // Round one: both draw a phrase of the game.
+  const pages = [a.page, b.page]
+  await atStep(pages, 1)
+  await screen(a.page, 'phone-canvas')
+  assert.equal(await a.page.evaluate(() => document.documentElement.scrollHeight), 640, 'the drawing screen fits a small phone')
+  assert.ok((await a.page.getByTestId('phone-canvas').boundingBox()).width >= 260, 'the sheet is big enough')
+  await drag(a.page, [0.1, 0.5], [0.9, 0.5])
+  assert.equal(await pixel(a.page, 0.5, 0.5), INK, 'the pencil draws')
+  await a.page.getByTestId('tool-shape').click()
+  await a.page.getByTestId('shape-rect').click()
+  await drag(a.page, [0.2, 0.1], [0.8, 0.4])
+  assert.equal(await pixel(a.page, 0.2, 0.25), INK, 'a rectangle has sides')
+  assert.equal(await pixel(a.page, 0.5, 0.25), WHITE, 'and is empty')
+  await a.page.getByRole('button', { name: 'Червоний' }).click()
+  await a.page.getByTestId('tool-fill').click()
+  await drag(a.page, [0.5, 0.25], [0.5, 0.25])
+  assert.equal(await pixel(a.page, 0.5, 0.25), '229,50,45,255', 'the fill paints inside')
+  assert.equal(await pixel(a.page, 0.05, 0.05), WHITE, 'and not outside')
+  await a.page.getByTestId('tool-undo').click()
+  assert.equal(await pixel(a.page, 0.5, 0.25), WHITE, 'undo takes the fill back')
+  await shot(a.page, '32-phone-draw')
+  await a.page.reload()
+  await screen(a.page, 'phone-canvas')
+  await until('the drawing is still there after a reload', async () => (await pixel(a.page, 0.5, 0.5)) === INK)
+  await ready(a.page)
+  await drag(b.page, [0.5, 0.1], [0.5, 0.9])
+  await ready(b.page)
+
+  // Then both guess.
+  await atStep(pages, 2)
+  for (const page of pages) {
+    await page.getByTestId('phone-text').fill('здогадка')
+    await ready(page)
+  }
+  for (const step of [3, 5]) {
+    await atStep(pages, step)
+    for (const page of pages) await ready(page)
+    await atStep(pages, step + 1)
+    for (const page of pages) {
+      await page.getByTestId('phone-text').fill(`здогадка ${step}`)
+      await ready(page)
+    }
+  }
+
+  await screen(a.page, 'phone-reveal')
+  await screen(b.page, 'phone-reveal')
+  assert.equal(await b.page.getByTestId('phone-next').count(), 0, 'only the host turns the pages')
+  const entries = (page) => page.locator('.phone-entry').count()
+  for (let i = 0; i < 2; i++) await a.page.getByTestId('phone-next').click()
+  await until('both see the whole chain', async () => (await entries(a.page)) === 3 && (await entries(b.page)) === 3)
+  await shot(b.page, '33-phone-reveal')
+  for (let i = 0; i < 15; i++) await a.page.getByTestId('phone-next').click()
+  await screen(a.page, 'phone-again')
+  step('broken phone: two play with drawing, shapes, fill, a reload and the reveal')
+
+  // The same company and one more.
+  await a.page.getByTestId('phone-again').click()
+  await screen(a.page, 'phone-lobby')
+  await screen(b.page, 'phone-lobby')
+  const c = await phone('PC', small)
+  await c.page.goto(link)
+  await c.page.locator('.screen-footer .primary').click()
+  await screen(c.page, 'phone-lobby')
+  await until('three are in', async () => (await a.page.locator('.phone-player').count()) === 3)
+  await a.page.locator('.screen-footer .primary').click()
+  const three = [a.page, b.page, c.page]
+  for (const [n, kind] of [[1, 'write'], [2, 'draw'], [3, 'guess'], [4, 'draw']]) {
+    await atStep(three, n)
+    for (const [i, page] of three.entries()) {
+      if (kind === 'draw') await drag(page, [0.2, 0.2 + i * 0.2], [0.8, 0.3 + i * 0.2])
+      else await page.getByTestId('phone-text').fill(`фраза ${i}`)
+      await ready(page)
+    }
+  }
+  await screen(c.page, 'phone-reveal')
+  for (const g of [a, b, c]) await g.context.close()
+  step('broken phone: three play their own phrases')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -710,6 +939,8 @@ try {
   await cards()
   await queue()
   await telegram()
+  await phoneServer()
+  await phoneGame()
   await sizes()
   await install()
   await offline()

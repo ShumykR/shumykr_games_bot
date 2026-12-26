@@ -5,16 +5,19 @@ import { MAX_MESSAGE_BYTES, parseCreateRoom, parseFriends, parseInvite } from '.
 import { botInfo, webhook } from './bot'
 import { hubOf, type Env } from './env'
 import { telegramUser } from './initData'
+import { createPhoneRoom } from './PhoneRoomDO'
 import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
 export { HubDO } from './HubDO'
+export { PhoneRoomDO } from './PhoneRoomDO'
 export { QueueDO } from './QueueDO'
 export { RoomDO } from './RoomDO'
 
 const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
+const PHONE_SOCKET = /^\/api\/phone\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 
 const status = (code: number, text: string) => new Response(text, { status: code })
 
@@ -22,13 +25,16 @@ const status = (code: number, text: string) => new Response(text, { status: code
 async function friends(request: Request, env: Env, url: URL): Promise<Response> {
   if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
   const raw = await request.text()
-  const invite = url.pathname === '/api/invite' ? parseInvite(raw) : null
-  const body = invite ?? (url.pathname === '/api/friends' ? parseFriends(raw) : null)
-  if (!body) return status(400, 'bad request')
+  const phone = url.pathname === '/api/phone/invite'
+  const invite = url.pathname === '/api/friends' ? null : parseInvite(raw)
+  const body = url.pathname === '/api/friends' ? parseFriends(raw) : invite
+  // A room of the broken phone is made before anyone is called into it.
+  if (!body || (phone && !invite?.code)) return status(400, 'bad request')
   const user = env.TELEGRAM_BOT_TOKEN ? await telegramUser(body.tg, env.TELEGRAM_BOT_TOKEN, Date.now()) : null
   if (!user) return status(401, 'unknown player')
   if (invite) {
-    const invited = await hubOf(env).invite(user.id, invite.friend, invite.code, url.origin)
+    const hub = hubOf(env)
+    const invited = phone ? await hub.phoneInvite(user.id, invite.friend, invite.code!, url.origin) : await hub.invite(user.id, invite.friend, invite.code, url.origin)
     return invited ? Response.json(invited) : status(404, 'not found')
   }
   // Launch data is as old as the launch: a permission given since then is only known to the app.
@@ -48,7 +54,9 @@ export default {
       return body ? Response.json({ code: await createRoom(env, body.mapId, true) }) : status(400, 'bad request')
     }
 
-    if ((url.pathname === '/api/friends' || url.pathname === '/api/invite') && request.method === 'POST') return friends(request, env, url)
+    if (url.pathname === '/api/phone/rooms' && request.method === 'POST') return Response.json({ code: await createPhoneRoom(env) })
+
+    if ((url.pathname === '/api/friends' || url.pathname === '/api/invite' || url.pathname === '/api/phone/invite') && request.method === 'POST') return friends(request, env, url)
 
     if (url.pathname === '/api/telegram/webhook' && request.method === 'POST') return webhook(request, env, url.origin)
     if (url.pathname === '/api/telegram/bot' && request.method === 'GET') {
@@ -60,6 +68,12 @@ export default {
     if (info) {
       const found = await env.ROOMS.get(env.ROOMS.idFromName(info[1].toUpperCase())).info()
       return found ? Response.json(found, { headers: { 'cache-control': 'no-store' } }) : status(404, 'not found')
+    }
+
+    const phone = PHONE_SOCKET.exec(url.pathname)
+    if (phone) {
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return status(426, 'expected a websocket')
+      return env.PHONE_ROOMS.get(env.PHONE_ROOMS.idFromName(phone[1].toUpperCase())).fetch(request)
     }
 
     const room = ROOM_SOCKET.exec(url.pathname)

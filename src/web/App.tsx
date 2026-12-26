@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useRoute } from './router'
 import { Bot } from './screens/Bot'
 import { Games } from './screens/Games'
@@ -11,6 +11,9 @@ import { Room } from './screens/Room'
 import { Rules } from './screens/Rules'
 import { showBack } from './telegram'
 
+/** A game of its own weight: its code comes only when it is opened. */
+const PhoneApp = lazy(() => import('./phone/PhoneApp'))
+
 export function App() {
   const { route, key } = useRoute()
   useEffect(() => showBack(route.name !== 'games'), [route.name])
@@ -19,6 +22,12 @@ export function App() {
       return <MapPicker key={key} mode={route.mode} />
     case 'games':
       return <Games />
+    case 'phone':
+      return (
+        <Suspense fallback={null}>
+          <PhoneApp code={route.code} friend={route.friend} />
+        </Suspense>
+      )
     case 'profile':
       return <Profile />
     case 'rules':

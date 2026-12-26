@@ -57,13 +57,21 @@ export function nickFrom(user: { first_name?: string; username?: string } | unde
 
 export const telegramNick = () => nickFrom(app?.initDataUnsafe.user)
 
-const roomFrom = (startParam: string | undefined) => (/^[A-Za-z0-9]{1,16}$/.test(startParam ?? '') ? startParam!.toUpperCase() : null)
+/**
+ * Where a Mini App just opened should be, or null to stay: the room of `startapp` (`p_CODE` is the broken phone),
+ * else the list of games, when the address is the bare one that the Main Mini App has in @BotFather.
+ */
+export function launchPath(startParam: string | undefined, pathname: string): string | null {
+  const room = /^(p_)?([A-Za-z0-9]{1,16})$/.exec(startParam ?? '')
+  if (room) return `${room[1] ? '/phone' : ''}/r/${room[2].toUpperCase()}`
+  return pathname === '/' ? '/games' : null
+}
 
 /** An invitation that opens inside Telegram, or null if the plain link must do. */
-export function telegramInvite(code: string, info: BotInfo | null = bot): string | null {
+export function telegramInvite(code: string, info: BotInfo | null = bot, prefix = ''): string | null {
   if (!info) return null
   // Without a Main Mini App, set up in @BotFather, Telegram ignores `startapp`: go through the chat with the bot.
-  return `https://t.me/${info.username}?${info.mainApp ? 'startapp' : 'start'}=${code}`
+  return `https://t.me/${info.username}?${info.mainApp ? 'startapp' : 'start'}=${prefix}${code}`
 }
 
 /** Telegram's own "send to a chat". */
@@ -149,10 +157,8 @@ export async function startTelegram(onBack: () => void): Promise<void> {
     // An old client: the game stays playable in the plain window.
   }
   // Only when just opened: after a reload the player may be somewhere else.
-  const code = fresh ? roomFrom(app.initDataUnsafe.start_param) : null
-  if (code) history.replaceState(null, '', `/r/${code}`)
-  // The Main Mini App in @BotFather has the bare address.
-  else if (fresh && location.pathname === '/') history.replaceState(null, '', '/games')
+  const path = fresh ? launchPath(app.initDataUnsafe.start_param, location.pathname) : null
+  if (path) history.replaceState(null, '', path)
 }
 
 /** Learns the bot's name for invitations. */

@@ -6,6 +6,10 @@
 
 ![Головний екран, партія та вибір мапи](docs/images/screens.png)
 
+У тому самому боті та за тією ж адресою живе **«Зламаний телефон»** (`/phone`): від 2 до 8 гравців малюють
+фрази й вгадують малюнки, а наприкінці разом дивляться, що вийшло. Лише українською.
+[Опис](docs/superpowers/specs/2026-12-26-broken-phone-design.md).
+
 **Грати:** [у браузері](https://shumykr-games.headbash.workers.dev) або [у Telegram](https://t.me/shumykr_games_bot).
 
 Правила є в самій грі (кнопка «?») і в [описі проєкту](docs/superpowers/specs/2026-12-23-conquest-online-design.md).
@@ -59,6 +63,7 @@ npm run e2e         # два «телефони» в Chromium грають од�
 | --- | --- |
 | `src/engine` | правила гри без мережі й графіки |
 | `src/bot` | бот для гри без суперника |
+| `src/phone` | правила, колода фраз і формат малюнка «Зламаного телефону» |
 | `src/maps` | готові мапи (JSON) |
 | `src/server` | Cloudflare Worker: кімнати, черга швидкої гри (Durable Objects) і Telegram-бот |
 | `src/web` | застосунок на React, переклади, service worker |

@@ -16,7 +16,7 @@ import { Dots, goHome, Screen } from './Screen'
 const NO_SHOW_MS = 15_000
 
 /** The clipboard API needs https; the old command works on any address. */
-async function copyText(text: string, field: HTMLInputElement | null): Promise<boolean> {
+export async function copyText(text: string, field: HTMLInputElement | null): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
     return true
