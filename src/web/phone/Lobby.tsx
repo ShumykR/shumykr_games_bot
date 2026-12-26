@@ -8,13 +8,8 @@ import { FriendRow } from '../screens/FriendRow'
 import { copyText } from '../screens/Lobby'
 import { Screen } from '../screens/Screen'
 import { inTelegram, loadBot, shareInTelegram, telegramInvite } from '../telegram'
+import { inviteNews, type Called } from './news'
 import { T } from './text'
-
-/** Who has been called just now: the bot has written to them, or could not. */
-export interface Called {
-  nick: string
-  sent: boolean
-}
 
 export function Lobby({ room, onStart, onLeave }: { room: PhoneSnapshot; onStart: () => void; onLeave: () => void }) {
   const invitation = () => telegramInvite(room.code, undefined, 'p_')
@@ -49,9 +44,7 @@ export function Lobby({ room, onStart, onLeave }: { room: PhoneSnapshot; onStart
     }
     setCalling(false)
   }
-  // A refusal answers the call that was just made.
-  const declined = room.declined?.length ? T.callDeclined(room.declined) : null
-  const news = failed ? T.callFailed : (declined ?? (called && (called.sent ? T.callSent : T.callUnsent)(called.nick)))
+  const news = inviteNews(failed, called, room.declined)
   const isHost = room.you === room.host
   const ready = room.players.filter((p) => p.online).length >= 2
   return (
@@ -75,9 +68,9 @@ export function Lobby({ room, onStart, onLeave }: { room: PhoneSnapshot; onStart
         </>
       }
     >
-      {news && (
+      {news.length > 0 && (
         <p className="call-news" role="status" data-testid="call-news">
-          {news}
+          {news.join('. ')}
         </p>
       )}
       <FriendRow friends={friends} title={T.callFriend} busy={calling} onPick={(f) => void call(f.ref)} />

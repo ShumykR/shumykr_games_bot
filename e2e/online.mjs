@@ -796,7 +796,7 @@ async function phoneServer() {
     for (const p of players) p.send({ t: 'put', step, value, ready: true })
   }
   await until('the reveal', () => players.every((p) => p.room.phase === 'reveal' && p.entries.length === 1))
-  players[0].send({ t: 'next' })
+  players[0].send({ t: 'next', chain: 0, count: 1 })
   await until('the drawing is shown', () => players[1].entries.length === 2)
   assert.deepEqual(players[1].entries[1].entry.value, big)
   for (const p of players) p.socket.close()
@@ -821,6 +821,13 @@ const ready = (page) => page.getByTestId('phone-ready').click()
 
 async function phoneGame() {
   const small = { viewport: { width: 360, height: 640 } }
+  // The code of the game may fail to come: a bad network, or a deployment since the page was opened.
+  const lost = await phone('PL', { serviceWorkers: 'block' })
+  await lost.page.route('**/assets/PhoneApp-*.js', (route) => route.abort())
+  await lost.page.goto('/phone')
+  await screen(lost.page, 'phone-load-failed')
+  await lost.context.close()
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.startsWith('PL:')))
   const [a, b] = [await phone('PA', small), await phone('PB', small)]
   await a.page.goto('/games')
   await a.page.locator('[data-game=phone]').click()
@@ -868,6 +875,11 @@ async function phoneGame() {
 
   // Then both guess.
   await atStep(pages, 2)
+  // With the keyboard open the screen is short: the picture to guess keeps its shape.
+  await a.page.setViewportSize({ width: 360, height: 400 })
+  const prompt = await a.page.getByTestId('phone-prompt').boundingBox()
+  assert.ok(Math.abs(prompt.width - prompt.height) < 2, `the drawing stays square: ${prompt.width}x${prompt.height}`)
+  await a.page.setViewportSize(small.viewport)
   for (const page of pages) {
     await page.getByTestId('phone-text').fill('здогадка')
     await ready(page)

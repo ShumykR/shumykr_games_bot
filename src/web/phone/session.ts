@@ -24,6 +24,8 @@ export class PhoneSession {
   /** The latest work of the current step, and whether the server may have missed it. */
   private last: Put | null = null
   private unsent = false
+  /** The server has answered on this socket, so it knows who is speaking. */
+  private welcomed = false
 
   constructor(
     url: string,
@@ -31,10 +33,15 @@ export class PhoneSession {
     private readonly platform: Platform,
   ) {
     this.link = new Link(url, platform, {
-      open: () => this.link.send({ t: 'hello', ...hello }),
+      // A socket can be replaced without ever being reported lost, and what was sent into it may be gone.
+      open: () => {
+        this.welcomed = false
+        this.unsent = this.last !== null
+        this.link.send({ t: 'hello', ...hello })
+      },
       message: (data) => this.receive(JSON.parse(data as string) as PhoneServerMsg),
       lost: () => {
-        this.unsent = this.last !== null
+        this.welcomed = false
         this.change({ connection: 'lost' })
       },
     })
@@ -54,7 +61,7 @@ export class PhoneSession {
     this.link.stop()
   }
 
-  send(msg: { t: 'start' | 'next' | 'again' | 'leave' }): void {
+  send(msg: Exclude<PhoneClientMsg, { t: 'hello' | 'put' }>): void {
     this.link.send(msg)
   }
 
@@ -62,7 +69,7 @@ export class PhoneSession {
     const step = this.state.room?.task?.step
     if (step === undefined) return
     this.last = { t: 'put', step, value, ready }
-    this.unsent = this.state.connection !== 'ok' || !this.link.send(this.last)
+    this.unsent = !(this.welcomed && this.link.send(this.last))
   }
 
   private receive(msg: PhoneServerMsg): void {
@@ -89,6 +96,7 @@ export class PhoneSession {
       ...(room.phase === 'reveal' ? {} : { entries: [] }),
     })
     // Only now does the server know who is speaking.
+    this.welcomed = true
     if (this.unsent && this.last) this.link.send(this.last)
     this.unsent = false
   }

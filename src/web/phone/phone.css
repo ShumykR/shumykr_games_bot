@@ -31,9 +31,9 @@
 .phone-timer.late { color: var(--red); }
 .phone-task { text-align: center; overflow-wrap: anywhere; }
 .phone-task strong { font-weight: 900; }
-.phone-writing { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; overflow-y: auto; }
+.phone-writing { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 10px; overflow-y: auto; }
 .phone-writing textarea { width: 100%; font: inherit; font-size: 18px; padding: 10px; border: 3px solid var(--ink); border-radius: 12px; resize: none; }
-.phone-paper.small { width: min(100%, 320px); margin: 0 auto; }
+.phone-paper.small { width: min(100%, 320px); margin: 0 auto; flex: 0 0 auto; }
 .phone-chain { list-style: none; display: flex; flex-direction: column; gap: 12px; }
 .phone-entry { display: flex; flex-direction: column; gap: 8px; }
 .phone-entry small { display: flex; align-items: center; gap: 6px; }

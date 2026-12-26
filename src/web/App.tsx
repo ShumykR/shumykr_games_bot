@@ -9,6 +9,7 @@ import { Profile } from './screens/Profile'
 import { Queue } from './screens/Queue'
 import { Room } from './screens/Room'
 import { Rules } from './screens/Rules'
+import { PhoneBoundary, PhoneLoading } from './phone/Boundary'
 import { showBack } from './telegram'
 
 /** A game of its own weight: its code comes only when it is opened. */
@@ -24,9 +25,11 @@ export function App() {
       return <Games />
     case 'phone':
       return (
-        <Suspense fallback={null}>
-          <PhoneApp code={route.code} friend={route.friend} />
-        </Suspense>
+        <PhoneBoundary>
+          <Suspense fallback={<PhoneLoading />}>
+            <PhoneApp code={route.code} friend={route.friend} />
+          </Suspense>
+        </PhoneBoundary>
       )
     case 'profile':
       return <Profile />

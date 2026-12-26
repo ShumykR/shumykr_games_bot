@@ -23,9 +23,13 @@ export function parsePhoneMsg(raw: unknown): PhoneClientMsg | null {
       if (made === null || !Number.isSafeInteger(step) || (step as number) < 0 || typeof ready !== 'boolean') return null
       return { t: 'put', step: step as number, value: made, ready }
     }
+    case 'next': {
+      const { chain, count } = msg
+      if (![chain, count].every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) return null
+      return { t: 'next', chain: chain as number, count: count as number }
+    }
     case 'start':
     case 'leave':
-    case 'next':
     case 'again':
       return { t: msg.t }
     default:

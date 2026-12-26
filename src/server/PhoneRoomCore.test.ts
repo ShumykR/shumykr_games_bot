@@ -4,7 +4,7 @@ import { STEP_MS } from '../phone/rules'
 import type { Value } from '../phone/types'
 import type { Profile } from '../shared/protocol'
 import type { PhoneServerMsg, PhoneSnapshot } from '../shared/phoneProtocol'
-import { attach, detach, EXPIRY_MS, GRACE_MS, PhoneRoomCore, type PhoneOut } from './PhoneRoomCore'
+import { attach, AWAY_MS, detach, EXPIRY_MS, GRACE_MS, PhoneRoomCore, TAKEOVER_MS, type PhoneOut } from './PhoneRoomCore'
 
 const T0 = 1_000_000
 const who = (i: number): Profile => ({ nick: `P${i}`, avatar: i % 12 })
@@ -35,6 +35,11 @@ function done(core: PhoneRoomCore, seat: number, ready = true, value?: Value) {
   const { match } = data(core)
   const kind = match!.players === 2 ? (match!.step % 2 ? 'guess' : 'draw') : match!.step === 0 ? 'write' : match!.step % 2 ? 'draw' : 'guess'
   return core.handle(seat, { t: 'put', step: match!.step, value: value ?? (kind === 'draw' ? line : `${kind} of ${seat}`), ready }, T0 + 1, seededRng(2))
+}
+/** «Next» as a client sends it: after the page it sees. */
+const next = (core: PhoneRoomCore) => {
+  const { chain, count } = data(core).reveal ?? { chain: 0, count: 0 }
+  return { t: 'next' as const, chain, count }
 }
 function toReveal(core: PhoneRoomCore) {
   let out: PhoneOut[] = []
@@ -72,9 +77,28 @@ describe('the lobby', () => {
     core.disconnect(2, T0)
     expect(errors(core.handle(0, { t: 'start' }, T0, rng))).toEqual(['alone'])
     core.join(token(2), who(2), T0)
-    const out = core.handle(0, { t: 'start' }, T0, rng)
+    const later = T0 + AWAY_MS
+    const out = core.handle(0, { t: 'start' }, later, rng)
     expect(data(core).seats.map((s) => s.profile.nick)).toEqual(['P0', 'P2'])
-    expect(snapshot(out, 1)).toMatchObject({ phase: 'play', you: 1, deadline: T0 + STEP_MS.draw })
+    expect(snapshot(out, 1)).toMatchObject({ phase: 'play', you: 1, deadline: later + STEP_MS.draw })
+  })
+
+  it('keeps the seat of a player who is away for a moment', () => {
+    const { core, rng } = lobby(3)
+    core.disconnect(0, T0)
+    core.handle(1, { t: 'start' }, T0 + 5000, rng)
+    expect(data(core).seats).toHaveLength(3)
+    expect(data(core).match!.players).toBe(3)
+  })
+
+  it('forgets a refusal when that friend comes after all or is called again', () => {
+    const { core } = lobby(1)
+    core.setDeclined('P1', T0)
+    core.setDeclined('Інший', T0)
+    core.join(token(1), who(1), T0)
+    expect(data(core).declined).toEqual(['Інший'])
+    core.clearDeclined('Інший', T0)
+    expect(data(core).declined).toEqual([])
   })
 
   it('lets a player leave before the start only', () => {
@@ -134,19 +158,38 @@ describe('the reveal', () => {
   it('shows one entry per «next», then the next chain, then nothing', () => {
     const { core, rng } = started(3)
     const out = toReveal(core)
-    expect(snapshot(out, 2).reveal).toEqual({ chain: 0, chains: 3, count: 1, length: 4 })
+    expect(snapshot(out, 2).reveal).toEqual({ chain: 0, chains: 3, count: 1, length: 4, takeoverIn: TAKEOVER_MS })
     expect(entries(out, 2).map((e) => [e.chain, e.index])).toEqual([[0, 0]])
-    expect(core.handle(1, { t: 'next' }, T0, rng)).toEqual([])
+    expect(core.handle(1, next(core), T0, rng)).toEqual([])
     const shown: [number, number][] = [[0, 0]]
-    for (let i = 0; i < 20; i++) shown.push(...entries(core.handle(0, { t: 'next' }, T0, rng), 1).map((e): [number, number] => [e.chain, e.index]))
+    for (let i = 0; i < 20; i++) shown.push(...entries(core.handle(0, next(core), T0, rng), 1).map((e): [number, number] => [e.chain, e.index]))
     expect(shown).toHaveLength(12)
     expect(shown.at(-1)).toEqual([2, 3])
+  })
+
+  it('lets the others turn when the host does not', () => {
+    const { core, rng } = started(3)
+    toReveal(core)
+    const at = data(core).reveal!.at
+    expect(core.handle(1, next(core), at + TAKEOVER_MS - 1, rng)).toEqual([])
+    expect(entries(core.handle(1, next(core), at + TAKEOVER_MS, rng), 0)).toHaveLength(1)
+    // The turn starts the wait anew.
+    expect(core.handle(2, next(core), at + TAKEOVER_MS + 1, rng)).toEqual([])
+  })
+
+  it('turns one page for two taps on the same one', () => {
+    const { core, rng } = started(3)
+    toReveal(core)
+    const tap = next(core)
+    core.handle(0, tap, T0, rng)
+    expect(core.handle(0, tap, T0, rng)).toEqual([])
+    expect(data(core).reveal!.count).toBe(2)
   })
 
   it('replays the current chain to someone who returns', () => {
     const { core, rng } = started(3)
     toReveal(core)
-    core.handle(0, { t: 'next' }, T0, rng)
+    core.handle(0, next(core), T0, rng)
     core.disconnect(1, T0)
     expect(entries(core.join(token(1), who(1), T0).out, 1).map((e) => e.index)).toEqual([0, 1])
   })
@@ -156,14 +199,14 @@ describe('the reveal', () => {
     core.disconnect(0, T0)
     while (data(core).phase === 'play') core.alarm(core.nextAlarm(), rng)
     expect(data(core).phase).toBe('reveal')
-    expect(entries(core.handle(1, { t: 'next' }, T0, rng), 1)).toHaveLength(1)
+    expect(entries(core.handle(1, next(core), T0, rng), 1)).toHaveLength(1)
   })
 
   it('goes back to the lobby and does not repeat phrases', () => {
     const { core, rng } = started(2)
     toReveal(core)
     expect(core.handle(0, { t: 'again' }, T0, rng)).toEqual([])
-    for (let i = 0; i < 20; i++) core.handle(0, { t: 'next' }, T0, rng)
+    for (let i = 0; i < 20; i++) core.handle(0, next(core), T0, rng)
     const out = core.handle(0, { t: 'again' }, T0, rng)
     expect(snapshot(out, 1)).toMatchObject({ phase: 'lobby', task: null, reveal: null, deadline: null })
     core.handle(0, { t: 'start' }, T0, rng)

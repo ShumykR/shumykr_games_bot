@@ -52,6 +52,20 @@ describe('the session', () => {
     expect(platform.socket.sent).toHaveLength(1)
   })
 
+  it('sends the work again after a look elsewhere replaced the socket', () => {
+    const { platform, session } = start()
+    platform.socket.receive({ t: 'room', room: room() })
+    session.put('раз', true)
+    platform.emit('hidden')
+    platform.clock = 60_000
+    platform.emit('visible')
+    platform.socket.open()
+    session.put('два', true)
+    expect(platform.socket.sent).toHaveLength(1) // only «hello» until the server has answered
+    platform.socket.receive({ t: 'room', room: room() })
+    expect(platform.socket.sent[1]).toEqual({ t: 'put', step: 0, value: 'два', ready: true })
+  })
+
   it('collects the opened entries of the current chain', () => {
     const { platform, state } = start()
     platform.socket.receive(entry(0, 0))

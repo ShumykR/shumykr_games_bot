@@ -6,8 +6,14 @@ const MIN_GAP = 3
 /** `refused`: the sheet is full, and stays as it was. */
 export function addOp(ops: Drawing, op: Op): { ops: Drawing; refused: boolean } {
   if (op.t === 'clear' && (!ops.length || ops[ops.length - 1].t === 'clear')) return { ops, refused: false }
+  const fits = (d: Drawing) => d.length <= MAX_OPS && drawingBytes(d) <= MAX_DRAWING_BYTES
   const next = [...ops, op]
-  return next.length > MAX_OPS || drawingBytes(next) > MAX_DRAWING_BYTES ? { ops, refused: true } : { ops: next, refused: false }
+  if (fits(next)) return { ops: next, refused: false }
+  // A cleared sheet must be usable: what was under the last «clear» is given up, and with it the way to bring it back.
+  if (op.t === 'clear') return { ops: [], refused: false }
+  const cleared = ops.map((o) => o.t).lastIndexOf('clear')
+  const fresh = [...ops.slice(cleared + 1), op]
+  return cleared >= 0 && fits(fresh) ? { ops: fresh, refused: false } : { ops, refused: true }
 }
 
 /** Drops points too close to matter; the ends stay. */

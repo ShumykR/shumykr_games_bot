@@ -66,6 +66,11 @@ export class PhoneRoomDO extends DurableObject<Env> {
     if (this.room && !this.room.expired(Date.now())) await this.commit(this.room.setDeclined(nick, Date.now()))
   }
 
+  /** The friend who declined is called again. */
+  async clearDeclined(nick: string): Promise<void> {
+    if (this.room && !this.room.expired(Date.now())) await this.commit(this.room.clearDeclined(nick, Date.now()))
+  }
+
   async fetch(): Promise<Response> {
     const { response, server } = upgrade(this.ctx)
     if (!this.room || this.room.expired(Date.now())) this.refuse(server, 'not_found')

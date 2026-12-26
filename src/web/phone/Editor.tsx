@@ -1,5 +1,5 @@
 /** The drawing tools: a sheet, twelve colours, and what the finger does. */
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { CANVAS, COLORS, WIDTHS, type Drawing, type Op, type Shape } from '../../phone/draw'
 import { Picture } from './Canvas'
 import { addOp, thin } from './editor'
@@ -82,14 +82,21 @@ export function Editor({ initial, disabled, onChange }: { initial: Drawing; disa
     // The paper is white, so the eraser can be shown as white paint over it.
     if (op) applyOp(live.current!.getContext('2d')!, op)
   }
-  const up = (e: PointerEvent) => {
+  const finish = () => {
     const t = touch.current
-    if (!t || t.id !== e.pointerId) return
+    if (!t) return
     touch.current = null
     wipeLive()
     const op = made(t.points)
     if (op) add(op)
   }
+  const up = (e: PointerEvent) => {
+    if (touch.current?.id === e.pointerId) finish()
+  }
+  // Time is up, or «done» was pressed with another finger: what is under this one counts.
+  useEffect(() => {
+    if (disabled) finish()
+  }, [disabled])
 
   const button = (name: string, on: boolean, run: () => void, icon: ReactNode, testid?: string) => (
     <button type="button" className={on ? 'tool on' : 'tool'} aria-label={name} aria-pressed={on} disabled={disabled} data-testid={testid} onClick={run}>

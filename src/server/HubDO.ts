@@ -190,11 +190,13 @@ export class HubDO extends DurableObject<Env> {
     this.phone.setOrigin(origin)
     const friend = this.people.friendBy(from, ref)
     if (!friend) return null
-    const info = await this.env.PHONE_ROOMS.get(this.env.PHONE_ROOMS.idFromName(code)).info()
+    const room = this.env.PHONE_ROOMS.get(this.env.PHONE_ROOMS.idFromName(code))
+    const info = await room.info()
     if (info?.status !== 'waiting' || info.full) return null
     // One invitation per friend, whatever the game.
     const earlier = this.arena.withdraw(from, friend.id)
     earlier.calls.push(...this.core.withdraw(from, friend.id))
+    await room.clearDeclined(this.people.player(friend.id).nick)
     const { calls, sent } = this.phone.invite(from, friend.id, code, Date.now())
     await this.rearm()
     let delivered = sent

@@ -13,6 +13,8 @@ import type { Profile } from '../shared/protocol'
 
 export const EXPIRY_MS = 60 * 60 * 1000 // unstarted and finished rooms
 export const GRACE_MS = 1500 // a draft sent at the last second still counts
+export const AWAY_MS = 60 * 1000 // gone this briefly, a player is still in: they are sending the link in a chat
+export const TAKEOVER_MS = 15 * 1000 // a host who has not turned the page for this long has stepped away
 
 export interface PhoneOut {
   to: number
@@ -24,6 +26,7 @@ interface Seat {
   profile: Profile
   tgId?: number // verified Telegram account, never sent to anyone
   online: boolean
+  goneAt?: number // when the player last went offline
 }
 
 export interface PhoneRoomData {
@@ -34,7 +37,7 @@ export interface PhoneRoomData {
   deadline: number | null // end of the current step
   expiresAt: number | null // set while not playing
   used: number[] // phrases of the deck already given out
-  reveal: { chain: number; count: number } | null
+  reveal: { chain: number; count: number; at: number } | null // at: when the last page was opened
   declined: string[]
 }
 
@@ -99,6 +102,8 @@ export class PhoneRoomCore {
     }
     // A later connection may come without launch data, or with data too old to trust.
     const account = tgId ?? d.seats[seat]?.tgId
+    // Whoever has come after all has not declined.
+    d.declined = d.declined.filter((nick) => nick !== profile.nick)
     d.seats[seat] = { token, profile, online: true, ...(account === undefined ? {} : { tgId: account }) }
     return { seat, out: [...this.broadcast(now), ...this.replay(seat)] }
   }
@@ -106,6 +111,7 @@ export class PhoneRoomCore {
   disconnect(seat: number, now: number): PhoneOut[] {
     if (!this.d.seats[seat]?.online) return []
     this.d.seats[seat].online = false
+    this.d.seats[seat].goneAt = now
     return this.broadcast(now)
   }
 
@@ -117,6 +123,12 @@ export class PhoneRoomCore {
   /** An invited friend cannot play now. */
   setDeclined(nick: string, now: number): PhoneOut[] {
     if (!this.d.declined.includes(nick)) this.d.declined.push(nick)
+    return this.broadcast(now)
+  }
+
+  /** The friend is called again. */
+  clearDeclined(nick: string, now: number): PhoneOut[] {
+    this.d.declined = this.d.declined.filter((n) => n !== nick)
     return this.broadcast(now)
   }
 
@@ -136,9 +148,9 @@ export class PhoneRoomCore {
       case 'put':
         return [...out, ...this.put(seat, msg, now, rng)]
       case 'next':
-        return [...out, ...this.next(seat, now)]
+        return [...out, ...this.next(seat, msg, now)]
       case 'again':
-        if (d.phase !== 'reveal' || seat !== this.host() || !this.allShown()) return out
+        if (d.phase !== 'reveal' || !this.mayTurn(seat, now) || !this.allShown()) return out
         d.phase = 'lobby'
         d.match = d.reveal = null
         d.expiresAt = now + EXPIRY_MS
@@ -165,8 +177,8 @@ export class PhoneRoomCore {
   private start(seat: number, now: number, rng: Rng): PhoneOut[] {
     const { d } = this
     if (d.phase !== 'lobby' || seat !== this.host()) return []
-    const present = d.seats.filter((s) => s.online)
-    if (present.length < MIN_PLAYERS) return [errorTo(seat, 'alone')]
+    if (d.seats.filter((s) => s.online).length < MIN_PLAYERS) return [errorTo(seat, 'alone')]
+    const present = d.seats.filter((s) => s.online || now - (s.goneAt ?? 0) < AWAY_MS)
     d.seats = present
     d.match = createMatch(present.length, this.phrases(rng))
     d.phase = 'play'
@@ -187,11 +199,16 @@ export class PhoneRoomCore {
     return before === msg.ready ? [] : this.broadcast(now)
   }
 
-  private next(seat: number, now: number): PhoneOut[] {
+  private mayTurn(seat: number, now: number): boolean {
+    return seat === this.host() || now - this.d.reveal!.at >= TAKEOVER_MS
+  }
+
+  private next(seat: number, after: { chain: number; count: number }, now: number): PhoneOut[] {
     const { d } = this
-    if (d.phase !== 'reveal' || seat !== this.host() || this.allShown()) return []
+    if (d.phase !== 'reveal' || !this.mayTurn(seat, now) || this.allShown()) return []
     const { chain, count } = d.reveal!
-    d.reveal = count < d.match!.chains[chain].length ? { chain, count: count + 1 } : { chain: chain + 1, count: 1 }
+    if (after.chain !== chain || after.count !== count) return []
+    d.reveal = count < d.match!.chains[chain].length ? { chain, count: count + 1, at: now } : { chain: chain + 1, count: 1, at: now }
     d.expiresAt = now + EXPIRY_MS
     return [...this.broadcast(now), ...this.latest()]
   }
@@ -217,7 +234,7 @@ export class PhoneRoomCore {
     d.phase = 'reveal'
     d.deadline = null
     d.expiresAt = now + EXPIRY_MS
-    d.reveal = { chain: 0, count: 1 }
+    d.reveal = { chain: 0, count: 1, at: now }
     return [...this.broadcast(now), ...this.latest()]
   }
 
@@ -248,7 +265,7 @@ export class PhoneRoomCore {
       host: this.host(),
       players: d.seats.map((s, i) => ({ ...s.profile, online: s.online, ready: match?.pending[i]?.ready ?? false })),
       task: phase === 'play' ? { ...taskOf(match!, you), steps: match!.steps, draft: match!.pending[you]?.value ?? null } : null,
-      reveal: reveal && { ...reveal, chains: match!.chains.length, length: match!.chains[reveal.chain].length },
+      reveal: reveal && { chain: reveal.chain, count: reveal.count, chains: match!.chains.length, length: match!.chains[reveal.chain].length, takeoverIn: Math.max(0, reveal.at + TAKEOVER_MS - now) },
       deadline: d.deadline,
       now,
       ...(d.declined.length && phase === 'lobby' ? { declined: d.declined } : {}),

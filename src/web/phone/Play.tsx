@@ -67,6 +67,12 @@ export function Play({ room, endsAt, onPut }: Props) {
     return () => clearInterval(id)
   }, [endsAt])
 
+  // At zero the editor lays down the stroke under the finger (its effect runs first), and that goes too.
+  const up = left <= 0
+  useEffect(() => {
+    if (up) flush.current()
+  }, [up])
+
   const toggle = () => {
     dirty.current = false
     onPut(value.current, !ready)
@@ -88,7 +94,7 @@ export function Play({ room, endsAt, onPut }: Props) {
       </header>
       <p className="phone-task">{ready ? T.waitingFor(busy) : task.kind === 'draw' ? <>{T.draw} <strong>{task.prompt as string}</strong></> : T[task.kind]}</p>
       {task.kind === 'draw' ? (
-        <Editor initial={first as Drawing} disabled={ready} onChange={change} />
+        <Editor initial={first as Drawing} disabled={ready || up} onChange={change} />
       ) : (
         <div className="phone-writing">
           {task.kind === 'guess' && (
@@ -101,7 +107,7 @@ export function Play({ room, endsAt, onPut }: Props) {
             rows={2}
             maxLength={TEXT_MAX}
             placeholder={task.kind === 'write' ? T.writeHint : T.guessHint}
-            disabled={ready}
+            disabled={ready || up}
             value={text}
             onChange={(e) => {
               setText(e.target.value)

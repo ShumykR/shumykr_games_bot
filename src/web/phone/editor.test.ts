@@ -19,6 +19,16 @@ describe('the editor', () => {
     expect(addOp([dot], huge)).toEqual({ ops: [dot], refused: true })
   })
 
+  it('frees a full sheet once it has been cleared', () => {
+    const full: Drawing = Array.from({ length: MAX_OPS }, () => dot)
+    const cleared = addOp(full, { t: 'clear' })
+    expect(cleared.refused).toBe(false)
+    const after = addOp(cleared.ops, dot)
+    expect(after.refused).toBe(false)
+    expect(after.ops).toEqual([dot])
+    expect(addOp([...full.slice(2), { t: 'clear' }, dot], dot)).toEqual({ ops: [dot, dot], refused: false })
+  })
+
   it('does not clear a blank sheet', () => {
     expect(addOp([], { t: 'clear' }).ops).toEqual([])
     expect(addOp([dot, { t: 'clear' }], { t: 'clear' }).ops).toHaveLength(2)

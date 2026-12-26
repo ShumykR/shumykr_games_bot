@@ -7,7 +7,7 @@ const hello = { t: 'hello', token: 'abcdefgh', profile: { nick: 'Анна', avat
 
 describe('messages of the broken phone', () => {
   it('round-trip', () => {
-    for (const msg of [hello, { ...hello, tg: 'x=1' }, { t: 'start' }, { t: 'leave' }, { t: 'next' }, { t: 'again' }]) expect(parse(msg)).toEqual(msg)
+    for (const msg of [hello, { ...hello, tg: 'x=1' }, { t: 'start' }, { t: 'leave' }, { t: 'next', chain: 1, count: 2 }, { t: 'again' }]) expect(parse(msg)).toEqual(msg)
     const put = { t: 'put', step: 2, value: [{ t: 'clear' }], ready: true }
     expect(parse(put)).toEqual(put)
   })
@@ -30,6 +30,8 @@ describe('messages of the broken phone', () => {
       { t: 'put', step: 0, value: [{ t: 'spray' }], ready: true },
       { ...hello, token: 'short' },
       { t: 'action' },
+      { t: 'next' },
+      { t: 'next', chain: -1, count: 1 },
     ])
       expect(parse(msg)).toBeNull()
     expect(parsePhoneMsg('nonsense')).toBeNull()
