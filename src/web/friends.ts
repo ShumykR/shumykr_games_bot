@@ -14,6 +14,9 @@ async function ask<T>(path: string, body: object): Promise<T> {
 /** Calls a friend into the room `code`, or into a new one. */
 export const inviteFriend = (friend: string, code?: string) => ask<Invited>('/api/invite', { friend, code })
 
+/** Calls a friend into a room of the broken phone. */
+export const invitePhone = (friend: string, code: string) => ask<Invited>('/api/phone/invite', { friend, code })
+
 /** The bot has just been allowed to write to this player. */
 export const allowWriting = () => ask('/api/friends', { canWrite: true }).catch(() => {})
 

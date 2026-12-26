@@ -25,13 +25,16 @@ const status = (code: number, text: string) => new Response(text, { status: code
 async function friends(request: Request, env: Env, url: URL): Promise<Response> {
   if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
   const raw = await request.text()
-  const invite = url.pathname === '/api/invite' ? parseInvite(raw) : null
-  const body = invite ?? (url.pathname === '/api/friends' ? parseFriends(raw) : null)
-  if (!body) return status(400, 'bad request')
+  const phone = url.pathname === '/api/phone/invite'
+  const invite = url.pathname === '/api/friends' ? null : parseInvite(raw)
+  const body = url.pathname === '/api/friends' ? parseFriends(raw) : invite
+  // A room of the broken phone is made before anyone is called into it.
+  if (!body || (phone && !invite?.code)) return status(400, 'bad request')
   const user = env.TELEGRAM_BOT_TOKEN ? await telegramUser(body.tg, env.TELEGRAM_BOT_TOKEN, Date.now()) : null
   if (!user) return status(401, 'unknown player')
   if (invite) {
-    const invited = await hubOf(env).invite(user.id, invite.friend, invite.code, url.origin)
+    const hub = hubOf(env)
+    const invited = phone ? await hub.phoneInvite(user.id, invite.friend, invite.code!, url.origin) : await hub.invite(user.id, invite.friend, invite.code, url.origin)
     return invited ? Response.json(invited) : status(404, 'not found')
   }
   // Launch data is as old as the launch: a permission given since then is only known to the app.
@@ -53,7 +56,7 @@ export default {
 
     if (url.pathname === '/api/phone/rooms' && request.method === 'POST') return Response.json({ code: await createPhoneRoom(env) })
 
-    if ((url.pathname === '/api/friends' || url.pathname === '/api/invite') && request.method === 'POST') return friends(request, env, url)
+    if ((url.pathname === '/api/friends' || url.pathname === '/api/invite' || url.pathname === '/api/phone/invite') && request.method === 'POST') return friends(request, env, url)
 
     if (url.pathname === '/api/telegram/webhook' && request.method === 'POST') return webhook(request, env, url.origin)
     if (url.pathname === '/api/telegram/bot' && request.method === 'GET') {

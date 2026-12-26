@@ -495,6 +495,7 @@ async function telegram() {
   await b.context.close()
   await calls(start, hook)
   await headBash(start, hook)
+  await phoneCalls(start, hook)
 }
 
 /** Olya (11) meets Petro (13) in Head Bash, then calls him by one tap. */
@@ -563,6 +564,69 @@ async function friendButtons(start, hook, id, nick) {
   assert.equal(text, `👤 ${nick}: у що граємо?`)
   const [conquest, headBash] = reply_markup.inline_keyboard.flat()
   return { conquest, headBash }
+}
+
+/** Friends of the broken phone: they become friends by playing, then one calls the other. */
+async function phoneCalls(start, hook) {
+  const last = (method) => botCalls.findLast((c) => c.method === method)
+  await start(21)
+  await start(22)
+  const a = await telegramPhone('PTA', { id: 21, first_name: 'Катя' }, undefined, '/phone')
+  const create = async () => {
+    await screen(a.page, 'phone-start')
+    await a.page.locator('.screen-footer .primary').click()
+    await screen(a.page, 'phone-lobby')
+    return (await a.page.getByTestId('invite-link').inputValue()).match(/startapp=p_([A-Z0-9]{6})$/)[1]
+  }
+  const code = await create()
+  const b = await telegramPhone('PTB', { id: 22, first_name: 'Юрко' }, `p_${code}`)
+  await screen(b.page, 'phone-lobby')
+  await a.page.locator('.screen-footer .primary:not(:disabled)').click()
+  const pages = [a.page, b.page]
+  for (let n = 1; n <= 6; n++) {
+    await atStep(pages, n)
+    for (const page of pages) {
+      if (n % 2 === 0) await page.getByTestId('phone-text').fill('здогадка')
+      await ready(page)
+    }
+  }
+  await screen(a.page, 'phone-reveal')
+  await b.context.close()
+
+  await a.page.locator('.screen-bar button').click()
+  await screen(a.page, 'games')
+  await a.page.locator('[data-game=phone]').click()
+  const second = await create()
+  const sent = botCalls.length
+  await a.page.locator('.friend', { hasText: 'Юрко' }).click()
+  const news = () => a.page.getByTestId('call-news').innerText().catch(() => '')
+  await until('the inviter is told', async () => /Юрко: запрошення надіслано/.test(await news()))
+  const invitation = botCalls.slice(sent).find((c) => c.method === 'sendMessage')
+  assert.equal(invitation.chat_id, 22)
+  assert.equal(invitation.text, '📞 Катя кличе в Зламаний телефон')
+  const [enter, notNow] = invitation.reply_markup.inline_keyboard[0]
+  assert.equal(enter.web_app.url, `${base}/phone/r/${second}`)
+  await hook({ callback_query: { id: 'q', from: { id: 22 }, data: notNow.callback_data, message: { message_id: 1 } } })
+  await until('the refusal is shown', async () => /Юрко зараз не може/.test(await news()))
+  assert.match(last('editMessageText').text, /відхилено/)
+  await a.context.close()
+
+  // From the menu of the bot: friend, then the game, and one tap for both.
+  const menu = await start(21)
+  const friend = menu.reply_markup.inline_keyboard.flat().find((x) => x.text === '👤 Юрко')
+  await hook({ callback_query: { id: 'q', from: { id: 21 }, data: friend.callback_data, message: { message_id: 1 } } })
+  const game = last('editMessageText').reply_markup.inline_keyboard.flat().find((x) => x.text === '📞 Зламаний телефон')
+  const before = botCalls.length
+  const c = await telegramPhone('PTC', { id: 21, first_name: 'Катя' }, undefined, game.web_app.url.replace(base, ''))
+  await screen(c.page, 'phone-lobby')
+  await until('the friend is written to', () => botCalls.slice(before).some((x) => x.method === 'sendMessage' && x.chat_id === 22))
+  const call = botCalls.slice(before).find((x) => x.method === 'sendMessage')
+  const d = await telegramPhone('PTD', { id: 22, first_name: 'Юрко' }, undefined, call.reply_markup.inline_keyboard[0][0].web_app.url.replace(base, ''))
+  await screen(d.page, 'phone-lobby')
+  await until('both are in', async () => (await c.page.locator('.phone-player').count()) === 2)
+  await c.context.close()
+  await d.context.close()
+  step('broken phone in Telegram: friends by playing, a call, a refusal, the menu of the bot')
 }
 
 async function resign(page) {

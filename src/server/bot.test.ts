@@ -96,6 +96,19 @@ describe('the bot', () => {
     expect(calls).toHaveLength(3)
   })
 
+  it('passes a refusal of the broken phone on to the hub', async () => {
+    const heard: unknown[] = []
+    const env = { TELEGRAM_BOT_TOKEN: TOKEN, HUB: { idFromName: () => 0, get: () => ({ phoneDecline: async (...a: unknown[]) => (heard.push(a), a[0] === 7) }) } } as unknown as Env
+    const secret = await webhookSecret(TOKEN)
+    const press = async (id: number) => {
+      const body = JSON.stringify({ callback_query: { id: 'q', from: { id }, data: 'pn:ABC234', message: { message_id: 5 } } })
+      return (await webhook(new Request('https://game', { method: 'POST', body, headers: { 'x-telegram-bot-api-secret-token': secret } }), env, 'https://game')).json() as any
+    }
+    expect((await press(7)).text).toBeUndefined()
+    expect((await press(8)).text).toBeTruthy()
+    expect(heard).toEqual([[7, 'ABC234'], [8, 'ABC234']])
+  })
+
   it('passes the buttons of invitations and a blocked bot on to the hub', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ ok: true, result: { username: 'games_bot' } }))
     const heard: unknown[] = []

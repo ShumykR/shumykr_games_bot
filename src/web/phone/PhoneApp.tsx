@@ -1,10 +1,12 @@
 /** The broken phone. Loaded only when the player opens it. */
 import { useEffect, useState } from 'react'
+import { allowWriting, invitePhone } from '../friends'
+import { navigate } from '../router'
 import { myProfile } from '../profile'
 import { socketUrl, browser } from '../session/platform'
 import { Dots, Offline, Screen } from '../screens/Screen'
 import { knowsRoom, rememberRoom, token, write } from '../storage'
-import { initData, inTelegram } from '../telegram'
+import { askToWrite, initData, inTelegram } from '../telegram'
 import { useOnline } from '../useOnline'
 import { PhoneNotice, toGames } from './common'
 import { dropDraft } from './draft'
@@ -12,7 +14,7 @@ import { Lobby } from './Lobby'
 import { Play } from './Play'
 import { Reveal } from './Reveal'
 import { PhoneSession, type PhoneState } from './session'
-import { Invited, seatMark, Start } from './Start'
+import { Invited, newRoom, seatMark, Start } from './Start'
 import { T } from './text'
 import './phone.css'
 
@@ -36,6 +38,8 @@ function Connected({ code }: { code: string }) {
     next.watch(setState)
     next.start()
     setSession(next)
+    // So that friends can call this player next time.
+    askToWrite(() => void allowWriting())
     return () => next.stop()
   }, [code])
 
@@ -89,6 +93,29 @@ function Room({ code }: { code: string }) {
   )
 }
 
-export default function PhoneApp({ code }: { code?: string; friend?: string }) {
-  return code ? <Room key={code} code={code} /> : <Start />
+/** /phone/play/REF: makes a room, calls the friend and goes there. The bot leads here. */
+function CallFriend({ friend }: { friend: string }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let gone = false
+    newRoom()
+      .then(async (code) => {
+        // Without the message the room is still good: the link works.
+        const invited = await invitePhone(friend, code).catch(() => null)
+        if (!gone) navigate(`/phone/r/${code}`, { replace: true, state: invited && { invited: { nick: invited.nick, sent: invited.sent } } })
+      })
+      .catch(() => {
+        if (!gone) setFailed(true)
+      })
+    return () => {
+      gone = true
+    }
+  }, [friend])
+  if (failed) return <PhoneNotice testid="phone-call-failed" title={T.title} text={T.createFailed} />
+  return <Connecting />
+}
+
+export default function PhoneApp({ code, friend }: { code?: string; friend?: string }) {
+  if (code) return <Room key={code} code={code} />
+  return friend ? <CallFriend key={friend} friend={friend} /> : <Start />
 }

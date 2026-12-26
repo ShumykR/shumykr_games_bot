@@ -90,10 +90,11 @@ async function pressed(query: NonNullable<Update['callback_query']>, env: Env, o
     const bot = await botInfo(env)
     return reply(ARENA_ANSWERS[bot ? await hubOf(env).arenaInvite(id, call[1] ?? null, bot.username) : 'unavailable'])
   }
-  const [, action, value] = /^(no|bl|ub|hn|hx):([A-Za-z0-9]{1,16})$/.exec(query.data) ?? []
+  const [, action, value] = /^(no|bl|ub|hn|hx|pn):([A-Za-z0-9]{1,16})$/.exec(query.data) ?? []
   const message = query.message?.message_id
   if (!action) return reply()
   if (action === 'no') return reply((await hubOf(env).decline(id, value)) ? undefined : GONE)
+  if (action === 'pn') return reply((await hubOf(env).phoneDecline(id, value)) ? undefined : GONE)
   if (action === 'hn') return reply((await hubOf(env).arenaDecline(id, value)) ? undefined : GONE)
   if (action === 'hx') return reply((await hubOf(env).arenaCancel(id, value)) ? undefined : GONE)
   if (typeof message === 'number') await hubOf(env).block(id, value, action === 'bl', message)
