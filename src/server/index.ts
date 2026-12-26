@@ -5,16 +5,19 @@ import { MAX_MESSAGE_BYTES, parseCreateRoom, parseFriends, parseInvite } from '.
 import { botInfo, webhook } from './bot'
 import { hubOf, type Env } from './env'
 import { telegramUser } from './initData'
+import { createPhoneRoom } from './PhoneRoomDO'
 import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
 export { HubDO } from './HubDO'
+export { PhoneRoomDO } from './PhoneRoomDO'
 export { QueueDO } from './QueueDO'
 export { RoomDO } from './RoomDO'
 
 const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
+const PHONE_SOCKET = /^\/api\/phone\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 
 const status = (code: number, text: string) => new Response(text, { status: code })
 
@@ -48,6 +51,8 @@ export default {
       return body ? Response.json({ code: await createRoom(env, body.mapId, true) }) : status(400, 'bad request')
     }
 
+    if (url.pathname === '/api/phone/rooms' && request.method === 'POST') return Response.json({ code: await createPhoneRoom(env) })
+
     if ((url.pathname === '/api/friends' || url.pathname === '/api/invite') && request.method === 'POST') return friends(request, env, url)
 
     if (url.pathname === '/api/telegram/webhook' && request.method === 'POST') return webhook(request, env, url.origin)
@@ -60,6 +65,12 @@ export default {
     if (info) {
       const found = await env.ROOMS.get(env.ROOMS.idFromName(info[1].toUpperCase())).info()
       return found ? Response.json(found, { headers: { 'cache-control': 'no-store' } }) : status(404, 'not found')
+    }
+
+    const phone = PHONE_SOCKET.exec(url.pathname)
+    if (phone) {
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return status(426, 'expected a websocket')
+      return env.PHONE_ROOMS.get(env.PHONE_ROOMS.idFromName(phone[1].toUpperCase())).fetch(request)
     }
 
     const room = ROOM_SOCKET.exec(url.pathname)

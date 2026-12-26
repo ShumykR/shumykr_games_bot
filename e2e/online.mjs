@@ -688,6 +688,57 @@ async function offline() {
   await o.context.close()
 }
 
+/** The server of the broken phone alone: a match of two over sockets, with a restart in the middle. */
+async function phoneServer() {
+  const { code } = await (await fetch(`${base}/api/phone/rooms`, { method: 'POST' })).json()
+  const open = async (token) => {
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/api/phone/rooms/${code}/ws`)
+    const got = { socket, room: null, entries: [], errors: [] }
+    socket.addEventListener('message', (e) => {
+      const msg = JSON.parse(e.data)
+      if (msg.t === 'room') got.room = msg.room
+      if (msg.t === 'entry') got.entries.push(msg)
+      if (msg.t === 'error') got.errors.push(msg.code)
+    })
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve)
+      socket.addEventListener('error', reject)
+    })
+    got.send = (msg) => socket.send(JSON.stringify(msg))
+    got.send({ t: 'hello', token, profile: { nick: token.slice(0, 8), avatar: 1 } })
+    return got
+  }
+  const tokens = ['phone-ann-token', 'phone-bob-token']
+  let players = [await open(tokens[0]), await open(tokens[1])]
+  await until('both are in the lobby', () => players.every((p) => p.room?.players.length === 2))
+  players[0].send({ t: 'start' })
+  await until('the match starts', () => players.every((p) => p.room.phase === 'play'))
+  const big = Array.from({ length: 25 }, () => ({ t: 'stroke', c: 0, w: 0, p: Array(1000).fill(400) }))
+  players[0].send({ t: 'put', step: 0, value: big, ready: false })
+  players[1].send({ t: 'put', step: 0, value: [{ t: 'clear' }], ready: true })
+  await until('one is ready', () => players[0].room.players[1].ready)
+
+  await stopWrangler()
+  await startWrangler()
+  players = [await open(tokens[0]), await open(tokens[1])]
+  await until('the match is still there', () => players.every((p) => p.room?.phase === 'play'))
+  assert.deepEqual(players[0].room.task.draft, big, 'the drawing survives a restart')
+  const late = await open('phone-eve-token')
+  await until('a latecomer is told', () => late.errors.includes('started'))
+
+  for (let step = 0; step < 6; step++) {
+    await until(`step ${step}`, () => players.every((p) => p.room.task?.step === step))
+    const value = step % 2 ? 'здогадка' : big
+    for (const p of players) p.send({ t: 'put', step, value, ready: true })
+  }
+  await until('the reveal', () => players.every((p) => p.room.phase === 'reveal' && p.entries.length === 1))
+  players[0].send({ t: 'next' })
+  await until('the drawing is shown', () => players[1].entries.length === 2)
+  assert.deepEqual(players[1].entries[1].entry.value, big)
+  for (const p of players) p.socket.close()
+  step('broken phone: a match over sockets, with a restart')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -710,6 +761,7 @@ try {
   await cards()
   await queue()
   await telegram()
+  await phoneServer()
   await sizes()
   await install()
   await offline()
