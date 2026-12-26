@@ -23,3 +23,18 @@
 .phone-shapes { position: absolute; bottom: 50px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; background: var(--paper); border: 3px solid var(--ink); border-radius: 12px; z-index: 1; }
 .phone-filled { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 .phone-filled input { width: 22px; height: 22px; }
+
+.phone-play { height: var(--screen-height); display: flex; flex-direction: column; gap: 8px; max-width: 520px; margin: 0 auto; padding: calc(8px + var(--safe-top)) max(8px, var(--safe-right)) calc(8px + var(--safe-bottom)) max(8px, var(--safe-left)); }
+.phone-play header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.phone-play header .primary { width: auto; min-width: 120px; min-height: 44px; }
+.phone-timer { font-size: 26px; font-variant-numeric: tabular-nums; }
+.phone-timer.late { color: var(--red); }
+.phone-task { text-align: center; overflow-wrap: anywhere; }
+.phone-task strong { font-weight: 900; }
+.phone-writing { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; overflow-y: auto; }
+.phone-writing textarea { width: 100%; font: inherit; font-size: 18px; padding: 10px; border: 3px solid var(--ink); border-radius: 12px; resize: none; }
+.phone-paper.small { width: min(100%, 320px); margin: 0 auto; }
+.phone-chain { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.phone-entry { display: flex; flex-direction: column; gap: 8px; }
+.phone-entry small { display: flex; align-items: center; gap: 6px; }
+.phone-entry p { font-size: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }

@@ -739,6 +739,120 @@ async function phoneServer() {
   step('broken phone: a match over sockets, with a restart')
 }
 
+/** A drag on the drawing sheet, in shares of its side. */
+async function drag(page, from, to) {
+  const box = await page.getByTestId('phone-live').boundingBox()
+  const at = ([x, y]) => [box.x + x * box.width, box.y + y * box.height]
+  await page.mouse.move(...at(from))
+  await page.mouse.down()
+  await page.mouse.move(...at(to), { steps: 8 })
+  await page.mouse.up()
+}
+/** The colour of the drawing at a point, in shares of its side. */
+const pixel = (page, x, y) => page.getByTestId('phone-canvas').evaluate((c, [x, y]) => [...c.getContext('2d').getImageData(x * c.width, y * c.height, 1, 1).data].join(), [x, y])
+const INK = '46,42,43,255'
+const WHITE = '255,255,255,255'
+const atStep = (pages, n) => until(`everyone is at step ${n}`, async () => (await Promise.all(pages.map((p) => p.evaluate(() => document.querySelector('[data-testid=phone-step]')?.textContent ?? '')))).every((t) => t.startsWith(`${n} /`)), 20)
+const ready = (page) => page.getByTestId('phone-ready').click()
+
+async function phoneGame() {
+  const small = { viewport: { width: 360, height: 640 } }
+  const [a, b] = [await phone('PA', small), await phone('PB', small)]
+  await a.page.goto('/games')
+  await a.page.locator('[data-game=phone]').click()
+  await screen(a.page, 'phone-start')
+  await shot(a.page, '30-phone-start')
+  await a.page.locator('.screen-footer .primary').click()
+  await screen(a.page, 'phone-lobby')
+  const link = await a.page.getByTestId('invite-link').inputValue()
+  assert.match(link, /\/phone\/r\/[A-Z0-9]{6}$/)
+  assert.ok(await a.page.locator('.screen-footer .primary').isDisabled(), 'one cannot start alone')
+  await b.page.goto(link)
+  await screen(b.page, 'phone-invited')
+  await b.page.locator('.screen-footer .primary').click()
+  await screen(b.page, 'phone-lobby')
+  await shot(a.page, '31-phone-lobby')
+  await a.page.locator('.screen-footer .primary:not(:disabled)').click()
+
+  // Round one: both draw a phrase of the game.
+  const pages = [a.page, b.page]
+  await atStep(pages, 1)
+  await screen(a.page, 'phone-canvas')
+  assert.equal(await a.page.evaluate(() => document.documentElement.scrollHeight), 640, 'the drawing screen fits a small phone')
+  assert.ok((await a.page.getByTestId('phone-canvas').boundingBox()).width >= 260, 'the sheet is big enough')
+  await drag(a.page, [0.1, 0.5], [0.9, 0.5])
+  assert.equal(await pixel(a.page, 0.5, 0.5), INK, 'the pencil draws')
+  await a.page.getByTestId('tool-shape').click()
+  await a.page.getByTestId('shape-rect').click()
+  await drag(a.page, [0.2, 0.1], [0.8, 0.4])
+  assert.equal(await pixel(a.page, 0.2, 0.25), INK, 'a rectangle has sides')
+  assert.equal(await pixel(a.page, 0.5, 0.25), WHITE, 'and is empty')
+  await a.page.getByRole('button', { name: 'Червоний' }).click()
+  await a.page.getByTestId('tool-fill').click()
+  await drag(a.page, [0.5, 0.25], [0.5, 0.25])
+  assert.equal(await pixel(a.page, 0.5, 0.25), '229,50,45,255', 'the fill paints inside')
+  assert.equal(await pixel(a.page, 0.05, 0.05), WHITE, 'and not outside')
+  await a.page.getByTestId('tool-undo').click()
+  assert.equal(await pixel(a.page, 0.5, 0.25), WHITE, 'undo takes the fill back')
+  await shot(a.page, '32-phone-draw')
+  await a.page.reload()
+  await screen(a.page, 'phone-canvas')
+  await until('the drawing is still there after a reload', async () => (await pixel(a.page, 0.5, 0.5)) === INK)
+  await ready(a.page)
+  await drag(b.page, [0.5, 0.1], [0.5, 0.9])
+  await ready(b.page)
+
+  // Then both guess.
+  await atStep(pages, 2)
+  for (const page of pages) {
+    await page.getByTestId('phone-text').fill('здогадка')
+    await ready(page)
+  }
+  for (const step of [3, 5]) {
+    await atStep(pages, step)
+    for (const page of pages) await ready(page)
+    await atStep(pages, step + 1)
+    for (const page of pages) {
+      await page.getByTestId('phone-text').fill(`здогадка ${step}`)
+      await ready(page)
+    }
+  }
+
+  await screen(a.page, 'phone-reveal')
+  await screen(b.page, 'phone-reveal')
+  assert.equal(await b.page.getByTestId('phone-next').count(), 0, 'only the host turns the pages')
+  const entries = (page) => page.locator('.phone-entry').count()
+  for (let i = 0; i < 2; i++) await a.page.getByTestId('phone-next').click()
+  await until('both see the whole chain', async () => (await entries(a.page)) === 3 && (await entries(b.page)) === 3)
+  await shot(b.page, '33-phone-reveal')
+  for (let i = 0; i < 15; i++) await a.page.getByTestId('phone-next').click()
+  await screen(a.page, 'phone-again')
+  step('broken phone: two play with drawing, shapes, fill, a reload and the reveal')
+
+  // The same company and one more.
+  await a.page.getByTestId('phone-again').click()
+  await screen(a.page, 'phone-lobby')
+  await screen(b.page, 'phone-lobby')
+  const c = await phone('PC', small)
+  await c.page.goto(link)
+  await c.page.locator('.screen-footer .primary').click()
+  await screen(c.page, 'phone-lobby')
+  await until('three are in', async () => (await a.page.locator('.phone-player').count()) === 3)
+  await a.page.locator('.screen-footer .primary').click()
+  const three = [a.page, b.page, c.page]
+  for (const [n, kind] of [[1, 'write'], [2, 'draw'], [3, 'guess'], [4, 'draw']]) {
+    await atStep(three, n)
+    for (const [i, page] of three.entries()) {
+      if (kind === 'draw') await drag(page, [0.2, 0.2 + i * 0.2], [0.8, 0.3 + i * 0.2])
+      else await page.getByTestId('phone-text').fill(`фраза ${i}`)
+      await ready(page)
+    }
+  }
+  await screen(c.page, 'phone-reveal')
+  for (const g of [a, b, c]) await g.context.close()
+  step('broken phone: three play their own phrases')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -762,6 +876,7 @@ try {
   await queue()
   await telegram()
   await phoneServer()
+  await phoneGame()
   await sizes()
   await install()
   await offline()

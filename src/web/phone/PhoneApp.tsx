@@ -7,7 +7,10 @@ import { knowsRoom, rememberRoom, token, write } from '../storage'
 import { initData, inTelegram } from '../telegram'
 import { useOnline } from '../useOnline'
 import { PhoneNotice, toGames } from './common'
+import { dropDraft } from './draft'
 import { Lobby } from './Lobby'
+import { Play } from './Play'
+import { Reveal } from './Reveal'
 import { PhoneSession, type PhoneState } from './session'
 import { Invited, seatMark, Start } from './Start'
 import { T } from './text'
@@ -41,6 +44,7 @@ function Connected({ code }: { code: string }) {
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
     if (phase) write('phone.room', code)
+    if (phase === 'lobby' || phase === 'reveal') dropDraft()
     if (fatal === 'full' || fatal === 'not_found' || fatal === 'started') write('phone.room', null)
   }, [phase, fatal, code])
 
@@ -61,6 +65,8 @@ function Connected({ code }: { code: string }) {
   return (
     <>
       {room.phase === 'lobby' && <Lobby room={room} onStart={() => session.send({ t: 'start' })} onLeave={leave} />}
+      {room.phase === 'play' && <Play key={room.task!.step} room={room} endsAt={state.endsAt!} onPut={(value, ready) => session.put(value, ready)} />}
+      {room.phase === 'reveal' && <Reveal room={room} entries={state.entries} onNext={() => session.send({ t: 'next' })} onAgain={() => session.send({ t: 'again' })} />}
       {state.connection !== 'ok' && <div className="banner">{T.reconnecting}</div>}
     </>
   )
