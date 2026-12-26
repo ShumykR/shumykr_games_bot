@@ -27,8 +27,8 @@ const me = await call('getMe')
 await call('setWebhook', { url: `${origin}/api/telegram/webhook`, secret_token: await webhookSecret(token), allowed_updates: ['message', 'callback_query', 'my_chat_member'] })
 await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Грати', web_app: { url: `${origin}/games` } } })
 await call('setMyCommands', { commands: [{ command: 'start', description: 'Грати або покликати друга' }] })
-await call('setMyShortDescription', { short_description: `Ігри на двох: ${GAMES.map((g) => g.name).join(', ')}.` })
-await call('setMyDescription', { description: `Ігри на двох: покличте друга й грайте.\n\n${GAMES.map((g) => `${g.emoji} ${g.name} — ${g.about.uk}`).join('\n')}` })
+await call('setMyShortDescription', { short_description: `Ігри з друзями: ${GAMES.map((g) => g.name).join(', ')}.` })
+await call('setMyDescription', { description: `Ігри з друзями: покличте їх і грайте.\n\n${GAMES.map((g) => `${g.emoji} ${g.name} — ${g.about.uk}`).join('\n')}` })
 
 console.log(`@${me.username} opens ${origin}`)
 if (!me.has_main_web_app) {

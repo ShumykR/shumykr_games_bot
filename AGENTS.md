@@ -1,7 +1,8 @@
 # Guide for AI agents
 
 Conquest is a turn-based strategy game for two, played by link, by quick match or against an offline bot, in the
-browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash.
+browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to the
+broken phone («Зламаний телефон», 2–8 players draw and guess; Ukrainian only), which lives here too.
 Live: https://shumykr-games.headbash.workers.dev, bot [@shumykr_games_bot](https://t.me/shumykr_games_bot).
 
 **A push to `main` publishes to real players** once CI passes. Work on a branch, and do not push to `main`
@@ -13,7 +14,8 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | --- | --- |
 | Setup, secrets, deployment, Telegram | [README.md](README.md) |
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
-| The bot that joins the games (Conquest and Head Bash) | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
+| The broken phone: rules and why | [design](docs/superpowers/specs/2026-12-26-broken-phone-design.md) |
+| The bot that joins the games | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
 
@@ -47,6 +49,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 - `src/shared`: the wire protocol and its validation; `games.ts` lists the games for the bot, `/games` and the bot's settings.
 - `src/web/session`: `OnlineSession` and `LocalSession` (the bot) share the interface `MatchSession`, so the
   match screen does not know which it shows. `link.ts` reconnects.
+- The broken phone: `src/phone` is pure rules, deck and the drawing format; `PhoneRoomCore` and `PhoneRoomDO` are its room
+  (drawings are stored apart from the rest, one key each); `shared/phoneProtocol.ts` and `phoneValidate.ts` its wire; `src/web/phone`
+  its screens and editor, loaded only when opened; `PhoneInvites` its invitations in the hub (several per room).
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a
@@ -64,16 +69,18 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Unit caps, regions, sea links | `scripts/maps/<map>.ts`, then `npm run build:maps`; never edit `src/maps/*.json` |
 | Telegram behaviour | client `src/web/telegram.ts`, bot `src/server/bot.ts`, bot settings `scripts/telegram-setup.ts` |
 | The list of games | `src/shared/games.ts`; see "Adding a game" |
+| The broken phone: rules, deck, times | `src/phone` (`deck.ts`, `rules.ts`) |
+| The broken phone: any text | `src/web/phone/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 
 ## Adding a game
 
-Agree a short design with the owner first. Invitations are for two players in turn-based or real-time games; more than two
-means redesigning `HubCore` and `ArenaCore`. `People` (friends, blocks, permission to write) is shared: do not make a second one.
+Agree a short design with the owner first. `HubCore` and `ArenaCore` are for two players; a game for more has
+its own invitations, as `PhoneInvites`. `People` (friends, blocks, permission to write) is shared: do not make a second one.
 
 **Always:** an entry in `src/shared/games.ts` and a picture in `public/icons`. The bot's menu, the screen `/games` and the bot's
 description follow from it. Add the game to the e2e, `README.md` and the bot's design. One invitation per friend at a time: a new one
-in any game withdraws the others (`HubDO.makeInvite` and `makeArenaInvite`), so the new game joins that rule.
+in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `makePhoneInvite`), so the new game joins that rule.
 
 **A game in this repository** (preferred for new games: one address, one deployment, a friend is called without an extra "Грати"):
 
@@ -102,7 +109,7 @@ in any game withdraws the others (`HubDO.makeInvite` and `makeArenaInvite`), so 
   never reach another player.
 - `src/engine` and `src/bot` import nothing from web, server, DOM or Node. Randomness only through `Rng`.
 - Rooms outlive deployments. New fields in `RoomData` or `GameState` must be optional, and an installed app may
-  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1` or `v2`.
+  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`, `v2` or `v3`.
 - Head Bash (`ShumykR/head-bash`) is a separate game with its own server; its API contract is `docs/integration` there. Both know the
   same key: `HBA_API_KEY` here, `BOT_API_KEY` there. Its `server/wrangler.toml` names the bot.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and
