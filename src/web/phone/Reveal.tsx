@@ -6,12 +6,13 @@ import { Avatar } from '../avatars'
 import { Screen } from '../screens/Screen'
 import { Picture } from './Canvas'
 import { toGames } from './common'
+import { Export } from './Export'
 import { T } from './text'
 
 const AGAIN_AFTER_MS = 1500
 const RETRY_TAP_MS = 3000
 
-export function Reveal({ room, entries, onNext, onAgain }: { room: PhoneSnapshot; entries: Entry[]; onNext: () => void; onAgain: () => void }) {
+export function Reveal({ room, entries, album, onNext, onAgain }: { room: PhoneSnapshot; entries: Entry[]; album: Entry[][]; onNext: () => void; onAgain: () => void }) {
   const { chain, chains, count, length, takeoverIn } = room.reveal!
   const isHost = room.you === room.host
   const all = chain === chains - 1 && count === length
@@ -33,11 +34,15 @@ export function Reveal({ room, entries, onNext, onAgain }: { room: PhoneSnapshot
       clearTimeout(settle)
     }
   }, [page])
+  // Only whole chains can be forwarded: a lost connection may have left holes in an earlier one.
+  const whole = (c: Entry[] | undefined) => !!c && Object.keys(c).length === length
   const newest = useRef<HTMLLIElement>(null)
+  const forwarding = useRef<HTMLDivElement>(null)
   // With braces: newer browsers return a promise here, which React would take for a clean-up.
   useEffect(() => {
-    newest.current?.scrollIntoView({ block: 'nearest' })
-  }, [entries])
+    // Under the last page stands the button that forwards the chain: show that too.
+    ;(forwarding.current ?? newest.current)?.scrollIntoView({ block: 'nearest' })
+  }, [entries, count])
   return (
     <Screen
       title={T.chain(chain + 1, chains)}
@@ -89,6 +94,17 @@ export function Reveal({ room, entries, onNext, onAgain }: { room: PhoneSnapshot
           )
         })}
       </ol>
+      {count === length && whole(entries) && (
+        <div ref={forwarding}>
+          <Export
+            // What was said about one chain does not belong to the next.
+            key={chain}
+            current={entries}
+            others={all ? album.flatMap((c, i) => (i !== chain && whole(c) ? [{ number: i + 1, entries: c }] : [])) : []}
+            nicks={room.players.map((p) => p.nick)}
+          />
+        </div>
+      )}
     </Screen>
   )
 }

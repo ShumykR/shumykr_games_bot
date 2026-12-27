@@ -97,6 +97,18 @@ export function askToWrite(granted: () => void): void {
   }
 }
 
+/** Asks again, when the player wants something that needs it. False if they refuse or Telegram cannot ask. */
+export function requestWrite(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!app?.isVersionAtLeast('6.9')) return resolve(false)
+    try {
+      app.requestWriteAccess(resolve)
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
 /** Asks before the window is closed in the middle of a match. */
 export function guardClosing(on: boolean): void {
   if (!app?.isVersionAtLeast('6.2')) return

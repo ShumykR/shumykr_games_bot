@@ -37,4 +37,7 @@
 .phone-chain { list-style: none; display: flex; flex-direction: column; gap: 12px; }
 .phone-entry { display: flex; flex-direction: column; gap: 8px; }
 .phone-entry small { display: flex; align-items: center; gap: 6px; }
+.phone-export { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; flex: 0 0 auto; }
+.phone-export-others { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.phone-export-others button { min-width: 44px; min-height: 44px; }
 .phone-entry p { font-size: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }

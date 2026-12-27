@@ -70,7 +70,7 @@ function Connected({ code }: { code: string }) {
     <>
       {room.phase === 'lobby' && <Lobby room={room} onStart={() => session.send({ t: 'start' })} onLeave={leave} />}
       {room.phase === 'play' && <Play key={room.task!.step} room={room} endsAt={state.endsAt!} onPut={(value, ready) => session.put(value, ready)} />}
-      {room.phase === 'reveal' && <Reveal room={room} entries={state.entries} onNext={() => session.send({ t: 'next', chain: room.reveal!.chain, count: room.reveal!.count })} onAgain={() => session.send({ t: 'again' })} />}
+      {room.phase === 'reveal' && <Reveal room={room} entries={state.entries} album={state.album} onNext={() => session.send({ t: 'next', chain: room.reveal!.chain, count: room.reveal!.count })} onAgain={() => session.send({ t: 'again' })} />}
       {state.connection !== 'ok' && <div className="banner">{T.reconnecting}</div>}
     </>
   )

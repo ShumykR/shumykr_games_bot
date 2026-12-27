@@ -8,6 +8,7 @@ import type { Platform } from '../session/platform'
 export interface PhoneState {
   room: PhoneSnapshot | null
   entries: Entry[] // the opened steps of the chain being shown
+  album: Entry[][] // every chain seen in this reveal, by its number
   endsAt: number | null // when the step ends, by the clock of this device
   connection: 'connecting' | 'ok' | 'lost'
   fatal: Exclude<PhoneErrorCode, 'bad_message' | 'alone'> | null
@@ -17,7 +18,7 @@ export interface PhoneState {
 type Put = Extract<PhoneClientMsg, { t: 'put' }>
 
 export class PhoneSession {
-  private state: PhoneState = { room: null, entries: [], endsAt: null, connection: 'connecting', fatal: null, alone: false }
+  private state: PhoneState = { room: null, entries: [], album: [], endsAt: null, connection: 'connecting', fatal: null, alone: false }
   private readonly link: Link
   private readonly watchers = new Set<(s: PhoneState) => void>()
   private chain = 0
@@ -77,7 +78,9 @@ export class PhoneSession {
       const entries = msg.chain === this.chain ? [...this.state.entries] : []
       this.chain = msg.chain
       entries[msg.index] = msg.entry
-      return this.change({ entries })
+      const album = [...this.state.album]
+      album[msg.chain] = entries
+      return this.change({ entries, album })
     }
     if (msg.t === 'error') {
       if (msg.code === 'bad_message') return
@@ -93,7 +96,7 @@ export class PhoneSession {
       endsAt: room.deadline === null ? null : this.platform.now() + room.deadline - room.now,
       connection: 'ok',
       alone: false,
-      ...(room.phase === 'reveal' ? {} : { entries: [] }),
+      ...(room.phase === 'reveal' ? {} : { entries: [], album: [] }),
     })
     // Only now does the server know who is speaking.
     this.welcomed = true

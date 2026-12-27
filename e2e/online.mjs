@@ -2,7 +2,7 @@
 // Run with `npm run e2e`. SHOTS=<dir> also saves screenshots.
 import assert from 'node:assert/strict'
 import { execSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createHmac } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
@@ -35,11 +35,15 @@ const BOT_TOKEN = '123456:e2e-token'
 let mainApp = false
 const botCalls = []
 const telegramApi = createHttpServer(async (request, response) => {
-  let body = ''
-  for await (const chunk of request) body += chunk
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const body = Buffer.concat(chunks)
   const method = request.url.replace(`/bot${BOT_TOKEN}/`, '')
-  if (method !== 'getMe') botCalls.push({ method, ...JSON.parse(body || '{}') })
-  const results = { getMe: { username: 'conquest_e2e_bot', has_main_web_app: mainApp }, sendMessage: { message_id: 100 + botCalls.length }, editMessageText: true }
+  const type = request.headers['content-type'] ?? ''
+  // A picture comes as a form, everything else as JSON.
+  const sent = type.startsWith('multipart/') ? Object.fromEntries(await new Response(body, { headers: { 'content-type': type } }).formData()) : JSON.parse(body.toString() || '{}')
+  if (method !== 'getMe') botCalls.push({ method, ...sent })
+  const results = { getMe: { username: 'conquest_e2e_bot', has_main_web_app: mainApp }, sendMessage: { message_id: 100 + botCalls.length }, editMessageText: true, sendPhoto: true }
   response.setHeader('content-type', 'application/json')
   response.end(JSON.stringify(method in results ? { ok: true, result: results[method] } : { ok: false, error_code: 404 }))
 })
@@ -592,6 +596,13 @@ async function phoneCalls(start, hook) {
   }
   await screen(a.page, 'phone-reveal')
   await b.context.close()
+  assert.equal(await a.page.getByTestId('phone-export').count(), 0, 'not before the chain is whole')
+  for (let i = 0; i < 2; i++) await a.page.getByTestId('phone-next').click()
+  await a.page.getByTestId('phone-export').click()
+  await until('the bot sends the picture', () => botCalls.some((x) => x.method === 'sendPhoto'))
+  assert.equal(last('sendPhoto').chat_id, '21')
+  assert.ok(last('sendPhoto').photo.size > 1000)
+  await until('the player is told where it is', async () => /у чат/.test(await a.page.getByTestId('export-news').innerText().catch(() => '')))
 
   await a.page.locator('.screen-bar button').click()
   await screen(a.page, 'games')
@@ -903,7 +914,25 @@ async function phoneGame() {
   await shot(b.page, '33-phone-reveal')
   for (let i = 0; i < 15; i++) await a.page.getByTestId('phone-next').click()
   await screen(a.page, 'phone-again')
-  step('broken phone: two play with drawing, shapes, fill, a reload and the reveal')
+  // A funny round goes on: the last one, or any shown before it, as one picture.
+  await b.page.getByTestId('phone-export').waitFor()
+  assert.equal(await b.page.locator('.phone-export-others button').count(), 5)
+  const saved = b.page.waitForEvent('download')
+  await b.page.getByRole('button', { name: 'Переслати ланцюжок 1' }).click()
+  const file = await (await saved).path()
+  const picture = readFileSync(file)
+  assert.equal(picture.subarray(1, 4).toString(), 'PNG')
+  assert.equal(picture.readUInt32BE(16), 720, 'a short chain stands in one column')
+  assert.ok(picture.readUInt32BE(20) > 700, 'with its drawing')
+  if (shots) copyFileSync(file, join(shots, '34-phone-picture.png'))
+  await until('the player is told', async () => /збережено/.test(await b.page.getByTestId('export-news').innerText().catch(() => '')))
+  // Nothing of it is under the bar at the bottom of a small phone.
+  await until('the news is in sight', async () => {
+    const [news, footer] = [await b.page.getByTestId('export-news').boundingBox(), await b.page.locator('.screen-footer').boundingBox()]
+    return news.y + news.height <= footer.y + 1
+  })
+  await shot(b.page, '35-phone-export')
+  step('broken phone: two play with drawing, shapes, fill, a reload, the reveal and a saved chain')
 
   // The same company and one more.
   await a.page.getByTestId('phone-again').click()

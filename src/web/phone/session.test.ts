@@ -66,6 +66,18 @@ describe('the session', () => {
     expect(platform.socket.sent[1]).toEqual({ t: 'put', step: 0, value: 'два', ready: true })
   })
 
+  it('keeps the chains already shown, until the next match', () => {
+    const { platform, state } = start()
+    const reveal = room({ phase: 'reveal', task: null, deadline: null })
+    platform.socket.receive({ t: 'room', room: reveal })
+    platform.socket.receive(entry(0, 0))
+    platform.socket.receive(entry(0, 1))
+    platform.socket.receive(entry(1, 0))
+    expect(state().album.map((c) => c.map((e) => e.value))).toEqual([['0.0', '0.1'], ['1.0']])
+    platform.socket.receive({ t: 'room', room: room({ phase: 'lobby', task: null, deadline: null }) })
+    expect(state().album).toEqual([])
+  })
+
   it('collects the opened entries of the current chain', () => {
     const { platform, state } = start()
     platform.socket.receive(entry(0, 0))

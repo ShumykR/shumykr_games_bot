@@ -52,6 +52,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 - The broken phone: `src/phone` is pure rules, deck and the drawing format; `PhoneRoomCore` and `PhoneRoomDO` are its room
   (drawings are stored apart from the rest, one key each); `shared/phoneProtocol.ts` and `phoneValidate.ts` its wire; `src/web/phone`
   its screens and editor, loaded only when opened; `PhoneInvites` its invitations in the hub (several per room).
+  A chain is forwarded as one picture drawn by the player's app; in Telegram `server/album.ts` has the bot send it to
+  that same player, and keeps nothing.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a

@@ -1,5 +1,6 @@
 /** The Worker: routes the API to Durable Objects, everything else to the built web app. */
 import type { MapId } from '../engine'
+import { sendAlbum } from './album'
 import { ALL_MAP_IDS } from '../maps'
 import { MAX_MESSAGE_BYTES, parseCreateRoom, parseFriends, parseInvite } from '../shared/validate'
 import { botInfo, webhook } from './bot'
@@ -55,6 +56,8 @@ export default {
     }
 
     if (url.pathname === '/api/phone/rooms' && request.method === 'POST') return Response.json({ code: await createPhoneRoom(env) })
+
+    if (url.pathname === '/api/phone/album' && request.method === 'POST') return sendAlbum(request, env)
 
     if ((url.pathname === '/api/friends' || url.pathname === '/api/invite' || url.pathname === '/api/phone/invite') && request.method === 'POST') return friends(request, env, url)
 
