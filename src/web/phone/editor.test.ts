@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_OPS, parseDrawing, type Drawing, type Op } from '../../phone/draw'
+import { MAX_FILLS, MAX_OPS, parseDrawing, type Drawing, type Op } from '../../phone/draw'
 import { addOp, thin } from './editor'
 
 const dot: Op = { t: 'stroke', c: 0, w: 0, p: [5, 5] }
@@ -27,6 +27,12 @@ describe('the editor', () => {
     expect(after.refused).toBe(false)
     expect(after.ops).toEqual([dot])
     expect(addOp([...full.slice(2), { t: 'clear' }, dot], dot)).toEqual({ ops: [dot, dot], refused: false })
+  })
+
+  it('stops at the most pourings a drawing may hold', () => {
+    const poured: Drawing = Array.from({ length: MAX_FILLS }, () => ({ t: 'fill', c: 3, x: 1, y: 1 }))
+    expect(addOp(poured, poured[0]).refused).toBe(true)
+    expect(addOp(poured, dot).refused).toBe(false)
   })
 
   it('does not clear a blank sheet', () => {

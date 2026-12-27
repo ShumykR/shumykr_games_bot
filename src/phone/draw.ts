@@ -6,6 +6,7 @@ export const COLORS = ['#2e2a2b', '#ffffff', '#8a8580', '#e5322d', '#f28c28', '#
 export const WIDTHS = [6, 14, 32] as const
 export const MAX_DRAWING_BYTES = 128 * 1024
 export const MAX_OPS = 2000
+export const MAX_FILLS = 100 // each walks the whole sheet, on every phone that shows the picture
 
 const SHAPES = ['line', 'rect', 'ellipse', 'triangle'] as const
 export type Shape = (typeof SHAPES)[number]
@@ -20,6 +21,9 @@ export type Op =
 export type Drawing = Op[]
 
 export const drawingBytes = (d: Drawing): number => JSON.stringify(d).length
+/** Small and quick enough to be sent and shown. */
+export const drawingFits = (d: Drawing): boolean =>
+  d.length <= MAX_OPS && d.filter((op) => op.t === 'fill').length <= MAX_FILLS && drawingBytes(d) <= MAX_DRAWING_BYTES
 
 const isCoordinate = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= CANVAS
 const isIndex = (v: unknown, length: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < length
@@ -56,5 +60,5 @@ export function parseDrawing(v: unknown): Drawing | null {
     if (!op) return null
     ops.push(op)
   }
-  return drawingBytes(ops) > MAX_DRAWING_BYTES ? null : ops
+  return drawingFits(ops) ? ops : null
 }

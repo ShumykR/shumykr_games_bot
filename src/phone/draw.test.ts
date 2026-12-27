@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawingBytes, MAX_DRAWING_BYTES, MAX_OPS, parseDrawing, type Drawing, type Op } from './draw'
+import { drawingBytes, MAX_DRAWING_BYTES, MAX_FILLS, MAX_OPS, parseDrawing, type Drawing, type Op } from './draw'
 
 const VALID: Drawing = [
   { t: 'stroke', c: 0, w: 1, p: [1, 2, 3, 4] },
@@ -30,6 +30,13 @@ describe('drawings', () => {
       Array.from({ length: MAX_OPS + 1 }, () => ({ t: 'clear' })),
     ]
     for (const v of bad) expect(parseDrawing(v)).toBeNull()
+  })
+
+  // Each pouring walks the whole sheet on every phone that shows the picture.
+  it('may hold only so many pourings', () => {
+    const poured: Op[] = Array.from({ length: MAX_FILLS }, () => ({ t: 'fill', c: 0, x: 1, y: 1 }))
+    expect(parseDrawing(poured)).not.toBeNull()
+    expect(parseDrawing([...poured, poured[0]])).toBeNull()
   })
 
   it('are refused over the size limit', () => {

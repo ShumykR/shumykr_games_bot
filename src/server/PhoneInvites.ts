@@ -2,7 +2,7 @@
  * The invitations to the broken phone that the bot delivers. A room has many seats, so calling one friend leaves
  * the calls to the others; blocks and permissions are those of People. Pure and synchronous, like HubCore.
  */
-import { actionButton, appButton, INVITE_MS, KEEP_MS, type Call } from './HubCore'
+import { actionButton, appButton, INVITE_MS, KEEP_MS, REPEAT_MS, type Call } from './HubCore'
 import type { People, Store } from './People'
 import type { PhoneReport } from './PhoneRoomCore'
 
@@ -31,9 +31,16 @@ export class PhoneInvites {
 
   /** Records an invitation into an existing room. The result of its `sendMessage` goes to `delivered`. */
   invite(from: number, to: number, code: string, now: number): { calls: Call[]; sent: boolean } {
-    const calls = this.withdraw(from, to)
-    const inviter = this.people.player(from)
     const friend = this.people.player(to)
+    // A friend who holds a live message into this room, from this player lately or from another one, needs no second.
+    const earlier = this.find(code, to)
+    const reaches = earlier?.open && friend.canWrite && !friend.blocked.includes(earlier.from) && !friend.blocked.includes(from)
+    const under = earlier?.message !== null // Telegram took it
+    if (reaches && under && (earlier!.from !== from || now - (earlier!.forgetAt - INVITE_MS) < REPEAT_MS)) return { calls: [], sent: true }
+    // The record of this room is written anew: the old message must lose its buttons first.
+    const calls = [...this.withdraw(from, to), ...(earlier?.open && earlier.from !== from ? this.close(earlier) : [])]
+    if (earlier && earlier.from !== from) this.store.delete(this.pair(earlier.from, to))
+    const inviter = this.people.player(from)
     const blocked = friend.blocked.includes(from)
     const sent = blocked || friend.canWrite // The inviter does not learn of a block.
     const text = `📞 ${inviter.nick} кличе в Зламаний телефон`

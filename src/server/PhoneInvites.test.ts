@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
-import { INVITE_MS, type Call } from './HubCore'
+import { INVITE_MS, REPEAT_MS, type Call } from './HubCore'
 import { People } from './People'
 import { PhoneInvites } from './PhoneInvites'
 import type { PhoneReport } from './PhoneRoomCore'
@@ -57,6 +57,36 @@ describe('invitations to the broken phone', () => {
     expect(calls.map((c) => c.method)).toEqual(['editMessageText', 'sendMessage'])
     expect(invites.decline(BOB, 'ABC234')).toBeNull()
     expect(invites.withdraw(ANN, EVE)).toEqual([])
+  })
+
+  it('write once for a second tap', () => {
+    const { invites } = hub()
+    call(invites, BOB, 1)
+    expect(invites.invite(ANN, BOB, 'ABC234', T0 + REPEAT_MS - 1)).toEqual({ calls: [], sent: true })
+    // Later the friend is called anew, and the old message loses its buttons.
+    expect(invites.invite(ANN, BOB, 'ABC234', T0 + REPEAT_MS).calls.map((c) => c.method)).toEqual(['editMessageText', 'sendMessage'])
+  })
+
+  it('try again at once if Telegram did not take the message', () => {
+    const { invites } = hub()
+    invites.invite(ANN, BOB, 'ABC234', T0)
+    invites.delivered('ABC234', BOB, null, false)
+    expect(invites.invite(ANN, BOB, 'ABC234', T0 + 1).calls.map((c) => c.method)).toEqual(['sendMessage'])
+  })
+
+  it('keep one message when two people call the same friend into one room', () => {
+    const { invites } = hub()
+    call(invites, BOB, 1)
+    expect(invites.invite(EVE, BOB, 'ABC234', T0 + 1)).toEqual({ calls: [], sent: true })
+    // The one message stays the one that can be closed.
+    expect(invites.report(room({ status: 'playing' }), T0 + 2).map((c) => c.body.message_id)).toEqual([1])
+  })
+
+  it('let another call a friend whom the first could not reach', () => {
+    const { invites, people } = hub()
+    people.save(BOB, { ...people.player(BOB), blocked: [ANN] })
+    invites.invite(ANN, BOB, 'ABC234', T0)
+    expect(invites.invite(EVE, BOB, 'ABC234', T0 + 1).calls.map((c) => c.method)).toEqual(['sendMessage'])
   })
 
   it('are silent about a block, and say when the bot cannot write', () => {
