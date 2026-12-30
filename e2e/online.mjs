@@ -1331,6 +1331,46 @@ async function bear() {
   step('the bear: two phones ride together, one comes back')
 }
 
+/** The fair at the end. The ride there takes minutes, so the message of the server that it is over is told early. */
+async function bearFair() {
+  const a = await phone('Fair', { viewport: { width: 360, height: 640 } })
+  let finish
+  await a.page.routeWebSocket('**/api/bear/rooms/*/ws', (ws) => {
+    const server = ws.connectToServer()
+    let room
+    server.onMessage((data) => {
+      const msg = JSON.parse(data)
+      if (msg.t === 'room') room = msg.room
+      if (!finish?.done) ws.send(data)
+    })
+    finish = () => {
+      finish.done = true
+      const names = ['Соломія', 'Дуже-Дуже-Довге-Ім’я', 'Тарас', 'Оля']
+      const players = [...room.players, ...names.map((nick, i) => ({ nick, avatar: i + 1, online: true, parts: ['body'] }))]
+      ws.send(JSON.stringify({ t: 'room', room: { ...room, players, phase: 'over', medals: ['motor', 'dreamyFoot', 'ownMind', 'ringer', 'dancer'], ride: { ...room.ride, d: 750.05, x: 0, v: 5, t: 171.4, falls: 1, cargo: 2, done: true } } }))
+    }
+    ws.onMessage((data) => {
+      if (JSON.parse(data).t === 'again') finish.done = false
+      server.send(data)
+    })
+  })
+  await a.page.goto('/bear')
+  await a.page.getByTestId('bear-create').click()
+  await a.page.getByTestId('bear-begin').click()
+  await screen(a.page, 'bear-ride')
+  await a.page.waitForTimeout(500)
+  finish()
+  await screen(a.page, 'bear-over')
+  const text = await a.page.getByTestId('bear-over').innerText()
+  assert.match(text, /Вулик і мед удома[\s\S]*Падінь: 1\. Час: 2:51[\s\S]*Нога-мотор[\s\S]*Тулуб-танцюрист/)
+  await a.page.waitForTimeout(500)
+  await shot(a.page, '64-bear-fair')
+  const box = await a.page.getByTestId('bear-again').boundingBox()
+  assert.ok(box.y + box.height <= 640, 'the buttons are on a small screen even with five riders')
+  await a.context.close()
+  step('the bear at the fair: a medal for each rider')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -1353,7 +1393,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1 and PART=2 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, bearFair, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

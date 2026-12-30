@@ -1,8 +1,10 @@
 /** The ride on the screen: the road above, the rider's own part below. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { EASE_S, STEADY_V, type Ride } from '../../bear/ride'
-import { LENGTH, surfaceAt, THINGS, type Animal } from '../../bear/road'
+import { EASE_S, roadFor, STEADY_V, type Ride } from '../../bear/ride'
+import { LENGTH, roadOf, type Animal } from '../../bear/road'
 import type { BearSnapshot } from '../../shared/bearProtocol'
+import { navigate } from '../router'
+import { Avatar } from '../avatars'
 import { Controls, type Panel, type Rider } from './Controls'
 import type { OnlineBear } from './online'
 import { BearScene } from './scene'
@@ -21,22 +23,26 @@ class Voice {
   hear(s: Ride, now: number, alone: boolean): void {
     const { before } = this
     this.before = s
+    if (s.done) return
     if (!before) return this.say(T.go, 1400)
+    const { things, sectionAt, surfaceAt, top } = roadFor(s)
     if (s.falls > before.falls && s.fell) {
-      sound.fall()
+      s.fell === 'river' ? sound.splash() : sound.fall()
       return this.say(T.fell[s.fell], 1800)
     }
-    for (const i of s.hit) if (!before.hit.includes(i)) THINGS[i].kind === 'puddle' ? sound.splash() : sound.bump()
+    for (const i of s.hit) if (!before.hit.includes(i)) things[i].kind === 'puddle' ? sound.splash() : sound.bump()
     if (s.cargo < before.cargo) return this.say(T.lost[s.cargo], 1400)
     // The nearest one answers.
     const heard = Object.keys(s.heard).map(Number).find((i) => !before.heard[i])
     if (heard !== undefined) {
-      const kind = THINGS[heard].kind as Animal
+      const kind = things[heard].kind as Animal
       sound.animal(kind)
       return this.say(T.answers[kind], 1000)
     }
-    const ground = surfaceAt(s.d).kind
-    if (ground !== surfaceAt(before.d).kind) return this.say(T.ground[ground], 1300)
+    const { place } = sectionAt(s.d)
+    if (place !== sectionAt(before.d).place) return this.say(T.place[place], 1500)
+    if (surfaceAt(s.d).kind === 'planks' && surfaceAt(before.d).kind !== 'planks') return this.say(T.planks, 1500)
+    if (before.d <= top + 4 && s.d > top + 4) return this.say(T.downhill, 1500)
     const text = s.down > 0 || s.since < 3 ? null : s.limp > 0.6 && !alone ? T.both : s.quarrel > 0.6 ? T.apart : s.since > EASE_S * 0.6 && s.v < STEADY_V * 0.7 ? T.slow : null
     if (!text) return void (this.trouble = null)
     if (this.trouble?.text !== text) this.trouble = { text, since: now }
@@ -55,11 +61,13 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
   const [flat, setFlat] = useState(false) // this device cannot draw in 3D
   const [silent, setSilent] = useState(isMuted)
   const parts = room.players[room.you].parts
+  const seed = room.ride?.seed ?? 0
+  const over = room.phase === 'over'
 
   useEffect(() => {
     let scene: BearScene
     try {
-      scene = new BearScene(canvas.current!)
+      scene = new BearScene(canvas.current!, roadOf(seed))
     } catch {
       return setFlat(true)
     }
@@ -87,7 +95,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
       }
       voice.hear(ride, now, parts.length === 4)
       scene.draw(ride, now, calm)
-      panel.current?.draw(view)
+      if (!ride.done) panel.current?.draw(view)
       bar.current!.style.width = `${Math.min(100, (100 * ride.d) / LENGTH)}%`
       const text = [T.metres(Math.min(LENGTH, Math.floor(ride.d)), LENGTH), T.ping(Math.round(session.delay / 10) * 10), T.cargo(ride.cargo)].join('|')
       if (text !== shown) {
@@ -102,7 +110,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
       fit.disconnect()
       scene.dispose()
     }
-  }, [session])
+  }, [session, seed])
 
   const rider = useMemo<Rider>(
     () => ({ hold: (part, pull) => session.hold(part, pull), turn: (by) => session.turn(by), bell: () => (sound.bell(), session.send({ t: 'bell' })) }),
@@ -116,6 +124,9 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
         <div className="bear-top">
           <div className="bear-way">
             <i ref={bar} />
+            {roadOf(seed).sections.slice(1).map(({ from }) => (
+              <b key={from} style={{ left: `${(100 * from) / LENGTH}%` }} />
+            ))}
           </div>
           <p ref={stats} data-testid="bear-stats" />
         </div>
@@ -127,10 +138,10 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
         </button>
         {flat && <p className="bear-flat">{T.flat}</p>}
         <div className="bear-say" role="status">
-          {banner && <span>{banner}</span>}
+          {banner && !over && <span>{banner}</span>}
         </div>
       </div>
-      {room.players.length > 1 && (
+      {!over && room.players.length > 1 && (
         <div className="bear-crew">
           {room.players.map((p, i) => (
             <span key={i} className={`${i === room.you ? 'you' : ''}${p.online ? '' : ' away'}`}>
@@ -140,7 +151,37 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
           ))}
         </div>
       )}
-      <Controls parts={parts} rider={rider} onPanel={onPanel} />
+      {over ? (
+        <section className="bear-over" data-testid="bear-over">
+          <h1>{T.arrived}</h1>
+          <p>
+            {T.welcome[room.ride!.cargo]} <b>{T.result(room.ride!.falls, Math.round(room.ride!.t))}</b>
+          </p>
+          {room.medals && (
+            <ul>
+              {room.players.map((p, i) => (
+                <li key={i}>
+                  <Avatar index={p.avatar} photo={p.photo} size={32} />
+                  <span>
+                    <b>{T.medal[room.medals![i]]}</b>
+                    {i === room.you ? T.you : p.nick}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div>
+            <button type="button" className="bear-go" data-testid="bear-again" onClick={() => session.send({ t: 'again' })}>
+              {T.again}
+            </button>
+            <button type="button" className="bear-plain" onClick={() => navigate('/games')}>
+              {T.games}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <Controls parts={parts} rider={rider} onPanel={onPanel} />
+      )}
     </main>
   )
 }

@@ -5,7 +5,7 @@ import {
   type Material,
 } from 'three'
 import { CARGO, FALL_S, thingX, type Ride } from '../../bear/ride'
-import { height, isAnimal, LENGTH, middle, surfaceAt, SURFACES, THINGS, type Ground, type ThingKind } from '../../bear/road'
+import { BRIDGE, isAnimal, LENGTH, smooth, type Ground, type Place, type Road, type ThingKind } from '../../bear/road'
 
 // The colours are those of a printed label: they are meant as written, without a conversion for light.
 ColorManagement.enabled = false
@@ -51,8 +51,15 @@ function joint(a: Vector3, b: Vector3, half: number, out: Vector3): Vector3 {
   return v(0, 0, 0).addVectors(a, b).multiplyScalar(0.5).addScaledVector(out, Math.sqrt(Math.max(0, half * half - a.distanceToSquared(b) / 4)))
 }
 
-const swell = (off: number, d: number) => (Math.abs(off) - 3) * 0.055 * (1 + Math.sin(d / 19 + off))
-const beside = (d: number, off: number) => v(middle(d) + off, height(d) + (Math.abs(off) < 4 ? 0 : swell(off, d) - 0.1), -d)
+/** How high the land is above the road beside it. A swamp is flat, and a river has cut its bed. */
+function lie({ sections, river }: Road, off: number, d: number): number {
+  const swamp = sections.find((s) => s.place === 'swamp')!
+  const flat = smooth((d - swamp.from + 8) / 16) * smooth((swamp.to + 8 - d) / 16)
+  const swell = Math.abs(off) < 4 ? 0 : (Math.abs(off) - 3) * 0.055 * (1 + Math.sin(d / 19 + off)) * (1 - 0.9 * flat) - 0.05
+  return swell - 2.6 * smooth((BRIDGE - Math.abs(d - river)) / 5)
+}
+const beside = (road: Road, d: number, off: number) => v(road.middle(d) + off, road.height(d) + lie(road, off, d) - (Math.abs(off) < 4 ? 0 : 0.05), -d)
+const along = ({ middle }: Road, d: number) => -Math.atan(middle(d + 0.5) - middle(d - 0.5))
 const chance = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5
   return s - Math.floor(s)
@@ -64,14 +71,26 @@ const COVER: Record<Ground, (step: number, strip: number) => { edge: number; roa
   dirt: (step, strip) => ({ edge: 0xa9773f, road: Math.abs(strip) === 1 ? 0xb27f47 : step % 5 ? 0xcf9d60 : 0xc6945a, verge: C.mustard }),
   cobbles: () => ({ edge: C.ink, road: 0x857a68, verge: C.mustard }), // the joints; `details` lays the stones
   meadow: (_, strip) => ({ edge: C.grass, road: Math.abs(strip) === 2 ? C.grass : C.path, verge: C.grass }),
+  planks: () => ({ edge: 0x5d8f86, road: 0x5d8f86, verge: 0x5d8f86 }), // the bed of the river; the bridge is laid over it
   gravel: (step, strip) => ({ edge: 0xb3a582, road: (step + strip) % 2 ? 0xd6caad : 0xd3c7a9, verge: C.mustard }),
 }
 
-function land(scene: Scene): void {
+/** The fields on both sides. */
+const FIELDS: Record<Place, readonly number[]> = {
+  village: [C.orange, C.mustard, C.teal],
+  sunflowers: [C.mustard, 0xc79f2c, 0x8f9f3f],
+  swamp: [0x7f9a55, 0x5f8a5a, 0x3f7d6b],
+  bridge: [C.grass, C.mustard, 0x7f9a55],
+  hill: [0xb5b04a, C.grass, C.orange],
+  fair: [C.mustard, C.orange, C.sand],
+}
+
+function land(scene: Scene, road: Road): void {
+  const { middle, height, surfaceAt, sectionAt } = road
   const edges = [-70, -34, -17, -8, -3, -2.75, -1.55, -0.55, 0.55, 1.55, 2.75, 3, 8, 17, 34, 70]
   const position: number[] = []
   const color: number[] = []
-  const point = (off: number, d: number) => [middle(d) + off, height(d) + (Math.abs(off) < 4 ? 0 : swell(off, d) - 0.05), -d]
+  const point = (off: number, d: number) => [middle(d) + off, height(d) + lie(road, off, d), -d]
   const long = 1.25
   for (let d = -30, step = 0; d < LENGTH + 130; d += long, step++)
     for (let i = 0; i < edges.length - 1; i++) {
@@ -80,7 +99,7 @@ function land(scene: Scene): void {
       const across = i - 7 // 0 is the middle of the road
       const cover = COVER[surfaceAt(d + long / 2).kind](step, across)
       const row = Math.floor((d + 30) / 27) * 7 + i * 8
-      const flat = Math.abs(across) > 4 ? [C.orange, C.mustard, C.teal][row % 3] : Math.abs(across) === 4 ? cover.verge : Math.abs(across) === 3 ? cover.edge : cover.road
+      const flat = Math.abs(across) > 4 ? FIELDS[sectionAt(d).place][row % 3] : Math.abs(across) === 4 ? cover.verge : Math.abs(across) === 3 ? cover.edge : cover.road
       for (let half = 0; half < 2; half++) {
         const tint = new Color(flat).offsetHSL(0, 0, Math.sin(d * 3.1 + i * 7 + half) * 0.018)
         for (let k = 0; k < 3; k++) color.push(tint.r, tint.g, tint.b)
@@ -98,7 +117,7 @@ function land(scene: Scene): void {
 type Spot = [at: Vector3, size: number, turn: number]
 const STRETCH = 120 // metres: what is behind the bear or beyond the fog is not drawn
 /** The same thing in many places: one draw call for each of its parts on each stretch of the road. */
-function many(scene: Scene, parts: [geometry: BufferGeometry, color: number, y: number][], spots: Spot[], tall = false): void {
+function many(scene: Object3D, parts: [geometry: BufferGeometry, color: number, y: number][], spots: Spot[], tall = false): void {
   const stretches = new Map<number, Spot[]>()
   for (const spot of spots) {
     const n = Math.floor(-spot[0].z / STRETCH)
@@ -122,44 +141,49 @@ function many(scene: Scene, parts: [geometry: BufferGeometry, color: number, y: 
     }
   }
 }
-function spread(step: number, from: number, to: number, seed: number, turned = false): Spot[] {
+/** Places on both sides of the road in one part of it, never in the river. */
+function spread(road: Road, place: Place, step: number, from: number, to: number, seed: number, turned = false): Spot[] {
   const spots: Spot[] = []
-  for (let d = -5, i = seed; d < LENGTH + 90; d += step, i++)
+  const part = road.sections.find((s) => s.place === place)!
+  const [begin, end] = [place === 'village' ? -12 : part.from, place === 'fair' ? LENGTH + 80 : part.to]
+  for (let d = begin, i = seed; d < end; d += step, i++)
     for (const side of [-1, 1]) {
       const q = chance(i * 3 + side)
-      spots.push([beside(d + q * step, side * (from + chance(i * 5 + side) * (to - from))), 0.8 + q * 0.5, turned ? q * 6 : 0])
+      const at = d + q * step
+      if (Math.abs(at - road.river) > BRIDGE + 2) spots.push([beside(road, at, side * (from + chance(i * 5 + side) * (to - from))), 0.8 + q * 0.5, turned ? q * 6 : along(road, at)])
     }
   return spots
 }
 
 /** Small things that tell one ground from another: lines, pebbles, tufts and flowers. */
-function details(scene: Scene): void {
+function details(scene: Scene, road: Road): void {
+  const { surfaces } = road
   const on = (kind: Ground, step: number, from: number, to: number, seed: number): Spot[] => {
     const spots: Spot[] = []
-    SURFACES.forEach((s, i) => {
+    surfaces.forEach((s, i) => {
       if (s.kind !== kind) return
-      const end = SURFACES[i + 1]?.from ?? LENGTH + 40
+      const end = surfaces[i + 1]?.from ?? LENGTH + 40
       for (let d = Math.max(-10, s.from), n = seed + i * 1000; d < end; d += step, n++) {
         const off = (from + chance(n) * (to - from)) * (chance(n * 7) < 0.5 ? -1 : 1)
-        spots.push([beside(d + chance(n * 3) * step, off), 0.6 + chance(n * 11) * 0.8, chance(n * 13) * 6])
+        spots.push([beside(road, d + chance(n * 3) * step, off), 0.6 + chance(n * 11) * 0.8, chance(n * 13) * 6])
       }
     })
     return spots
   }
   const dashes: Spot[] = []
-  SURFACES.forEach((s, i) => {
+  surfaces.forEach((s, i) => {
     if (s.kind !== 'asphalt') return
-    for (let d = Math.max(-8, s.from + 2); d < (SURFACES[i + 1]?.from ?? LENGTH + 40) - 2; d += 4) dashes.push([beside(d, 0), 1, -Math.atan(middle(d + 0.5) - middle(d - 0.5))])
+    for (let d = Math.max(-8, s.from + 2); d < (surfaces[i + 1]?.from ?? LENGTH + 40) - 2; d += 4) dashes.push([beside(road, d, 0), 1, along(road, d)])
   })
   many(scene, [[box(0.15, 0.02, 1.5), C.paper, 0.02]], dashes)
   // Cobbles: rows of flat stones in three colours.
   const stones: [Spot[], Spot[], Spot[]] = [[], [], []]
-  SURFACES.forEach((s, i) => {
+  surfaces.forEach((s, i) => {
     if (s.kind !== 'cobbles') return
-    for (let d = s.from + 0.25, row = 0; d < SURFACES[i + 1].from; d += 0.5, row++)
+    for (let d = s.from + 0.25, row = 0; d < (surfaces[i + 1]?.from ?? LENGTH + 40); d += 0.5, row++)
       for (let k = 0; k < 9; k++) {
         const off = -2.45 + k * 0.6 + (row % 2) * 0.1
-        stones[Math.floor(chance(row * 9 + k) * 3)].push([beside(d, off), 1, -Math.atan(middle(d + 0.5) - middle(d - 0.5))])
+        stones[Math.floor(chance(row * 9 + k) * 3)].push([beside(road, d, off), 1, along(road, d)])
       }
   })
   stones.forEach((spots, i) => many(scene, [[new CircleGeometry(0.33, 6).rotateX(-Math.PI / 2).scale(0.93, 1, 0.76), [0xbdb199, 0xaca08a, 0xcbc0aa][i], 0.03]], spots))
@@ -168,12 +192,113 @@ function details(scene: Scene): void {
   for (const [seed, color] of [[9000, C.red], [9500, C.paper], [9900, C.pink]]) many(scene, [[tube(0.015, 0.015, 0.3, 3), 0x6f9440, 0.15], [pebble(0.07), color, 0.32]], on('meadow', 1.4, 1.8, 7.5, seed))
 }
 
-function village(scene: Scene): void {
-  many(scene, [[new ConeGeometry(0.8, 4.6, 6), C.teal, 2.7], [tube(0.12, 0.15, 0.7, 5), C.dark, 0.3]], spread(8, 8, 28, 1, true), true)
-  many(scene, [[tube(0.035, 0.045, 1.5, 4), C.teal, 0.75], [tube(0.36, 0.3, 0.06, 9).rotateX(1.25), C.sun, 1.5], [tube(0.17, 0.17, 0.09, 7).rotateX(1.25), C.dark, 1.5]], spread(2.3, 3.5, 5.2, 50), true)
-  many(scene, [[box(4.4, 2.2, 3.6), C.paper, 1.1], [new ConeGeometry(3.9, 2, 4).rotateY(Math.PI / 4), C.red, 3.2], [box(0.9, 1.5, 3.7), C.teal, 0.75]], spread(37, 12, 22, 90), true)
+/** A plain disc of water lying on the land. */
+function water(scene: Object3D, geometry: BufferGeometry, color: number, at: Vector3): void {
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ color }))
+  mesh.position.copy(at)
+  scene.add(mesh)
+}
+
+/** What each part of the road is known by. Returns the sails of the windmill, which turn. */
+function places(scene: Scene, road: Road): Group {
+  const poplar = (spots: Spot[]) => many(scene, [[new ConeGeometry(0.8, 4.6, 6), C.teal, 2.7], [tube(0.12, 0.15, 0.7, 5), C.dark, 0.3]], spots, true)
+  const flower = (spots: Spot[]) => many(scene, [[tube(0.035, 0.045, 1.5, 3), C.teal, 0.75], [tube(0.36, 0.3, 0.06, 7).rotateX(1.25), C.sun, 1.5], [tube(0.17, 0.17, 0.09, 5).rotateX(1.25), C.dark, 1.5]], spots, true)
+  const house = (spots: Spot[]) => many(scene, [[box(4.4, 2.2, 3.6), C.paper, 1.1], [new ConeGeometry(3.9, 2, 4).rotateY(Math.PI / 4), C.red, 3.2], [box(0.9, 1.5, 3.7), C.teal, 0.75], [box(4.5, 0.8, 0.8), C.teal, 1.35]], spots, true)
+  const reed = (spots: Spot[]) => many(scene, [[new ConeGeometry(0.05, 1.5, 4), 0x6f9440, 0.7], [tube(0.06, 0.06, 0.32, 5), C.dark, 1.35]], spots)
+  const row = (from: number, to: number, step: number, off: number): Spot[] => {
+    const spots: Spot[] = []
+    for (let d = from; d < to; d += step) for (const side of [-1, 1]) spots.push([beside(road, d, side * off), 1, along(road, d)])
+    return spots
+  }
+  const [village, , , , , fairground] = road.sections
+
+  house(spread(road, 'village', 17, 10, 17, 90))
+  poplar([...spread(road, 'village', 9, 9, 28, 1, true), ...spread(road, 'bridge', 11, 9, 28, 1, true), ...spread(road, 'fair', 14, 16, 30, 1, true)])
+  flower(spread(road, 'village', 6, 5.5, 7, 50))
+  many(scene, [[box(0.07, 0.07, 1.62), C.wood, 0.7], [box(0.07, 0.07, 1.62), C.wood, 0.4], [box(0.12, 0.95, 0.12), C.dark, 0.45]], row(-12, village.to - 6, 1.6, 4.4), true)
+
+  flower([...spread(road, 'sunflowers', 1.5, 3.3, 6, 300), ...spread(road, 'sunflowers', 1.5, 6, 11, 700)])
+  poplar(spread(road, 'sunflowers', 19, 18, 32, 40, true))
+
+  // Willows round the ponds, and reeds.
+  for (const [at, size] of spread(road, 'swamp', 11, 8, 17, 1200)) {
+    water(scene, new CircleGeometry(3.4 * size, 9).rotateX(-Math.PI / 2), C.water, at.setY(at.y + 0.2))
+    water(scene, new CircleGeometry(1.3 * size, 7).rotateX(-Math.PI / 2), 0x86cbc6, v(at.x + 0.7, at.y + 0.02, at.z - 0.5))
+  }
+  reed([...spread(road, 'swamp', 0.9, 5, 8, 1400, true), ...spread(road, 'swamp', 2, 8, 20, 1700, true)])
+  many(scene, [[new IcosahedronGeometry(1.7, 1).scale(1, 0.85, 1), 0x5a8f55, 3], [new ConeGeometry(1.9, 2.2, 8, 1, true), 0x4c7f4c, 1.9], [tube(0.2, 0.28, 2, 6), C.dark, 1]], spread(road, 'swamp', 17, 10, 24, 1900, true), true)
+
+  // The river, and the bridge over it.
+  const { river } = road
+  const bed = road.height(river) - 1.35
+  water(scene, box(150, 0.05, 2 * BRIDGE + 1), C.water, v(road.middle(river), bed, -river))
+  for (let i = 0; i < 16; i++) water(scene, box(3 + chance(i) * 4, 0.06, 0.16), 0x9bd6cf, v((chance(i * 3) - 0.5) * 46, bed + 0.02, -river + (chance(i * 7) - 0.5) * 24))
+  const deck: Spot[] = []
+  for (let d = river - BRIDGE - 0.4; d < river + BRIDGE + 0.4; d += 0.5) deck.push([v(road.middle(d), road.height(d), -d), 1, (chance(d) - 0.5) * 0.03])
+  many(scene, [[box(3.5, 0.12, 0.45), C.wood, -0.04]], deck.filter((_, i) => i % 3), true)
+  many(scene, [[box(3.6, 0.12, 0.45), 0xb07a48, -0.04]], deck.filter((_, i) => i % 3 === 0), true)
+  const posts: Spot[] = []
+  for (let d = river - BRIDGE; d <= river + BRIDGE; d += 5) for (const side of [-1, 1]) posts.push([v(side * 1.85, road.height(d), -d), 1, 0])
+  many(scene, [[tube(0.1, 0.12, 3.4, 6), C.dark, -1.1], [pebble(0.15), C.red, 0.68]], posts, true)
+  for (const side of [-1, 1]) add(box(0.12, 0.14, 2 * BRIDGE + 1), C.red, scene, [side * 1.8, road.height(river) + 0.08, -river])
+  const boat = new Group()
+  boat.position.set(-9, bed + 0.15, -river - 3)
+  boat.rotation.y = 0.5
+  add(tube(0.9, 0.5, 0.6, 4).rotateY(Math.PI / 4).scale(2.2, 1, 0.8), C.red, boat)
+  add(box(0.25, 0.08, 1.1), C.paper, boat, [0, 0.32, 0])
+  scene.add(boat)
+  reed(spread(road, 'bridge', 1.6, 4.5, 14, 2200, true).filter(([at]) => Math.abs(-at.z - river) < BRIDGE + 14))
+
+  // Firs and haystacks up the hill, and a windmill on the top.
+  many(scene, [[new ConeGeometry(1.5, 2.4, 7), C.teal, 1.9], [new ConeGeometry(1.05, 2, 7), 0x1c827c, 3.2], [tube(0.16, 0.2, 0.8, 5), C.dark, 0.35]], spread(road, 'hill', 6, 7, 28, 2500, true), true)
+  many(scene, [[new IcosahedronGeometry(1.15, 1).scale(1, 1.15, 1), C.sun, 0.8]], spread(road, 'hill', 15, 5.5, 9, 2700, true), true)
+  const mill = new Group()
+  mill.position.copy(beside(road, road.top, 11))
+  mill.rotation.y = -0.35
+  add(tube(1.3, 2, 5.4, 8), C.paper, mill, [0, 2.6, 0])
+  add(new ConeGeometry(1.7, 1.6, 8), C.red, mill, [0, 6.1, 0])
+  add(box(0.9, 1.6, 0.2), C.teal, mill, [0, 0.8, 1.9])
+  const sails = new Group()
+  sails.position.set(0, 5, 1.75)
+  for (let i = 0; i < 4; i++) {
+    const arm = new Group()
+    arm.rotation.z = (i * Math.PI) / 2
+    add(box(0.12, 3.5, 0.1), C.dark, arm, [0, 1.75, 0])
+    add(box(0.75, 2.5, 0.05), C.paper, arm, [0.4, 2.1, 0])
+    sails.add(arm)
+  }
+  mill.add(sails)
+  scene.add(mill)
+
+  // Stalls and strings of flags on the way to the gate.
+  const stalls = spread(road, 'fair', 9, 9, 10.5, 3000).filter(([at]) => Math.abs(-at.z - LENGTH) > 3)
+  many(scene, [[box(2.6, 1, 1.6), C.wood, 0.5], [box(0.1, 2.4, 1.5), C.dark, 1.2]], stalls, true)
+  ;[C.red, C.teal, C.sun].forEach((color, i) => many(scene, [[new ConeGeometry(2.3, 1.1, 4).rotateY(Math.PI / 4), color, 2.8]], stalls.filter((_, k) => k % 3 === i), true))
+  const flags: [Spot[], Spot[], Spot[]] = [[], [], []]
+  for (let d = fairground.from + 12; d < LENGTH - 8; d += 13) {
+    const at = beside(road, d, 0)
+    for (const side of [-1, 1]) add(tube(0.07, 0.09, 4.6, 5), C.dark, scene, [at.x + side * 3.6, at.y + 2.3, at.z])
+    for (let i = 0; i <= 10; i++) flags[i % 3].push([v(at.x - 3.6 + i * 0.72, at.y + 4.35 - 0.7 * Math.sin((i / 10) * Math.PI), at.z), 1, 0])
+  }
+  flags.forEach((spots, i) => many(scene, [[new ConeGeometry(0.2, 0.42, 3).rotateX(Math.PI), [C.red, C.paper, C.teal][i], 0]], spots))
+  return sails
+}
+
+/** Those who have come to the fair, in groups that hop by turns. */
+function crowd(scene: Scene, road: Road): Group[] {
+  return [C.red, C.teal, C.paper, C.pink].map((color, i) => {
+    const group = new Group()
+    const spots = [0, 1].flatMap((lane) => spread(road, 'fair', 4.4, 3.9 + lane * 1.2, 5 + lane * 1.2, 4000 + i * 200 + lane * 90)).filter(([at]) => -at.z > LENGTH - 48 && -at.z < LENGTH + 24)
+    const arms = new TorusGeometry(0.4, 0.05, 3, 5, Math.PI).rotateZ(Math.PI)
+    many(group, [[new ConeGeometry(0.36, 1.15, 7), color, 0.57], [pebble(0.21), C.sand, 1.27], [arms, C.sand, 1.24], [new ConeGeometry(0.22, 0.2, 7), [C.sun, C.red, C.teal, C.dark][i], 1.46]], spots, true)
+    scene.add(group)
+    return group
+  })
+}
+
+function gate(scene: Scene, road: Road): void {
   const fair = new Group()
-  fair.position.copy(beside(LENGTH + 4, 0))
+  fair.position.copy(beside(road, LENGTH + 1.5, 0))
   scene.add(fair)
   for (const x of [-3.4, 3.4]) add(tube(0.16, 0.16, 5, 6), C.red, fair, [x, 2.5, 0])
   const canvas = document.createElement('canvas')
@@ -195,7 +320,7 @@ function village(scene: Scene): void {
   const sign = new Mesh(box(7.4, 1.35, 0.15), new MeshBasicMaterial({ map: texture }))
   sign.position.y = 5
   fair.add(sign)
-  for (const [x, z, color] of [[-9, -10, C.red], [9, -12, C.teal], [-3, -28, C.orange]]) {
+  for (const [x, z, color] of [[-11, -14, C.red], [11, -16, C.teal], [-3, -36, C.orange]]) {
     add(tube(2.6, 2.6, 2.4, 10), C.paper, fair, [x, 1.2, z])
     add(new ConeGeometry(3.3, 2.6, 10), color, fair, [x, 3.6, z])
   }
@@ -352,6 +477,9 @@ function load(): [Group, number][] {
   return [[hive, 0.37], [honey, 0.28], [cake, 0.34]]
 }
 
+const CONFETTI = 150
+const ROLL_S = 1.1 // how soon the bear stops behind the gate
+
 interface Loose {
   o: Object3D
   speed: Vector3
@@ -378,6 +506,10 @@ export class BearScene {
   private readonly stack = load()
   private readonly things: Object3D[]
   private readonly sun: Mesh
+  private readonly sails: Group
+  private readonly crowd: Group[]
+  private confetti: InstancedMesh | null = null
+  private arrived: number | null = null
   private readonly light = new DirectionalLight(0xffffff, 0.55 * Math.PI)
   private fine = true // real shadows and a sharp picture, until the phone proves too slow
   private pace = 16
@@ -388,7 +520,7 @@ export class BearScene {
   private readonly eye = v(0, 0, 0)
   private readonly look = v(0, 0, 0)
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly road: Road) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
     this.renderer.outputColorSpace = LinearSRGBColorSpace
     const { scene, rig, tilt, bars, torso, head, hat } = this
@@ -401,12 +533,14 @@ export class BearScene {
     light.shadow.normalBias = 0.03
     Object.assign(light.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 })
     scene.add(light, light.target)
-    land(scene)
-    village(scene)
-    details(scene)
+    land(scene, road)
+    details(scene, road)
+    this.sails = places(scene, road)
+    this.crowd = crowd(scene, road)
+    gate(scene, road)
     this.sun = new Mesh(new CircleGeometry(15, 28), new MeshBasicMaterial({ color: C.red, fog: false }))
     scene.add(this.sun)
-    this.things = THINGS.map(({ kind }) => DOLLS[kind]())
+    this.things = road.things.map(({ kind }) => DOLLS[kind]())
     scene.add(...this.things)
 
     scene.add(rig)
@@ -558,7 +692,7 @@ export class BearScene {
       this.hat.rotation.set(0.1, 0, -0.18)
     }
     for (const i of s.hit) {
-      const { kind } = THINGS[i]
+      const { kind } = this.road.things[i]
       // Nobody is hurt: the goose flies up, the dog leaps aside, the hedgehog rolls away.
       if (isAnimal(kind) && kind !== 'cow' && !before.hit.includes(i)) this.throwOff(this.things[i], (Math.sign(this.things[i].position.x - s.x) || 1) * 4, { goose: 6, dog: 4, hedgehog: 1.5 }[kind], s.v)
     }
@@ -570,7 +704,7 @@ export class BearScene {
       speed.y -= 12 * dt
       o.position.addScaledVector(speed, dt)
       o.rotation.z += l.spin * dt
-      const ground = height(-o.position.z) + 0.08
+      const ground = this.road.height(-o.position.z) + 0.08
       if (o.position.y < ground) {
         o.position.y = ground
         speed.set(speed.x * 0.7, speed.y * -0.35, speed.z * 0.7)
@@ -595,12 +729,47 @@ export class BearScene {
     this.resize(clientWidth, clientHeight)
   }
 
-  draw(s: Ride, now: number, calm: boolean): void {
+  /** Behind the gate the bear rolls to a stop by itself; the ride is over and only the picture goes on. */
+  private rollOut(s: Ride, passed: number): Ride {
+    const left = Math.exp(-passed / ROLL_S)
+    const way = s.v * ROLL_S * (1 - left)
+    return { ...s, down: 0, d: s.d + way, x: s.x * left, dir: s.dir * left, bars: s.bars * left, w: s.w * left, sway: s.sway * left, push: 0, v: s.v * left, crank: s.crank + way * 0.85 }
+  }
+
+  private celebrate(s: Ride, now: number): void {
+    this.crowd.forEach((group, i) => (group.position.y = Math.abs(Math.sin(now / 150 + i * 0.9)) * (0.12 + s.cargo * 0.1)))
+    if (!s.cargo) return
+    if (!this.confetti) {
+      const paper = new MeshBasicMaterial({ side: DoubleSide })
+      this.confetti = new InstancedMesh(box(0.1, 0.14, 0.01), paper, CONFETTI)
+      this.confetti.frustumCulled = false
+      for (let i = 0; i < CONFETTI; i++) this.confetti.setColorAt(i, new Color([C.red, C.teal, C.paper, C.pink, C.sun][i % 5]))
+      this.scene.add(this.confetti)
+    }
+    const o = new Object3D()
+    for (let i = 0; i < CONFETTI; i++) {
+      const fall = (now / 1000) * (0.9 + chance(i) * 0.8) + chance(i * 3) * 6
+      o.position.set(s.x + (chance(i * 5) - 0.5) * 10 + Math.sin(now / 500 + i) * 0.3, this.road.height(s.d) + 6 - (fall % 6), -s.d + 2.2 + (chance(i * 7) - 0.5) * 9)
+      o.rotation.set(now / 300 + i, now / 400 + i * 2, 0)
+      o.updateMatrix()
+      this.confetti.setMatrixAt(i, o.matrix)
+    }
+    this.confetti.instanceMatrix.needsUpdate = true
+  }
+
+  draw(ride: Ride, now: number, calm: boolean): void {
+    const { things, middle, height, surfaceAt } = this.road
+    // A ride that was over before the page opened is shown at its end.
+    this.arrived = ride.done ? (this.arrived ?? (this.before || calm ? now : now - 10_000)) : null
+    const passed = this.arrived === null ? 0 : calm ? 10 : (now - this.arrived) / 1000
+    const s = ride.done ? this.rollOut(ride, passed) : ride
     this.watchPace(now - this.last)
     const dt = Math.min(0.05, (now - this.last) / 1000)
     this.last = now
     this.follow(s)
     this.fly(dt)
+    if (!calm) this.sails.rotation.z = now / 1600
+    if (ride.done && !calm) this.celebrate(s, now)
     const { rig, tilt, bars, torso, head } = this
     const ground = height(s.d)
     // Down quickly, up again at the end of the rest.
@@ -609,7 +778,7 @@ export class BearScene {
     this.light.position.set(s.x - 10, ground + 18, -s.d + 1)
     const lying = s.down > 0 ? Math.min(1, (FALL_S - s.down) / 0.35, s.down / 0.4) : 0
     const roll = lying ? s.side * 1.5 * lying : s.w + s.bars * s.v * 0.045
-    rig.position.set(s.x, ground, -s.d)
+    rig.position.set(s.x, ground - (s.fell === 'river' ? 1.5 * lying : 0), -s.d)
     rig.rotation.set(Math.atan(height(s.d + 0.6) - height(s.d - 0.6)) / 1.2, -s.dir, 0)
     tilt.rotation.z = -roll
     tilt.position.y = lying * 0.28
@@ -641,6 +810,8 @@ export class BearScene {
       l.shin.set(knee, foot)
       const shoulder = v(l.side * 0.33, 0.52, -0.08).applyMatrix4(torso.matrix)
       const grip = v(l.side * 0.36, 1.2, 0.12).applyMatrix4(bars.matrix)
+      // Waves to the fair: with one paw, or with both if everything is whole.
+      if (passed > 1 && (l.side > 0 || s.cargo === CARGO)) grip.lerp(v(l.side * (0.62 + (calm ? 0 : Math.sin(now / 130) * 0.1)), 2.16, -0.12), smooth((passed - 1) / 0.6))
       const elbow = joint(shoulder, grip, 0.33, v(l.side * 0.85, -0.5, 0.1).normalize())
       l.upper.set(shoulder, elbow)
       l.lower.set(elbow, grip)
@@ -654,7 +825,7 @@ export class BearScene {
     })
 
     this.things.forEach((g, i) => {
-      const { kind, d } = THINGS[i]
+      const { kind, d } = things[i]
       if (isAnimal(kind) && kind !== 'cow' && s.hit.includes(i)) {
         g.visible = this.loose.some(({ o }) => o === g)
         return
@@ -690,6 +861,14 @@ export class BearScene {
     const d = s.d - Math.cos(dir) * back
     const eye = v(s.x - Math.sin(dir) * back + 0.35, Math.max(height(d), ground) + 2.75, -d)
     const look = v(s.x + Math.sin(dir) * 6, ground + (tall ? 1.05 : 0.9), -s.d - Math.cos(dir) * 6)
+    if (passed) {
+      // Round to the front, to see his face.
+      const turn = smooth((passed - 0.5) / 2.6)
+      const round = turn * 2.75 // close by at the side, to stay inside the gate
+      const far = back - turn * 0.5
+      eye.lerp(v(s.x + Math.sin(round) * 2.6, ground + 2.75 - turn * 1.1, -s.d + Math.cos(round) * far), Math.min(1, turn * 3))
+      look.lerp(v(s.x, ground + 1.35, -s.d), Math.min(1, turn * 4))
+    }
     // A calm camera is fixed to the road, not to every sway.
     const near = calm || this.eye.distanceTo(eye) > 12 ? 1 : 1 - Math.exp(-9 * dt)
     this.eye.lerp(eye, near)

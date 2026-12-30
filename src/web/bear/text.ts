@@ -1,7 +1,8 @@
 /** Every word of the bear. Ukrainian only. */
 import type { Part } from '../../bear/parts'
+import type { Medal } from '../../bear/medals'
 import type { FallKind } from '../../bear/ride'
-import type { Animal, Ground } from '../../bear/road'
+import type { Animal, Place } from '../../bear/road'
 
 const PART: Record<Part, string> = { leftFoot: 'ліва нога', rightFoot: 'права нога', leftHand: 'ліва рука', rightHand: 'права рука', body: 'тулуб' }
 
@@ -38,7 +39,7 @@ export const T = {
   metres: (d: number, all: number) => `${d} м із ${all}`,
   ping: (ms: number) => `зв’язок ${ms} мс`,
   go: 'Рушаймо!',
-  fell: { bale: 'Копиця!', cow: 'Корова!', tipped: 'Бах!', bushes: 'У кущі!' } satisfies Record<FallKind, string>,
+  fell: { bale: 'Копиця!', cow: 'Корова!', tipped: 'Бах!', bushes: 'У кущі!', river: 'Бульк!' } satisfies Record<FallKind, string>,
   lost: ['Вулик!', 'Мед!', 'Торт!'],
   both: 'Крутіть удвох!',
   apart: 'Тягніть в один бік!',
@@ -46,10 +47,18 @@ export const T = {
   resting: 'Ведмідь чекає. Торкніться своєї частини',
   flat: 'Цей пристрій не показує 3D.',
   answers: { goose: 'Ґа-ґа-ґа!', cow: 'Му-у-у?', hedgehog: 'Пф-ф!', dog: 'Гав! Гав!' } satisfies Record<Animal, string>,
-  ground: { asphalt: 'Асфальт', dirt: 'Ґрунтівка', cobbles: 'Бруківка', meadow: 'Дорога скінчилась!', gravel: 'Гравій' } satisfies Record<Ground, string>,
+  place: { village: 'Село', sunflowers: 'Соняшники', swamp: 'Гусяче болото', bridge: 'Попереду місток', hill: 'Пагорб: наляжте!', fair: 'Ярмарок!' } satisfies Record<Place, string>,
+  planks: 'Рівно!',
+  downhill: 'Униз! Тримайте кермо',
   bell: 'Дзвінок',
   arrived: 'Доїхали!',
-  result: (cargo: number, falls: number, seconds: number) => `Довезли ${cargo} із 3. Падінь: ${falls}. Час: ${seconds} с.`,
+  welcome: ['Довезли самих себе. Ярмарок чемно вдає, що так і треба.', 'Вулик на місці. Бджоли вражені поїздкою.', 'Вулик і мед удома. Торт бачили востаннє дорогою.', 'Вулик, мед і торт цілі! Ярмарок аплодує стоячи.'],
+  result: (falls: number, seconds: number) => `${falls ? `Падінь: ${falls}` : 'Без жодного падіння'}. Час: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+  medal: {
+    motor: 'Нога-мотор', calmFoot: 'Найспокійніша нога', dreamyFoot: 'Нога, що милувалася краєвидом',
+    calmHand: 'Найлагідніша рука', boldHand: 'Рука-вихор', ownMind: 'Рука, що мала свою думку', ringer: 'Головний дзвонар',
+    dancer: 'Тулуб-танцюрист', rock: 'Тулуб-скеля', heart: 'Душа компанії',
+  } satisfies Record<Medal, string>,
   again: 'Ще раз',
   how: { feet: 'Крутіть педаль пальцем по колу.', hands: 'Візьміть ручку керма й тягніть: праву на себе – праворуч, ліву на себе – ліворуч.', body: 'Хиліть ведмедя в бік повороту, за жовтою стрілкою.' },
   notFound: ['Кімнати немає', 'Посилання застаріло. Створіть нову кімнату.'],

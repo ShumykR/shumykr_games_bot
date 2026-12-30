@@ -89,7 +89,7 @@ export class OnlineBear {
 
   /** The server has stopped the ride, because nobody touches anything or it cannot be reached. */
   get resting(): boolean {
-    return this.ride !== null && this.state.connection === 'ok' && this.platform.now() - this.toldAt > NEWS_LATE_MS
+    return this.state.room?.phase === 'ride' && this.ride !== null && this.state.connection === 'ok' && this.platform.now() - this.toldAt > NEWS_LATE_MS
   }
 
   /** Moves the ride up to now; call before every frame. */

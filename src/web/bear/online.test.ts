@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { autopilot } from '../../bear/autopilot'
+import { seededRng } from '../../engine/testRng'
 import type { Ride } from '../../bear/ride'
 import { BearRoomCore, REST_MS, TICK_MS, type BearOut } from '../../server/BearRoomCore'
 import { parseBearMsg } from '../../shared/bearValidate'
@@ -26,7 +27,7 @@ function world(delays: number[]) {
       send: (data) => void later(delay, () => {
         const msg = parseBearMsg(data)!
         if (msg.t === 'hello') return deliver(core.join(msg.token, msg.profile, now).out)
-        deliver(core.handle(seat, msg, now))
+        deliver(core.handle(seat, msg, now, seededRng(5)))
       }),
     }
     sockets.push(socket)

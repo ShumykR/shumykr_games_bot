@@ -94,7 +94,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Submarines: roles by the size of the crew | `src/sub/crew.ts` and the design |
 | Submarines: rules, costs | `src/sub/rules.ts`, then `npm run simulate:sub`, the texts `RULES` and the design |
 | Submarines: any text | `src/web/sub/text.ts`, Ukrainian only |
-| The bear: the road, its surfaces, animals and what they do at the bell | `src/bear/road.ts` and `thingX` in `ride.ts`; their looks in `src/web/bear/scene.ts` |
+| The bear: the parts of the road, surfaces, animals and what they do at the bell | `PLAN` in `src/bear/road.ts` (each ride has a road of its own, made of `Ride.seed`) and `thingX` in `ride.ts`; their looks in `src/web/bear/scene.ts` |
+| The bear: medals at the fair | `src/bear/medals.ts`, their names in `text.ts` |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 

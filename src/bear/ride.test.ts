@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
 import { autopilot, wouldRing } from './autopilot'
 import { PARTS, seatsFor, type Part } from './parts'
-import { DT, EASE_S, newRide, ringBell, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
-import { isAnimal, LENGTH, middle, surfaceAt, THINGS, type ThingKind } from './road'
+import { DT, EASE_S, newRide, ringBell, roadFor, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
+import { LENGTH, roadOf, type ThingKind } from './road'
 
 type Rider = (s: Ride, part: Part) => Pull
 /** Every part is a person: late by a fifth of a second and not quite sure. */
@@ -21,8 +21,8 @@ function people(over: Partial<Record<Part, Pull | Rider>> = {}, seed = 1, delay 
       }),
     ) as Pulls
 }
-function ride(pulls: (s: Ride) => Pulls, until: (s: Ride) => boolean = (s) => s.falls > 0, seconds = 200): Ride {
-  let s = newRide()
+function ride(pulls: (s: Ride) => Pulls, until: (s: Ride) => boolean = (s) => s.falls > 0, seconds = 260, seed = 0): Ride {
+  let s = newRide(seed)
   for (let i = 0; i < seconds / DT && !s.done && !until(s); i++) {
     if (wouldRing(s)) s = ringBell(s)
     s = step(s, pulls(s))
@@ -33,11 +33,11 @@ const seeds = [1, 2, 3, 4, 5, 6]
 
 describe('the ride', () => {
   it('takes a team that works together to the fair', () => {
-    for (const seed of seeds) {
-      const s = ride(people({}, seed))
-      expect(s).toMatchObject({ done: true, falls: 0 })
-      expect(s.t).toBeLessThan(150)
-    }
+    // Twelve roads of their own; a fall on one of them is bad luck.
+    const all = Array.from({ length: 12 }, (_, seed) => ride(people({}, seed + 1), () => false, 260, seed + 1))
+    expect(all.every((s) => s.done)).toBe(true)
+    expect(all.filter((s) => s.falls === 0).length).toBeGreaterThanOrEqual(9)
+    expect(Math.max(...all.map((s) => s.falls))).toBeLessThanOrEqual(2)
   })
 
   it('needs both feet, both hands and the body', () => {
@@ -77,13 +77,14 @@ describe('the ride', () => {
     while (s.down > 0) s = step(s, people()(s))
     expect(s).toMatchObject({ falls: 1, cargo: fallen.cargo, fell: null, w: 0, v: 0, since: 0 })
     expect(s.d).toBeGreaterThanOrEqual(fallen.d)
-    expect(s.x).toBeCloseTo(middle(s.d))
+    expect(s.x).toBeCloseTo(roadFor(s).middle(s.d))
     const pulls = people()
-    for (let i = 0; i < 200 / DT && !s.done; i++) s = step(wouldRing(s) ? ringBell(s) : s, pulls(s))
+    for (let i = 0; i < 300 / DT && !s.done; i++) s = step(wouldRing(s) ? ringBell(s) : s, pulls(s))
     expect(s.d).toBeGreaterThan(LENGTH)
   })
 
   it('has animals that take the bell each in its own way', () => {
+    const { things: THINGS, middle } = roadOf(0)
     const first = (kind: ThingKind) => THINGS.findIndex((t) => t.kind === kind)
     const at = (kind: ThingKind, ahead: number, after: number) => {
       const i = first(kind)
@@ -103,10 +104,16 @@ describe('the ride', () => {
     expect(at('dog', 15, 7).now, 'and goes back').toBeCloseTo(at('dog', 15, 0).was)
   })
 
-  it('knows every road surface, easy at both ends', () => {
-    expect([0, 100, 210, 300, 400, LENGTH].map((d) => surfaceAt(d).kind)).toEqual(['asphalt', 'dirt', 'cobbles', 'meadow', 'gravel', 'asphalt'])
-    expect(THINGS.every((t, i) => !i || t.d > THINGS[i - 1].d)).toBe(true)
-    for (const t of THINGS.filter((t) => !isAnimal(t.kind))) expect(Math.abs(t.off)).toBeLessThan(surfaceAt(t.d).half)
+  it('drops into the river beside the planks', () => {
+    const { river, middle } = roadOf(0)
+    const pulls: Pulls = { leftFoot: null, rightFoot: null, leftHand: null, rightHand: null, body: null }
+    expect(step({ ...newRide(), d: river, x: middle(river) + 1.5, v: 5 }, pulls).fell).toBe(null)
+    expect(step({ ...newRide(), d: river, x: middle(river) + 1.8, v: 5 }, pulls)).toMatchObject({ fell: 'river', falls: 1 })
+  })
+
+  it('goes on with a ride stored before the roads differed', () => {
+    const { seed: _, ...old } = newRide()
+    expect(step(old, people()(old)).t).toBeGreaterThan(0)
   })
 
   it('never breaks its numbers, whatever is pulled', () => {

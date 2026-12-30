@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DT } from '../bear/ride'
+import { seededRng } from '../engine/testRng'
 import type { BearClientMsg, BearServerMsg, BearSnapshot, OwnPull } from '../shared/bearProtocol'
 import { parseBearMsg } from '../shared/bearValidate'
 import { BearRoomCore, GONE_MS, NEWS_MS, REST_MS, SILENT_MS, TICK_MS, type BearOut } from './BearRoomCore'
@@ -16,7 +17,7 @@ function table(count: number) {
   const hear = (out: BearOut[]) => (last = out)
   const who = (i: number) => ({ nick: `Г${i}`, avatar: i })
   for (let i = 0; i < count; i++) hear(room.join(`token-${i}-secret`, who(i), now, 700 + i).out)
-  const send = (seat: number, msg: BearClientMsg) => hear(room.handle(seat, msg, now))
+  const send = (seat: number, msg: BearClientMsg) => hear(room.handle(seat, msg, now, seededRng(5)))
   /** The clock of the server; `pullers` go on sending. */
   const pass = (ms: number, pullers: number[] = [], pull = PULL) => {
     const heard: BearServerMsg[] = []
@@ -140,6 +141,10 @@ describe('the room of the bear', () => {
     }
     const over = heard.at(-1) as { t: 'room'; room: BearSnapshot }
     expect(over.room).toMatchObject({ phase: 'over', ride: { done: true } })
+    expect(over.room.medals).toHaveLength(over.room.players.length)
+    t.restart()
+    t.back(0)
+    expect(t.see(0).medals, 'and they stay').toEqual(over.room.medals)
     expect(t.room.running).toBe(false)
     expect(t.room.nextAlarm()).toBeGreaterThan(t.now() + EXPIRY_MS - 60_000)
     t.send(0, { t: 'again' })

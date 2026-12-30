@@ -1,5 +1,6 @@
 /** The wire contract of the bear. Nothing is secret between the riders but their tokens. */
 import type { Part } from '../bear/parts'
+import type { Medal } from '../bear/medals'
 import type { Pull, Pulls, Ride } from '../bear/ride'
 import type { OwnProfile, Profile } from './protocol'
 
@@ -23,6 +24,7 @@ export interface BearSnapshot {
   you: number; host: number // indices into players
   players: BearPlayer[]
   ride: Ride | null
+  medals?: Medal[] // of each player, once the ride is over
   declined?: string[]
 }
 

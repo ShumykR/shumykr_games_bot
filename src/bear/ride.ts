@@ -4,7 +4,7 @@
  */
 import { autopilot } from './autopilot'
 import { PARTS, type Part } from './parts'
-import { HEARS, height, isAnimal, LENGTH, middle, REACH, surfaceAt, THINGS } from './road'
+import { HEARS, isAnimal, LENGTH, REACH, roadOf } from './road'
 
 export const DT = 1 / 60
 /** A foot: how far the finger leads its pedal, in radians. A hand or the body: -1 (left) to 1. Null: let go. */
@@ -21,8 +21,9 @@ export const LEAN = 6 // and the body leans in against it
 const JERK = 3
 const TIPPED = 0.9
 
-export type FallKind = 'bale' | 'cow' | 'tipped' | 'bushes'
+export type FallKind = 'bale' | 'cow' | 'tipped' | 'bushes' | 'river'
 export interface Ride {
+  seed?: number // of the road; rides stored before the roads differed have none
   t: number
   x: number; d: number; dir: number; v: number // across, along, heading, speed
   w: number; dw: number // how far the bear has tipped, and how fast
@@ -39,16 +40,20 @@ export interface Ride {
   done: boolean
 }
 
-export const newRide = (): Ride => ({
-  t: 0, x: 0, d: 2, dir: 0, v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, crank: 0.5, push: 0, sway: 0, dsway: 0, cargo: CARGO, falls: 0,
+export const newRide = (seed = 0): Ride => ({
+  seed, t: 0, x: 0, d: 2, dir: 0, v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, crank: 0.5, push: 0, sway: 0, dsway: 0, cargo: CARGO, falls: 0,
   since: 0, down: 0, fell: null, side: 1, wet: 0, hit: [], heard: {}, pace: 0, limp: 0, quarrel: 0, done: false,
 })
+
+/** The road of this ride. */
+export const roadFor = (s: Ride) => roadOf(s.seed ?? 0)
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 /** Where a thing is now. Every animal takes the bell in its own way. */
 export function thingX(s: Ride, i: number): number {
-  const { kind, d, off } = THINGS[i]
+  const { things, middle } = roadFor(s)
+  const { kind, d, off } = things[i]
   const mid = middle(d)
   const heard = s.heard[i]
   const [at, from, side] = heard ?? [0, 0, 0]
@@ -74,7 +79,8 @@ export function thingX(s: Ride, i: number): number {
 /** The bell is heard by the animals close ahead, each of them once. */
 export function ringBell(s: Ride): Ride {
   const heard = { ...s.heard }
-  THINGS.forEach(({ kind, d }, i) => {
+  const { things, middle } = roadFor(s)
+  things.forEach(({ kind, d }, i) => {
     if (!isAnimal(kind) || heard[i] || d < s.d || d > s.d + HEARS[kind]) return
     const x = thingX(s, i)
     heard[i] = [s.t, x, x < middle(d) ? -1 : 1]
@@ -98,6 +104,7 @@ function fall(s: Ride, why: FallKind): void {
 
 /** Back on the bicycle, on the road, where it fell. */
 function getUp(s: Ride): void {
+  const { middle } = roadFor(s)
   Object.assign(s, { x: middle(s.d), dir: Math.atan(middle(s.d + 0.5) - middle(s.d - 0.5)), v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, push: 0, sway: 0, dsway: 0, since: 0, down: 0, fell: null, wet: 0 })
 }
 
@@ -108,6 +115,7 @@ const force = (lead: Pull, down: number) => (lead === null ? 0 : lead > 0 ? Math
 export function step(before: Ride, pulls: Pulls): Ride {
   const s: Ride = { ...before }
   if (s.done) return s
+  const { things, middle, height, surfaceAt } = roadFor(s)
   s.t += DT
   if (s.down > 0) {
     s.down -= DT
@@ -166,7 +174,7 @@ export function step(before: Ride, pulls: Pulls): Ride {
     s.dsway = 0
   }
 
-  THINGS.forEach(({ kind, d }, i) => {
+  things.forEach(({ kind, d }, i) => {
     if (Math.abs(d - s.d) > 3 || s.hit.includes(i)) return
     const x = thingX(s, i)
     if (Math.hypot(x - s.x, d - s.d - 0.4) >= REACH[kind]) return
@@ -192,6 +200,7 @@ export function step(before: Ride, pulls: Pulls): Ride {
   })
   if (s.down <= 0) {
     if (Math.abs(s.w) > TIPPED) fall(s, 'tipped')
+    else if (off && ground.kind === 'planks') fall(s, 'river')
     else if (Math.abs(s.x - middle(s.d)) > 9) fall(s, 'bushes')
   }
   if (s.d > LENGTH) s.done = true

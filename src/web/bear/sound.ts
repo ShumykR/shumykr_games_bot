@@ -45,5 +45,7 @@ export const sound = {
   bump: () => tone(140, 60, 0.16, 0.16, 'triangle'),
   splash: () => tone(900, 250, 0.25, 0.05, 'triangle'),
   fall: () => (tone(260, 50, 0.5, 0.18, 'triangle'), tone(120, 45, 0.3, 0.14, 'square', 0.15)),
+  /** The crowd: many short voices, none of them in tune. */
+  cheer: () => Array.from({ length: 16 }, (_, i) => tone(300 + ((i * 97) % 380), 420 + ((i * 131) % 420), 0.5, 0.022, i % 2 ? 'sawtooth' : 'triangle', 0.5 + ((i * 0.37) % 1.9))),
   arrived: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.3, 0.08, 'triangle', i * 0.13)),
 }

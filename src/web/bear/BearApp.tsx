@@ -185,7 +185,7 @@ function Connected({ code }: { code: string }) {
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
     if (phase) write('bear.room', code)
-    if (phase === 'over') sound.arrived()
+    if (phase === 'over') (sound.arrived(), sound.cheer())
     if (fatal && fatal !== 'replaced') write('bear.room', null)
   }, [phase, fatal, code])
 
@@ -210,16 +210,10 @@ function Connected({ code }: { code: string }) {
   }
   return (
     <>
-      {phase === 'ride' ? (
+      {phase !== 'lobby' ? (
         <Riding session={session} room={room} />
-      ) : phase === 'lobby' ? (
-        <Lobby room={room} onStart={() => session.send({ t: 'start' })} onLeave={leave} />
       ) : (
-        <Card testid="bear-over" title={T.arrived} text={T.result(room.ride!.cargo, room.ride!.falls, Math.round(room.ride!.t))}>
-          <button type="button" className="bear-go" data-testid="bear-again" onClick={() => session.send({ t: 'again' })}>
-            {T.again}
-          </button>
-        </Card>
+        <Lobby room={room} onStart={() => session.send({ t: 'start' })} onLeave={leave} />
       )}
       {state.connection === 'lost' && (
         <div className="bear-lost" role="status">
