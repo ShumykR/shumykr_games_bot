@@ -65,7 +65,7 @@ export const T = {
   charge: (n: number, of: number) => `заряд ${n} із ${of}`,
   chargeHere: 'заряд сюди',
   valve: (s: System, h: Heading, pipe: number) => `${SYSTEM[s]}, вентиль ${toward(h)}, труба «${PIPE[pipe]}»`,
-  engineLead: (h: Heading | null) => (h === null ? 'Цього ходу нічого не ламається.' : `Минулого ходу ви йшли ${toward(h)}. Що зламати за це?`),
+  engineLead: (h: Heading | null) => (h === null ? 'Цього ходу нічого не ламається.' : `Минулого ходу ви йшли ${toward(h)}. Щось доведеться зламати.`),
   lastValve: 'ще один, і труба полагодиться',
   lastHere: (s: System, pipe: number) => `Труба «${PIPE[pipe]}»: ще один, і полагодиться, рядок «${SYSTEM[s]}».`,
   lastThere: (s: System, h: Heading, pipe: number) => `Труба «${PIPE[pipe]}»: ще один, і полагодиться («${SYSTEM[s]}», ${toward(h)}).`,

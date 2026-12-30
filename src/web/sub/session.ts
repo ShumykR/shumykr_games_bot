@@ -1,7 +1,7 @@
 /** A match against the computer: the rules run in the browser. A match by link will offer the same `SubSession`. */
 import type { Rng } from '../../engine/types'
 import { decide, type Level } from '../../sub/bot'
-import { createGame, eventsFor, NO_ORDER, resolveTurn, TURN_MS, viewFor } from '../../sub/rules'
+import { createGame, eventsFor, NO_ORDER, resolveTurn, SHOW_MS, TURN_MS, viewFor } from '../../sub/rules'
 import { SEA } from '../../sub/sea'
 import type { Cell, Order, Side, SubEvent, SubState, SubView } from '../../sub/types'
 import { read, write } from '../storage'
@@ -28,8 +28,6 @@ export interface LocalOptions {
 const HUMAN: Side = 0
 const KEY = 'sub.local'
 const VERSION = 1
-/** The turn is shown for a moment before its clock starts. */
-export const SHOW_MS = 2500
 
 interface Saved extends LocalOptions {
   v: number

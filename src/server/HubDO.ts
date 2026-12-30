@@ -1,4 +1,4 @@
-/** A thin shell around HubCore, ArenaCore and PhoneInvites: storage, the alarm, the calls to Telegram and to Head Bash. */
+/** A thin shell around HubCore, ArenaCore and PartyInvites: storage, the alarm, the calls to Telegram and to Head Bash. */
 import { DurableObject } from 'cloudflare:workers'
 import type { Friend, Invited } from '../shared/protocol'
 import { ALL_MAP_IDS, currentMapId, MAP_IDS } from '../maps'
@@ -8,8 +8,8 @@ import { callTelegram, type Reply } from './botApi'
 import type { Env } from './env'
 import { HubCore, type Call, type RoomReport } from './HubCore'
 import { People, type Store } from './People'
-import { PhoneInvites } from './PhoneInvites'
-import type { PhoneReport } from './PhoneRoomCore'
+import type { PartyReport } from './party'
+import { PARTY_GAMES, PartyInvites, type PartyId } from './PartyInvites'
 import { cryptoRng } from './random'
 import { createRoom } from './RoomDO'
 
@@ -24,7 +24,7 @@ export class HubDO extends DurableObject<Env> {
   private readonly people: People
   private readonly core: HubCore
   private readonly arena: ArenaCore
-  private readonly phone: PhoneInvites
+  private readonly parties: Record<PartyId, PartyInvites>
   /** Invitations being made, so that a double tap does not make two. */
   private readonly making = new Map<string, Promise<Invited | null>>()
   private readonly makingArena = new Map<string, Promise<ArenaInvited>>()
@@ -42,7 +42,7 @@ export class HubDO extends DurableObject<Env> {
     this.people = new People(store, cryptoRng)
     this.core = new HubCore(store, this.people)
     this.arena = new ArenaCore(store, this.people)
-    this.phone = new PhoneInvites(store, this.people)
+    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub) }
   }
 
   /** The player's friends. `canWrite` as in People.seen. */
@@ -84,7 +84,7 @@ export class HubDO extends DurableObject<Env> {
     }
     // One invitation per friend, whatever the game.
     const earlier = this.arena.withdraw(from, to)
-    earlier.calls.push(...this.phone.withdraw(from, to))
+    earlier.calls.push(...this.withdrawParties(from, to))
     const { calls, sent } = this.core.invite(from, to, code, mapId, Date.now())
     await this.rearm()
     let delivered = sent
@@ -119,7 +119,7 @@ export class HubDO extends DurableObject<Env> {
     if (!code) return 'unavailable'
 
     const earlier = this.arena.withdraw(from, to)
-    if (to !== null) earlier.calls.push(...this.core.withdraw(from, to), ...this.phone.withdraw(from, to))
+    if (to !== null) earlier.calls.push(...this.core.withdraw(from, to), ...this.withdrawParties(from, to))
     const { calls } = this.arena.invite(from, to, code, bot, Date.now())
     this.pollAt = Date.now() + POLL_MS
     await this.rearm()
@@ -176,28 +176,37 @@ export class HubDO extends DurableObject<Env> {
     return true
   }
 
-  /** Calls a friend into a room of the broken phone. Null if there is no such friend or no place for them. */
-  phoneInvite(from: number, ref: string, code: string, origin: string): Promise<Invited | null> {
-    const key = `phone:${from}:${ref}:${code}`
+  private everyParty = <T>(of: (party: PartyInvites, id: PartyId) => T[]): T[] => (Object.keys(this.parties) as PartyId[]).flatMap((id) => of(this.parties[id], id))
+  private withdrawParties = (from: number, to: number, except?: PartyId): Call[] => this.everyParty((party, id) => (id === except ? [] : party.withdraw(from, to)))
+
+  private partyRoom(game: PartyId, code: string) {
+    const rooms = game === 'phone' ? this.env.PHONE_ROOMS : this.env.SUB_ROOMS
+    return rooms.get(rooms.idFromName(code) as never)
+  }
+
+  /** Calls a friend into a room of a game for a company. Null if there is no such friend or no place for them. */
+  partyInvite(game: PartyId, from: number, ref: string, code: string, origin: string): Promise<Invited | null> {
+    const key = `${game}:${from}:${ref}:${code}`
     const running = this.making.get(key)
     if (running) return running
-    const made = this.makePhoneInvite(from, ref, code, origin).finally(() => this.making.delete(key))
+    const made = this.makePartyInvite(game, from, ref, code, origin).finally(() => this.making.delete(key))
     this.making.set(key, made)
     return made
   }
 
-  private async makePhoneInvite(from: number, ref: string, code: string, origin: string): Promise<Invited | null> {
-    this.phone.setOrigin(origin)
+  private async makePartyInvite(game: PartyId, from: number, ref: string, code: string, origin: string): Promise<Invited | null> {
+    const party = this.parties[game]
+    party.setOrigin(origin)
     const friend = this.people.friendBy(from, ref)
     if (!friend) return null
-    const room = this.env.PHONE_ROOMS.get(this.env.PHONE_ROOMS.idFromName(code))
+    const room = this.partyRoom(game, code)
     const info = await room.info()
     if (info?.status !== 'waiting' || info.full) return null
     // One invitation per friend, whatever the game.
     const earlier = this.arena.withdraw(from, friend.id)
-    earlier.calls.push(...this.core.withdraw(from, friend.id))
+    earlier.calls.push(...this.core.withdraw(from, friend.id), ...this.withdrawParties(from, friend.id, game))
     await room.clearDeclined(this.people.player(friend.id).nick)
-    const { calls, sent } = this.phone.invite(from, friend.id, code, Date.now())
+    const { calls, sent } = party.invite(from, friend.id, code, Date.now())
     await this.rearm()
     let delivered = sent
     for (const call of calls) {
@@ -205,23 +214,23 @@ export class HubDO extends DurableObject<Env> {
       if (call.method !== 'sendMessage') continue
       const message = (reply.result as { message_id?: number } | undefined)?.message_id ?? null
       delivered = message !== null
-      await this.send(this.phone.delivered(code, friend.id, message, refused(reply)))
+      await this.send(party.delivered(code, friend.id, message, refused(reply)))
     }
     await this.drop(earlier)
     return { code, nick: this.people.player(friend.id).nick, sent: delivered }
   }
 
   /** False if the invitation is no longer open. */
-  async phoneDecline(id: number, code: string): Promise<boolean> {
-    const declined = this.phone.decline(id, code)
+  async partyDecline(game: PartyId, id: number, code: string): Promise<boolean> {
+    const declined = this.parties[game].decline(id, code)
     if (!declined) return false
     await this.send(declined.calls)
-    await this.env.PHONE_ROOMS.get(this.env.PHONE_ROOMS.idFromName(code)).setDeclined(declined.nick)
+    await this.partyRoom(game, code).setDeclined(declined.nick)
     return true
   }
 
-  async phoneReport(report: PhoneReport): Promise<void> {
-    const calls = this.phone.report(report, Date.now())
+  async partyReport(game: PartyId, report: PartyReport): Promise<void> {
+    const calls = this.parties[game].report(report, Date.now())
     await this.rearm()
     await this.send(calls)
   }
@@ -239,14 +248,14 @@ export class HubDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    const calls = [...this.core.alarm(Date.now()), ...this.arena.expire(Date.now()), ...this.phone.expire(Date.now())]
+    const calls = [...this.core.alarm(Date.now()), ...this.arena.expire(Date.now()), ...this.everyParty((p) => p.expire(Date.now()))]
     if (this.arena.isOpen() && Date.now() >= this.pollAt) await this.poll()
     await this.rearm()
     await this.send(calls)
   }
 
   private async rearm(): Promise<void> {
-    const times = [this.core.nextAlarm(), this.arena.nextExpiry(), this.phone.nextExpiry(), this.arena.isOpen() ? this.pollAt : null].filter((t) => t !== null)
+    const times = [this.core.nextAlarm(), this.arena.nextExpiry(), ...this.everyParty((p) => [p.nextExpiry()]), this.arena.isOpen() ? this.pollAt : null].filter((t) => t !== null)
     const next = times.length ? Math.min(...times) : null
     if (next === null) await this.ctx.storage.deleteAlarm()
     else await this.ctx.storage.setAlarm(next)

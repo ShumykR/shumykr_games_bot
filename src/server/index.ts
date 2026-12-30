@@ -6,7 +6,8 @@ import { MAX_MESSAGE_BYTES, parseCreateRoom, parseFriends, parseInvite } from '.
 import { botInfo, webhook } from './bot'
 import { hubOf, type Env } from './env'
 import { telegramUser } from './initData'
-import { createPhoneRoom } from './PhoneRoomDO'
+import { createPartyRoom } from './PartyRoomDO'
+import type { PartyId } from './PartyInvites'
 import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
@@ -14,11 +15,14 @@ export { HubDO } from './HubDO'
 export { PhoneRoomDO } from './PhoneRoomDO'
 export { QueueDO } from './QueueDO'
 export { RoomDO } from './RoomDO'
+export { SubRoomDO } from './SubRoomDO'
 
 const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
-const PHONE_SOCKET = /^\/api\/phone\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
+/** The games for a company: their rooms, sockets and calls have the same addresses. */
+const PARTY_CALL = /^\/api\/(phone|sub)\/(rooms|invite)$/
+const PARTY_SOCKET = /^\/api\/(phone|sub)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 
 const status = (code: number, text: string) => new Response(text, { status: code })
 
@@ -26,16 +30,16 @@ const status = (code: number, text: string) => new Response(text, { status: code
 async function friends(request: Request, env: Env, url: URL): Promise<Response> {
   if (Number(request.headers.get('content-length') ?? 0) > MAX_MESSAGE_BYTES) return status(413, 'too large')
   const raw = await request.text()
-  const phone = url.pathname === '/api/phone/invite'
+  const party = PARTY_CALL.exec(url.pathname)?.[1] as PartyId | undefined
   const invite = url.pathname === '/api/friends' ? null : parseInvite(raw)
   const body = url.pathname === '/api/friends' ? parseFriends(raw) : invite
-  // A room of the broken phone is made before anyone is called into it.
-  if (!body || (phone && !invite?.code)) return status(400, 'bad request')
+  // A room for a company is made before anyone is called into it.
+  if (!body || (party && !invite?.code)) return status(400, 'bad request')
   const user = env.TELEGRAM_BOT_TOKEN ? await telegramUser(body.tg, env.TELEGRAM_BOT_TOKEN, Date.now()) : null
   if (!user) return status(401, 'unknown player')
   if (invite) {
     const hub = hubOf(env)
-    const invited = phone ? await hub.phoneInvite(user.id, invite.friend, invite.code!, url.origin) : await hub.invite(user.id, invite.friend, invite.code, url.origin)
+    const invited = party ? await hub.partyInvite(party, user.id, invite.friend, invite.code!, url.origin) : await hub.invite(user.id, invite.friend, invite.code, url.origin)
     return invited ? Response.json(invited) : status(404, 'not found')
   }
   // Launch data is as old as the launch: a permission given since then is only known to the app.
@@ -55,11 +59,12 @@ export default {
       return body ? Response.json({ code: await createRoom(env, body.mapId, true) }) : status(400, 'bad request')
     }
 
-    if (url.pathname === '/api/phone/rooms' && request.method === 'POST') return Response.json({ code: await createPhoneRoom(env) })
+    const party = request.method === 'POST' ? PARTY_CALL.exec(url.pathname) : null
+    if (party?.[2] === 'rooms') return Response.json({ code: await createPartyRoom(party[1] === 'phone' ? env.PHONE_ROOMS : env.SUB_ROOMS) })
 
     if (url.pathname === '/api/phone/album' && request.method === 'POST') return sendAlbum(request, env)
 
-    if ((url.pathname === '/api/friends' || url.pathname === '/api/invite' || url.pathname === '/api/phone/invite') && request.method === 'POST') return friends(request, env, url)
+    if (party || ((url.pathname === '/api/friends' || url.pathname === '/api/invite') && request.method === 'POST')) return friends(request, env, url)
 
     if (url.pathname === '/api/telegram/webhook' && request.method === 'POST') return webhook(request, env, url.origin)
     if (url.pathname === '/api/telegram/bot' && request.method === 'GET') {
@@ -73,10 +78,11 @@ export default {
       return found ? Response.json(found, { headers: { 'cache-control': 'no-store' } }) : status(404, 'not found')
     }
 
-    const phone = PHONE_SOCKET.exec(url.pathname)
-    if (phone) {
+    const company = PARTY_SOCKET.exec(url.pathname)
+    if (company) {
       if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return status(426, 'expected a websocket')
-      return env.PHONE_ROOMS.get(env.PHONE_ROOMS.idFromName(phone[1].toUpperCase())).fetch(request)
+      const rooms = company[1] === 'phone' ? env.PHONE_ROOMS : env.SUB_ROOMS
+      return rooms.get(rooms.idFromName(company[2].toUpperCase()) as never).fetch(request)
     }
 
     const room = ROOM_SOCKET.exec(url.pathname)

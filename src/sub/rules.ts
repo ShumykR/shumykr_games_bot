@@ -7,6 +7,8 @@ export const COST: Record<System, number> = { torpedo: 3, sonar: 2, silent: 3 }
 export const RANGE = 4
 export const SILENT_STEPS = 2
 export const TURN_MS = 25 * 1000
+/** The turn is shown for a moment before the clock of the next one starts. */
+export const SHOW_MS = 2500
 /** From this turn on, and every few turns after it, both districts are announced. */
 const DISTRICTS_FROM = 30
 const DISTRICTS_EVERY = 5
@@ -191,6 +193,9 @@ export function resolveTurn(before: SubState, orders: [Order, Order]): { state: 
   state.turn++
   return { state, events }
 }
+
+/** Nobody is left in these boats. */
+export const abandon = (state: SubState, sides: Side[]): SubState => ({ ...state, over: { winner: sides.length === 1 ? ((1 - sides[0]) as Side) : null, abandoned: true } })
 
 /** What a crew may see: its own boat whole, and of the other only what it has heard. */
 export function viewFor(state: SubState, side: Side): SubView {

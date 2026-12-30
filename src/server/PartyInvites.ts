@@ -1,10 +1,10 @@
 /**
- * The invitations to the broken phone that the bot delivers. A room has many seats, so calling one friend leaves
+ * The invitations to a game for a company that the bot delivers. A room has many seats, so calling one friend leaves
  * the calls to the others; blocks and permissions are those of People. Pure and synchronous, like HubCore.
  */
 import { actionButton, appButton, INVITE_MS, KEEP_MS, REPEAT_MS, type Call } from './HubCore'
 import type { People, Store } from './People'
-import type { PhoneReport } from './PhoneRoomCore'
+import type { PartyReport } from './party'
 
 interface Invite {
   from: number
@@ -17,12 +17,28 @@ interface Invite {
   forgetAt: number
 }
 
+/** `keys` and `button` are in stored rooms and in messages people have: never change them. */
+export interface PartyGame {
+  text: (nick: string) => string
+  emoji: string
+  path: string // of a room, before its code
+  keys: { invite: string; pair: string; room: string }
+  button: string // declines
+}
+
+export const PARTY_GAMES = {
+  phone: { text: (nick) => `📞 ${nick} кличе в Зламаний телефон`, emoji: '📞', path: '/phone/r/', keys: { invite: 'pinv:', pair: 'ppair:', room: 'proom:' }, button: 'pn' },
+  sub: { text: (nick) => `⚓ ${nick} кличе в Тихий хід`, emoji: '⚓', path: '/sub/r/', keys: { invite: 'sinv:', pair: 'spair:', room: 'sroom:' }, button: 'sn' },
+} satisfies Record<string, PartyGame>
+export type PartyId = keyof typeof PARTY_GAMES
+
 const STALE = 'запрошення вже неактуальне'
 
-export class PhoneInvites {
+export class PartyInvites {
   constructor(
     private readonly store: Store,
     private readonly people: People,
+    private readonly game: PartyGame,
   ) {}
 
   setOrigin(origin: string): void {
@@ -43,12 +59,12 @@ export class PhoneInvites {
     const inviter = this.people.player(from)
     const blocked = friend.blocked.includes(from)
     const sent = blocked || friend.canWrite // The inviter does not learn of a block.
-    const text = `📞 ${inviter.nick} кличе в Зламаний телефон`
+    const text = this.game.text(inviter.nick)
     this.save({ from, to, code, message: null, text, shown: text, open: true, forgetAt: now + INVITE_MS })
     this.store.put(this.pair(from, to), code)
     if (sent && !blocked) {
-      const url = `${this.store.get<string>('origin') ?? ''}/phone/r/${code}`
-      calls.push({ method: 'sendMessage', body: { chat_id: to, text, reply_markup: { inline_keyboard: [[appButton('📞 Грати', url), actionButton('Не зараз', `pn:${code}`)]] } } })
+      const url = `${this.store.get<string>('origin') ?? ''}${this.game.path}${code}`
+      calls.push({ method: 'sendMessage', body: { chat_id: to, text, reply_markup: { inline_keyboard: [[appButton(`${this.game.emoji} Грати`, url), actionButton('Не зараз', `${this.game.button}:${code}`)]] } } })
     }
     return { calls, sent }
   }
@@ -77,13 +93,13 @@ export class PhoneInvites {
     return invite?.open && invite.from === from ? this.close(invite) : []
   }
 
-  report(r: PhoneReport, now: number): Call[] {
+  report(r: PartyReport, now: number): Call[] {
     for (const who of r.players) {
       const player = this.people.player(who.id)
       if (player.nick !== who.nick || player.avatar !== who.avatar) this.people.save(who.id, { ...player, nick: who.nick, avatar: who.avatar })
     }
-    const key = `proom:${r.code}`
-    const before = this.store.get<{ status: PhoneReport['status'] }>(key)?.status
+    const key = this.game.keys.room + r.code
+    const before = this.store.get<{ status: PartyReport['status'] }>(key)?.status
     this.store.put(key, { status: r.status, forgetAt: now + KEEP_MS })
     if (r.status === 'over' && before !== 'over') {
       // Two seats of one account are one friend.
@@ -102,12 +118,12 @@ export class PhoneInvites {
       this.store.delete(this.key(invite.code, invite.to))
       if (this.store.get<string>(this.pair(invite.from, invite.to)) === invite.code) this.store.delete(this.pair(invite.from, invite.to))
     }
-    for (const [key, room] of this.store.list<{ forgetAt: number }>('proom:')) if (now >= room.forgetAt) this.store.delete(key)
+    for (const [key, room] of this.store.list<{ forgetAt: number }>(this.game.keys.room)) if (now >= room.forgetAt) this.store.delete(key)
     return calls
   }
 
   nextExpiry(): number | null {
-    const times = [...this.invites(), ...this.store.list<{ forgetAt: number }>('proom:').map(([, room]) => room)].map((i) => i.forgetAt)
+    const times = [...this.invites(), ...this.store.list<{ forgetAt: number }>(this.game.keys.room).map(([, room]) => room)].map((i) => i.forgetAt)
     return times.length ? Math.min(...times) : null
   }
 
@@ -123,9 +139,9 @@ export class PhoneInvites {
     return [{ method: 'editMessageText', body: { chat_id: invite.to, message_id: invite.message, text: invite.text, reply_markup: { inline_keyboard: keyboard } } }]
   }
 
-  private invites = () => this.store.list<Invite>('pinv:').map(([, invite]) => invite)
+  private invites = () => this.store.list<Invite>(this.game.keys.invite).map(([, invite]) => invite)
   private find = (code: string, to: number) => this.store.get<Invite>(this.key(code, to))
   private save = (invite: Invite) => this.store.put(this.key(invite.code, invite.to), invite)
-  private key = (code: string, to: number) => `pinv:${code}:${to}`
-  private pair = (from: number, to: number) => `ppair:${from}:${to}`
+  private key = (code: string, to: number) => `${this.game.keys.invite}${code}:${to}`
+  private pair = (from: number, to: number) => `${this.game.keys.pair}${from}:${to}`
 }

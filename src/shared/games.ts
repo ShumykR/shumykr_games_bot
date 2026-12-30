@@ -41,4 +41,14 @@ export const PHONE: Game & { home: { path: string } } = {
   call: { kind: 'page', friend: '/phone/play/', stranger: '/phone' },
 }
 
-export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE]
+export const SUB: Game & { home: { path: string } } = {
+  id: 'sub',
+  name: 'Тихий хід',
+  emoji: '⚓',
+  icon: '/icons/sub.svg',
+  about: { uk: 'Два підводні човни полюють один на одного наосліп', en: 'Two submarines hunt each other blind (in Ukrainian)' },
+  home: { path: '/sub' },
+  call: { kind: 'page', friend: '/sub/play/', stranger: '/sub' },
+}
+
+export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB]

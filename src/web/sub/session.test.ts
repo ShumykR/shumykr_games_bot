@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seededRng } from '../../engine/testRng'
-import { NO_ORDER, TURN_MS } from '../../sub/rules'
+import { NO_ORDER, SHOW_MS, TURN_MS } from '../../sub/rules'
 import { SEA } from '../../sub/sea'
-import { LocalSub, savedMatch, SHOW_MS, type SubUpdate } from './session'
+import { LocalSub, savedMatch, type SubUpdate } from './session'
 
 describe('a match against the computer', () => {
   beforeEach(() => vi.useFakeTimers())

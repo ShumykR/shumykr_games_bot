@@ -60,6 +60,7 @@ describe('the bot', () => {
     expect(button(answer(say('/start abc234'), 'https://game'))).toBe('https://game/r/ABC234')
     expect(button(answer(say('/start ../evil'), 'https://game'))).toBe('https://game/conquest')
     expect(button(answer(say('/start p_ab12cd'), 'https://game'))).toBe('https://game/phone/r/AB12CD')
+    expect(button(answer(say('/start s_ab12cd'), 'https://game'))).toBe('https://game/sub/r/AB12CD')
   })
 
   const friends = Array.from({ length: 8 }, (_, i) => ({ ref: `ref${i}`, nick: `Друг ${i}`, avatar: 0, reachable: true }))
@@ -67,7 +68,7 @@ describe('the bot', () => {
   it('offers every game, up to six friends and a new one, by references only', () => {
     const rows = (answer(say('/start'), 'https://game', friends) as any).reply_markup.inline_keyboard
     expect(rows[0].map((b: any) => b.web_app.url)).toEqual(['https://game/conquest', 'https://shumykr.github.io/head-bash/'])
-    expect(rows[1].map((b: any) => b.web_app.url)).toEqual(['https://game/phone'])
+    expect(rows[1].map((b: any) => b.web_app.url)).toEqual(['https://game/phone', 'https://game/sub'])
     expect(rows.slice(2).map((r: any) => r.map((b: any) => b.callback_data))).toEqual([['f:ref0', 'f:ref1'], ['f:ref2', 'f:ref3'], ['f:ref4', 'f:ref5'], ['fnew']])
     expect(rows[2][0].text).toContain('Друг 0')
   })
@@ -86,9 +87,9 @@ describe('the bot', () => {
     expect(await press('f:ref7')).toEqual({ method: 'answerCallbackQuery', callback_query_id: 'q' })
     expect(calls.at(-1)).toMatchObject(['editMessageText', { chat_id: 7, message_id: 5 }])
     expect(calls.at(-1)[1].text).toContain('Друг 7')
-    expect(targets()).toEqual(['https://game/play/ref7', 'hb:ref7', 'https://game/phone/play/ref7', 'menu'])
+    expect(targets()).toEqual(['https://game/play/ref7', 'hb:ref7', 'https://game/phone/play/ref7', 'https://game/sub/play/ref7', 'menu'])
     await press('fnew')
-    expect(targets()).toEqual(['https://game/new?mode=friend', 'hbnew', 'https://game/phone', 'menu'])
+    expect(targets()).toEqual(['https://game/new?mode=friend', 'hbnew', 'https://game/phone', 'https://game/sub', 'menu'])
     await press('menu')
     expect(targets()).toContain('f:ref0')
     expect(calls).toHaveLength(3)
@@ -96,17 +97,18 @@ describe('the bot', () => {
     expect(calls).toHaveLength(3)
   })
 
-  it('passes a refusal of the broken phone on to the hub', async () => {
+  it('passes a refusal of a game for a company on to the hub', async () => {
     const heard: unknown[] = []
-    const env = { TELEGRAM_BOT_TOKEN: TOKEN, HUB: { idFromName: () => 0, get: () => ({ phoneDecline: async (...a: unknown[]) => (heard.push(a), a[0] === 7) }) } } as unknown as Env
+    const env = { TELEGRAM_BOT_TOKEN: TOKEN, HUB: { idFromName: () => 0, get: () => ({ partyDecline: async (...a: unknown[]) => (heard.push(a), a[1] === 7) }) } } as unknown as Env
     const secret = await webhookSecret(TOKEN)
-    const press = async (id: number) => {
-      const body = JSON.stringify({ callback_query: { id: 'q', from: { id }, data: 'pn:ABC234', message: { message_id: 5 } } })
+    const press = async (id: number, button = 'pn') => {
+      const body = JSON.stringify({ callback_query: { id: 'q', from: { id }, data: `${button}:ABC234`, message: { message_id: 5 } } })
       return (await webhook(new Request('https://game', { method: 'POST', body, headers: { 'x-telegram-bot-api-secret-token': secret } }), env, 'https://game')).json() as any
     }
     expect((await press(7)).text).toBeUndefined()
     expect((await press(8)).text).toBeTruthy()
-    expect(heard).toEqual([[7, 'ABC234'], [8, 'ABC234']])
+    expect((await press(7, 'sn')).text).toBeUndefined()
+    expect(heard).toEqual([['phone', 7, 'ABC234'], ['phone', 8, 'ABC234'], ['sub', 7, 'ABC234']])
   })
 
   it('passes the buttons of invitations and a blocked bot on to the hub', async () => {

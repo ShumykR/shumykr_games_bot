@@ -1,5 +1,5 @@
 /** The tracing paper: the overheard courses make a shape, and the shape is slid over the chart to see where it fits. */
-import { cellAt, col, district, isSea, offset, row, steps } from './sea'
+import { cellAt, col, COLS, district, isSea, offset, row, ROWS, steps } from './sea'
 import { damageAt, RANGE } from './rules'
 import type { Cell, Heard } from './types'
 
@@ -19,6 +19,17 @@ export function traceAt(heard: Heard[], [c, r]: [number, number]): [number, numb
     track.unshift([track[0][0] - dc, track[0][1] - dr])
   }
   return track
+}
+
+/** Where the end of the track goes with what has just been heard. */
+export function advance(fresh: Heard[], [c, r]: [number, number]): [number, number] {
+  for (const h of fresh) {
+    if (h.t !== 'course') continue
+    const [dc, dr] = offset(h.heading)
+    c += dc
+    r += dr
+  }
+  return [Math.max(0, Math.min(COLS - 1, c)), Math.max(0, Math.min(ROWS - 1, r))]
 }
 
 /** Could the place under the finger be right? Says nothing about any other place. */

@@ -9,50 +9,26 @@ import type { Drawing } from '../phone/draw'
 import { allReady, closeStep, createMatch, isOver, put, STEP_MS, taskOf } from '../phone/rules'
 import { MAX_PLAYERS, MIN_PLAYERS, type Match, type Value } from '../phone/types'
 import type { PhoneClientMsg, PhoneErrorCode, PhoneServerMsg, PhoneSnapshot } from '../shared/phoneProtocol'
-import type { Profile } from '../shared/protocol'
+import { EXPIRY_MS, GRACE_MS, PartyCore, type Out, type PartyData, type Seat } from './party'
 
-export const EXPIRY_MS = 60 * 60 * 1000 // unstarted and finished rooms
-export const GRACE_MS = 1500 // a draft sent at the last second still counts
-export const AWAY_MS = 60 * 1000 // gone this briefly, a player is still in: they are sending the link in a chat
+export { AWAY_MS, EXPIRY_MS, GRACE_MS } from './party'
 export const TAKEOVER_MS = 15 * 1000 // a host who has not turned the page for this long has stepped away
 
-export interface PhoneOut {
-  to: number
-  msg: PhoneServerMsg
-}
+export type PhoneOut = Out<PhoneServerMsg>
 
-interface Seat {
-  token: string // secret: identifies the seat, never sent to anyone
-  profile: Profile
-  tgId?: number // verified Telegram account, never sent to anyone
-  online: boolean
-  goneAt?: number // when the player last went offline
-}
-
-export interface PhoneRoomData {
-  code: string
-  seats: Seat[]
+export interface PhoneRoomData extends PartyData {
   phase: PhoneSnapshot['phase']
   match: Match | null
   deadline: number | null // end of the current step
-  expiresAt: number | null // set while not playing
   used: number[] // phrases of the deck already given out
   reveal: { chain: number; count: number; at: number } | null // at: when the last page was opened
-  declined: string[]
-}
-
-export interface PhoneReport {
-  code: string
-  status: 'waiting' | 'playing' | 'over'
-  full: boolean
-  players: { id: number; nick: string; avatar: number }[]
 }
 
 const STATUS = { lobby: 'waiting', play: 'playing', reveal: 'over' } as const
 const errorTo = (to: number, code: PhoneErrorCode): PhoneOut => ({ to, msg: { t: 'error', code } })
 
-export class PhoneRoomCore {
-  private constructor(private readonly d: PhoneRoomData) {}
+export class PhoneRoomCore extends PartyCore<PhoneClientMsg, PhoneServerMsg, Seat, PhoneRoomData> {
+  protected readonly maxPlayers = MAX_PLAYERS
 
   static create(code: string, now: number): PhoneRoomCore {
     return new PhoneRoomCore({ code, seats: [], phase: 'lobby', match: null, deadline: null, expiresAt: now + EXPIRY_MS, used: [], reveal: null, declined: [] })
@@ -62,74 +38,16 @@ export class PhoneRoomCore {
     return new PhoneRoomCore(structuredClone(data))
   }
 
-  toJSON(): PhoneRoomData {
-    return this.d
-  }
-
-  expired(now: number): boolean {
-    return this.d.expiresAt !== null && now >= this.d.expiresAt
-  }
-
-  /** When `alarm` next has something to do. */
   nextAlarm(): number {
     return this.d.deadline !== null ? this.d.deadline + GRACE_MS : this.d.expiresAt!
   }
 
-  seatOf(token: string): number | null {
-    const seat = this.d.seats.findIndex((s) => s.token === token)
-    return seat < 0 ? null : seat
+  protected status() {
+    return STATUS[this.d.phase]
   }
 
-  report(): PhoneReport {
-    const { code, phase, seats } = this.d
-    const players = seats.flatMap((s) => (s.tgId ? [{ id: s.tgId, ...s.profile }] : []))
-    return { code, status: STATUS[phase], full: seats.length >= MAX_PLAYERS, players }
-  }
-
-  /** Seats a new token, or returns its seat on reconnect. */
-  join(token: string, profile: Profile, now: number, tgId?: number | null): { seat: number; out: PhoneOut[] } | { seat: null; error: 'full' | 'started'; out: PhoneOut[] } {
-    const { d } = this
-    let seat = this.seatOf(token)
-    // The same player on another device takes their own seat over.
-    if (seat === null && tgId) {
-      const found = d.seats.findIndex((s) => s.tgId === tgId)
-      if (found >= 0) seat = found
-    }
-    if (seat === null) {
-      if (d.phase !== 'lobby') return { seat: null, error: 'started', out: [] }
-      if (d.seats.length >= MAX_PLAYERS) return { seat: null, error: 'full', out: [] }
-      seat = d.seats.length
-    }
-    // A later connection may come without launch data, or with data too old to trust.
-    const account = tgId ?? d.seats[seat]?.tgId
-    // Whoever has come after all has not declined.
-    d.declined = d.declined.filter((nick) => nick !== profile.nick)
-    d.seats[seat] = { token, profile, online: true, ...(account === undefined ? {} : { tgId: account }) }
-    return { seat, out: [...this.broadcast(now), ...this.replay(seat)] }
-  }
-
-  disconnect(seat: number, now: number): PhoneOut[] {
-    if (!this.d.seats[seat]?.online) return []
-    this.d.seats[seat].online = false
-    this.d.seats[seat].goneAt = now
-    return this.broadcast(now)
-  }
-
-  /** Restores the online flags after a restart, without telling anyone. */
-  setOnline(seat: number, online: boolean): void {
-    this.d.seats[seat].online = online
-  }
-
-  /** An invited friend cannot play now. */
-  setDeclined(nick: string, now: number): PhoneOut[] {
-    if (!this.d.declined.includes(nick)) this.d.declined.push(nick)
-    return this.broadcast(now)
-  }
-
-  /** The friend is called again. */
-  clearDeclined(nick: string, now: number): PhoneOut[] {
-    this.d.declined = this.d.declined.filter((n) => n !== nick)
-    return this.broadcast(now)
+  protected place() {
+    return {}
   }
 
   handle(seat: number, msg: PhoneClientMsg, now: number, rng: Rng): PhoneOut[] {
@@ -158,14 +76,6 @@ export class PhoneRoomCore {
     }
   }
 
-  alarm(now: number, rng: Rng): { out: PhoneOut[]; expired: boolean } {
-    return { out: this.tick(now, rng), expired: this.expired(now) }
-  }
-
-  private host(): number {
-    return Math.max(0, this.d.seats.findIndex((s) => s.online))
-  }
-
   private phrases(rng: Rng): () => string {
     return () => {
       const taken = takePhrase(this.d.used, rng)
@@ -178,7 +88,7 @@ export class PhoneRoomCore {
     const { d } = this
     if (d.phase !== 'lobby' || seat !== this.host()) return []
     if (d.seats.filter((s) => s.online).length < MIN_PLAYERS) return [errorTo(seat, 'alone')]
-    const present = d.seats.filter((s) => s.online || now - (s.goneAt ?? 0) < AWAY_MS)
+    const present = this.present(now)
     d.seats = present
     d.match = createMatch(present.length, this.phrases(rng))
     d.phase = 'play'
@@ -219,7 +129,7 @@ export class PhoneRoomCore {
   }
 
   /** Ends the current step if its time is up. */
-  private tick(now: number, rng: Rng): PhoneOut[] {
+  protected tick(now: number, rng: Rng): PhoneOut[] {
     const { d } = this
     return d.deadline !== null && now >= d.deadline + GRACE_MS ? this.advance(now, rng) : []
   }
@@ -250,7 +160,7 @@ export class PhoneRoomCore {
   }
 
   /** Everything opened of the current chain, for a player who has just come. */
-  private replay(to: number): PhoneOut[] {
+  protected replay(to: number): PhoneOut[] {
     if (this.d.phase !== 'reveal') return []
     return Array.from({ length: this.d.reveal!.count }, (_, i) => ({ to, msg: this.entry(i) }))
   }
@@ -272,7 +182,7 @@ export class PhoneRoomCore {
     }
   }
 
-  private broadcast(now: number): PhoneOut[] {
+  protected broadcast(now: number): PhoneOut[] {
     return this.d.seats.map((_, to) => ({ to, msg: { t: 'room', room: this.snapshot(to, now) } }))
   }
 }

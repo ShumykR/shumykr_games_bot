@@ -1,8 +1,9 @@
 /** Helpers for hibernatable WebSockets. */
 import type { PhoneServerMsg } from '../shared/phoneProtocol'
 import type { QueueMsg, ServerMsg } from '../shared/protocol'
+import type { SubServerMsg } from '../shared/subProtocol'
 
-export function send(ws: WebSocket, msg: ServerMsg | QueueMsg | PhoneServerMsg): void {
+export function send(ws: WebSocket, msg: ServerMsg | QueueMsg | PhoneServerMsg | SubServerMsg): void {
   try {
     ws.send(JSON.stringify(msg))
   } catch {

@@ -58,7 +58,7 @@ export interface SubState {
   turn: number // the one being played, from 1
   boats: [Boat, Boat]
   shots: Shot[]
-  over: { winner: Side | null } | null
+  over: { winner: Side | null; abandoned?: true } | null // abandoned: a boat was left by its crew
 }
 
 export type SubEvent =

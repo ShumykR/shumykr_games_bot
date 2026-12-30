@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
 import { INVITE_MS, REPEAT_MS, type Call } from './HubCore'
 import { People } from './People'
-import { PhoneInvites } from './PhoneInvites'
-import type { PhoneReport } from './PhoneRoomCore'
+import type { PartyReport } from './party'
+import { PARTY_GAMES, PartyInvites } from './PartyInvites'
 import { memory } from './testStore'
 
 const T0 = 1_000_000
@@ -12,7 +12,7 @@ const BOB = 5_000_000_002
 const EVE = 5_000_000_003
 
 const who = (id: number, nick: string) => ({ id, nick, avatar: 1 })
-const room = (over: Partial<PhoneReport> = {}): PhoneReport => ({ code: 'ABC234', status: 'waiting', full: false, players: [who(ANN, 'Анна')], ...over })
+const room = (over: Partial<PartyReport> = {}): PartyReport => ({ code: 'ABC234', status: 'waiting', full: false, players: [who(ANN, 'Анна')], ...over })
 
 /** Ann knows Bob and Eve, and everyone lets the bot write. */
 function hub() {
@@ -23,12 +23,12 @@ function hub() {
   people.save(BOB, { ...people.player(BOB), nick: 'Богдан' })
   people.befriend(ANN, BOB, T0)
   people.befriend(ANN, EVE, T0)
-  const invites = new PhoneInvites(store, people)
+  const invites = new PartyInvites(store, people, PARTY_GAMES.phone)
   invites.setOrigin('https://game')
-  return { invites, people }
+  return { invites, people, store }
 }
 /** Invites, and Telegram delivers it as `message`. */
-function call(invites: PhoneInvites, to: number, message: number, code = 'ABC234', now = T0) {
+function call(invites: PartyInvites, to: number, message: number, code = 'ABC234', now = T0) {
   const made = invites.invite(ANN, to, code, now)
   invites.delivered(code, to, message, false)
   return made
@@ -137,5 +137,17 @@ describe('invitations to the broken phone', () => {
     expect(invites.expire(T0 + INVITE_MS - 1)).toEqual([])
     expect(invites.expire(T0 + INVITE_MS)).toHaveLength(1)
     expect(invites.nextExpiry()).toBeNull()
+  })
+
+  it('of two games live apart in one hub, each with its own button and address', () => {
+    const { invites, people, store } = hub()
+    const subs = new PartyInvites(store, people, PARTY_GAMES.sub)
+    call(invites, BOB, 1)
+    const { calls } = call(subs, BOB, 2)
+    expect(calls[0].body.text).toBe('⚓ Анна кличе в Тихий хід')
+    expect(buttons(calls[0])[0].web_app.url).toBe('https://game/sub/r/ABC234')
+    expect(buttons(calls[0])[1].callback_data).toBe('sn:ABC234')
+    expect(subs.report(room({ status: 'playing' }), T0 + 1).map((c) => c.body.message_id)).toEqual([2])
+    expect(invites.withdraw(ANN, BOB).map((c) => c.body.message_id)).toEqual([1])
   })
 })
