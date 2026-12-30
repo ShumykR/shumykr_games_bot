@@ -122,6 +122,17 @@
 .sub-hit span { font-weight: 700; font-size: 21px; color: #fff; background: #3a120acc; padding: 3px 12px; border-radius: 4px; }
 @keyframes sub-hit { 0% { opacity: 0; } 6%, 70% { opacity: 1; } to { opacity: 0; } }
 
+.sub-finale { position: fixed; inset: 0; z-index: 5; width: 100%; max-width: none !important; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 460px); justify-content: center; gap: 12px; text-align: center; padding: calc(40px + var(--safe-top)) max(18px, var(--safe-right)) calc(14px + var(--safe-bottom)) max(18px, var(--safe-left)); background: linear-gradient(#1d5a63, #0b2c37 38%, #03090d); animation: sub-in 0.5s ease-out both; }
+.sub-finale h2 { font: 800 clamp(54px, 18vw, 84px)/0.88 var(--s-head); text-transform: uppercase; color: #ff8f78; }
+.sub-finale.won h2 { color: #f1ead6; }
+.sub-finale p { font-size: 19px; }
+.sub-depth { position: relative; overflow: hidden; }
+.sub-depth img { position: absolute; left: 6%; top: 60%; width: 88%; transform: rotate(24deg); filter: brightness(0.6); }
+.sub-depth i { position: absolute; top: 62%; width: 9px; height: 9px; border: 2px solid #b9d6d8; border-radius: 50%; opacity: 0; }
+.sub-finale.won img { top: 30%; transform: none; filter: none; }
+@keyframes sub-in { from { opacity: 0; } }
+@keyframes sub-sink { from { top: 0; transform: rotate(0); filter: brightness(1.1); } 30% { transform: rotate(13deg); } }
+@keyframes sub-bubble { from { opacity: 0.9; transform: translateY(0) scale(0.6); } to { opacity: 0; transform: translateY(-190px) scale(1.5); } }
 .sub-debrief .sub-panel { display: grid; gap: 10px; align-self: start; padding-top: 12px; }
 .sub-debrief h1 { font-size: 30px; }
 .sub-debrief label { display: grid; font-size: 17px; }
@@ -151,11 +162,15 @@
 .sub-rules h3 { font: 800 21px/1.1 var(--s-head); color: #e9cf9c; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .sub-finale:not(.won) img { animation: sub-sink 4.5s ease-in both; }
+  .sub-finale.won img { animation: sub-bob 6s ease-in-out infinite alternate; }
+  .sub-depth i { animation: sub-bubble 2.8s ease-out infinite both; }
   .sub-start img { animation: sub-bob 6s ease-in-out infinite alternate; }
   @keyframes sub-bob { to { transform: translate(6px, 7px); } }
 }
 @media (prefers-reduced-motion: reduce) {
   .sub-boat { transition: none; }
+  .sub-finale { animation: none; }
   .sub-wake, .sub-ping { display: none; }
   .sub-blast { animation: none; opacity: 0.5; }
   .sub-flash { display: none; }

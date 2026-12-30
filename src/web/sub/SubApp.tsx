@@ -111,18 +111,11 @@ function Playing({ session, onAgain, onLeave, onRules }: { session: LocalSub; on
       session.stop()
     }
   }, [session])
-  const over = !!update?.view?.over
-  // The last blast is seen on the chart first.
-  useEffect(() => {
-    if (!over) return
-    const timer = setTimeout(() => setEnded(true), 2000)
-    return () => clearTimeout(timer)
-  }, [over])
   if (!update) return null
   const open = () => setMenu(true)
   return (
     <>
-      {!update.view ? <Placing onPlace={(cell) => session.place(cell)} onMenu={open} /> : ended ? <Debrief view={update.view} onAgain={onAgain} onLeave={onLeave} /> : <Match {...update} view={update.view} session={session} onMenu={open} />}
+      {!update.view ? <Placing onPlace={(cell) => session.place(cell)} onMenu={open} /> : ended ? <Debrief view={update.view} onAgain={onAgain} onLeave={onLeave} /> : <Match {...update} view={update.view} session={session} onMenu={open} onEnd={() => setEnded(true)} />}
       {menu && <Menu onClose={() => setMenu(false)} onRules={onRules} onLeave={onLeave} />}
     </>
   )

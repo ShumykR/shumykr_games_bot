@@ -1007,16 +1007,21 @@ async function submarines() {
   assert.equal(await turnNow(), 2, 'the same turn after a reload')
   await context.setOffline(true)
   const played = async () => {
-    for (let i = 0; i < 150 && !(await page.getByTestId('sub-debrief').count()); i++) {
-      // The last turn leaves the match on screen for a moment, and then the buttons go.
+    for (let i = 0; i < 150 && !(await page.getByTestId('sub-finale').count()); i++) {
+      // After the last blow the buttons are off, and the blast gives way to the end.
       await turn().catch(() => page.waitForTimeout(300))
     }
   }
   page.setDefaultTimeout(2500)
   await played()
   page.setDefaultTimeout(15000)
+  await screen(page, 'sub-finale')
+  assert.match(await page.getByTestId('sub-finale').innerText(), /потоплено|на дні/i, 'the end is told')
+  assert.match(await page.getByTestId('sub-say').textContent(), /Торпеда ворога|влучання|Зачепи/, 'the last blow is told')
+  await shot(page, '42-sub-finale')
+  await page.getByTestId('sub-to-debrief').click()
   await screen(page, 'sub-debrief')
-  await shot(page, '42-sub-debrief')
+  await shot(page, '43-sub-debrief')
   await page.getByTestId('sub-again').click()
   await screen(page, 'sub-place')
   await context.setOffline(false)

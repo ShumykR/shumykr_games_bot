@@ -37,6 +37,11 @@ export const sound = {
   ping: () => tone(1150, 900, 1.2, 0.12),
   touched: () => tone(700, 600, 0.9, 0.08),
   overheard: () => tone(520, 480, 0.18, 0.05, 'sine', 0.35),
+  sinking: () => {
+    tone(150, 40, 3, 0.2, 'triangle')
+    tone(410, 95, 2.2, 0.06, 'sawtooth', 0.5)
+  },
+  won: () => [392, 523, 659].forEach((note, i) => tone(note, note, 0.7, 0.1, 'triangle', i * 0.18)),
   blast: (hit: boolean) => {
     tone(110, 28, 1.1, hit ? 0.45 : 0.2, 'sawtooth', 0.5)
     if (hit) navigator.vibrate?.(160)

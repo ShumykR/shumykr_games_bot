@@ -93,6 +93,27 @@ function Hit({ events, side, onDone }: { events: SubEvent[]; side: number; onDon
   )
 }
 
+/** The end of a match. It stays until the player goes on to the debrief. */
+function Finale({ view, onDone }: { view: SubView; onDone: () => void }) {
+  const { winner } = view.over!
+  const won = winner === view.side
+  useEffect(() => (won ? sound.won() : sound.sinking()), [])
+  const last = view.shots.filter((s) => s.turn === view.turn && (s.damage[0] || s.damage[1])).map((s) => cellName(s.cell))
+  return (
+    <div className={`sub-finale${won ? ' won' : ''}`} role="dialog" aria-modal="true" aria-label={won ? T.won : winner === null ? T.draw : T.lost} data-testid="sub-finale">
+      <h2>{won ? T.won : winner === null ? T.draw : T.lost}</h2>
+      <div className="sub-depth" aria-hidden="true">
+        <img src={boat} alt="" />
+        {!won && Array.from({ length: 9 }, (_, i) => <i key={i} style={{ left: `${28 + ((i * 37) % 46)}%`, animationDelay: `${i * 0.33}s` }} />)}
+      </div>
+      <p>{T.lastShot(view.turn, last)}</p>
+      <button type="button" className="sub-ready" data-testid="sub-to-debrief" onClick={onDone}>
+        {T.toDebrief}
+      </button>
+    </div>
+  )
+}
+
 /** Where to begin: chosen on the chart, unseen by the other. */
 export function Placing({ onPlace, onMenu }: { onPlace: (cell: Cell) => void; onMenu: () => void }) {
   const [cell, setCell] = useState<Cell | null>(null)
@@ -138,9 +159,10 @@ interface Props extends SubUpdate {
   view: SubView
   session: SubSession
   onMenu: () => void
+  onEnd: () => void
 }
 
-export function Match({ view, events, endsAt, session, onMenu }: Props) {
+export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
   const { me, foe, turn, side } = view
   const [plan, setPlan] = useState<Plan>(EMPTY)
   const [tab, setTab] = useState<'bridge' | 'engine'>('bridge')
@@ -149,12 +171,15 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
   const [old, setOld] = useState<Point[]>([])
   const [say, setSay] = useState('')
   const [hit, setHit] = useState(false)
+  const [finale, setFinale] = useState(false)
+  const over = view.over !== null
   const [learning] = useState(() => read('sub.learnt') !== '1')
   const heardBefore = useRef(foe.heard.length)
   const wasAt = useRef(me.cell)
   const [shotFrom, setShotFrom] = useState(me.cell)
   const drag = useRef<{ from: Point; guess: Point } | null>(null)
 
+  // The last turn keeps its number, so the end of the match counts as news too.
   // A new turn: the pencil follows what was heard, and the plan starts empty.
   useEffect(() => {
     let at = guess
@@ -169,14 +194,16 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
     drag.current = null
     setShotFrom(wasAt.current)
     wasAt.current = me.cell
-    const hint = learning ? T.hints[turn - 1] : undefined
-    const stuck = HEADINGS.every((h) => !mayMove(me, { t: 'course', heading: h })) ? T.noWay : ''
+    const hint = learning && !over ? T.hints[turn - 1] : undefined
+    const stuck = !over && HEADINGS.every((h) => !mayMove(me, { t: 'course', heading: h })) ? T.noWay : ''
     const said = [news(events, side), stuck].filter(Boolean).join(' ')
     setSay(said || hint || T.pickCourse)
     if (learning && turn > 3) write('sub.learnt', '1')
     if (events.length) {
       const damaged = events.some((e) => e.t === 'torpedo' && (e.damage[0] || e.damage[1]))
       setHit(damaged)
+      setHelp(false)
+      if (over && !damaged) setFinale(true)
       if (events.some((e) => e.t === 'torpedo')) sound.blast(damaged)
       for (const e of events) if (e.t === 'sonar') e.by === side ? sound.ping() : sound.touched()
       sound.engine()
@@ -185,7 +212,7 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
     if (!said || !hint) return
     const timer = setTimeout(() => setSay(hint), 4000)
     return () => clearTimeout(timer)
-  }, [turn])
+  }, [turn, over])
 
   const change = (part: Partial<Plan>) => {
     const next = { ...plan, ...part }
@@ -284,7 +311,7 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
             </g>
           </g>
         )}
-        <g key={turn}>{<Effects events={events} from={shotFrom} side={side} />}</g>
+        <g key={`${turn}${over}`}>{<Effects events={events} from={shotFrom} side={side} />}</g>
       </Chart>
       <p className="sub-say" aria-live="polite" data-testid="sub-say">
         {tab === 'engine' ? engineLead(me) : say}
@@ -298,12 +325,13 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
         <button type="button" className={`sub-tab${plan.move?.t === 'surface' ? ' on' : ''}`} data-system="surface" aria-pressed={plan.move?.t === 'surface'} onClick={surface}>
           {T.surface}
         </button>
-        <button type="button" className="sub-ready" data-testid="sub-ready" disabled={!plan.move || plan.aiming} onClick={() => session.put(plan, true)}>
+        <button type="button" className="sub-ready" data-testid="sub-ready" disabled={!plan.move || plan.aiming || over} onClick={() => session.put(plan, true)}>
           {label}
         </button>
       </footer>
       {help && <EngineHelp onClose={closeHelp} />}
-      {hit && <Hit key={turn} events={events} side={side} onDone={() => setHit(false)} />}
+      {hit && <Hit key={`${turn}${over}`} events={events} side={side} onDone={() => (setHit(false), setFinale(over))} />}
+      {finale && <Finale view={view} onDone={onEnd} />}
     </main>
   )
 }

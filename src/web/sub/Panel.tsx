@@ -93,7 +93,7 @@ export function engineLead(boat: Boat): string {
   const { owed } = boat
   const last = HEADINGS.flatMap((h) => SYSTEMS.filter((s) => mends(boat, s, h)).map((s) => ({ s, h, pipe: pipeOf(s, h) })))
   const here = last.find((v) => v.h === owed)
-  if (here) return T.lastHere(here.s, here.pipe)
+  if (here) return `${T.engineShort(here.h)} ${T.lastHere(here.s, here.pipe)}`
   const lead = owed !== null && !valvesLeft(boat).length ? T.engineFull(owed) : last.length && owed !== null ? T.engineShort(owed) : T.engineLead(owed)
   return last.length ? `${lead} ${T.lastThere(last[0].s, last[0].h, last[0].pipe)}` : lead
 }
