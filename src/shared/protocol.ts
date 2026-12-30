@@ -1,10 +1,12 @@
 /** The wire contract between the web client and the server. */
 import type { Action, GameEvent, GameView, MapId, PlayerId } from '../engine'
 
-export interface Profile { nick: string; avatar: number } // nick 1..16 after trim, avatar 0..11
+export interface Profile { nick: string; avatar: number; photo?: string } // nick 1..16 after trim, avatar 0..11; photo: address of the one in Telegram, set only by the server
+/** What a player says of themselves. drawn: they want the drawing, not their photo. */
+export interface OwnProfile extends Profile { drawn?: true }
 export type Emote = 'hi' | 'gg' | 'wow' | 'think' | 'laugh' | 'cry'
 export type ClientMsg =
-  | { t: 'hello'; token: string; profile: Profile; tg?: string } // tg: signed launch data of a Telegram Mini App
+  | { t: 'hello'; token: string; profile: OwnProfile; tg?: string } // tg: signed launch data of a Telegram Mini App
   | { t: 'action'; version: number; action: Action } // version must equal the room's, else error 'stale'
   | { t: 'emote'; emote: Emote } | { t: 'rematch' }
   | { t: 'leave' } // gives the seat up, before the game has started

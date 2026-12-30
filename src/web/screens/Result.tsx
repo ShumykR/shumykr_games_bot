@@ -55,7 +55,7 @@ export function Result({ room, view, tallies, partial, online, rematch, onExit }
               <td />
               {seats.map((seat) => (
                 <th key={seat} className={`p${seat}${view.winner === seat ? ' winner' : ''}`} scope="col">
-                  <Avatar index={room.players[seat]?.avatar ?? 0} size={48} />
+                  <Avatar index={room.players[seat]?.avatar ?? 0} photo={room.players[seat]?.photo} size={48} />
                   <span className="nick">
                     <span className="marker" />
                     <span>{room.players[seat]?.nick}</span>

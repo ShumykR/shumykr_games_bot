@@ -47,6 +47,15 @@ describe('storage', () => {
     expect(loadProfile(names)).toEqual(profile)
   })
 
+  it('puts the name from Telegram over a generated nick, but not over a chosen one', async () => {
+    vi.stubGlobal('localStorage', memory())
+    const s = await load()
+    s.saveProfile({ nick: 'Лис 42', avatar: 3 })
+    expect(s.loadProfile(['x'], 'Оля')).toEqual({ nick: 'Оля', avatar: 3 })
+    s.saveProfile({ nick: 'Лисиця', avatar: 3, drawn: true, photo: 'https://t.me/x.jpg' })
+    expect(s.loadProfile(['x'], 'Оля')).toEqual({ nick: 'Лисиця', avatar: 3, drawn: true })
+  })
+
   it('remembers joined rooms and the one to resume', async () => {
     vi.stubGlobal('localStorage', memory())
     const s = await load()

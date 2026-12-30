@@ -415,6 +415,7 @@ async function queue() {
 /** Opens the game as Telegram does, with a stand-in for its script. */
 async function telegramPhone(name, user, startParam, path = '/') {
   const p = await phone(name)
+  await p.page.route('https://t.me/i/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#d33"/></svg>' }))
   await p.page.route('https://telegram.org/js/**', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
@@ -500,6 +501,7 @@ async function telegram() {
   await calls(start, hook)
   await headBash(start, hook)
   await phoneCalls(start, hook)
+  await submarineCalls(start, hook)
 }
 
 /** Olya (11) meets Petro (13) in Head Bash, then calls him by one tap. */
@@ -1029,6 +1031,221 @@ async function submarines() {
   step('submarines: a match against the computer, a reload, no network')
 }
 
+/** Where the boat of this phone is, as [column, row]. */
+const boatAt = (page) =>
+  page.evaluate(() => /translate\(([\d.]+)px, ([\d.]+)px\)/.exec(document.querySelector('[data-testid=sub-chart] .sub-boat').style.transform).slice(1).map((v) => (Number(v) - 15) / 30))
+const tapSea = async (page, [c, r]) => {
+  const box = await page.getByTestId('sub-chart').boundingBox()
+  await page.mouse.click(box.x + (box.width * (c + 0.5)) / 12, box.y + (box.height * (r + 0.5)) / 10)
+}
+const subTurn = (page) => page.evaluate(() => Number(document.querySelector('[data-testid=sub-match]')?.dataset.turn ?? 0))
+const SMALL = { viewport: { width: 360, height: 640 } }
+const fitsScreen = async (page, selector) => {
+  for (const button of await page.locator(selector).all()) {
+    const box = await button.boundingBox()
+    assert.ok(box.width >= 43.9 && box.height >= 39.9 && box.x >= 0 && box.x + box.width <= 360.1 && box.y + box.height <= 640.1, `fits: ${await button.innerText()} ${JSON.stringify(box)}`)
+  }
+}
+
+/** Two phones in their own boats, to the end and back to the lobby. */
+async function submarineDuel() {
+  const a = await phone('SA', SMALL)
+  const b = await phone('SB', SMALL)
+  await a.page.goto('/sub')
+  await a.page.getByTestId('sub-friends').click()
+  await screen(a.page, 'sub-lobby')
+  assert.ok(await a.page.getByTestId('sub-begin').isDisabled(), 'not alone')
+  await b.page.goto(await a.page.getByTestId('sub-invite-link').inputValue())
+  await screen(b.page, 'sub-invited')
+  await shot(b.page, '44-sub-invited')
+  await b.page.getByTestId('sub-join').click()
+  await screen(b.page, 'sub-lobby')
+  await until('both boats have a crew', async () => (await a.page.locator('.sub-mate').count()) === 2)
+  await shot(a.page, '45-sub-lobby')
+  await a.page.getByTestId('sub-begin').click()
+  for (const [page, at] of [[a.page, [4, 7]], [b.page, [7, 7]]]) {
+    await screen(page, 'sub-place')
+    await tapSea(page, at)
+    if (page === a.page) await shot(page, '46-sub-place')
+    await page.locator('.sub-match footer .sub-ready').click()
+  }
+  const pages = [a.page, b.page]
+  for (const page of pages) await screen(page, 'sub-match')
+  const headings = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+  let reloaded = false
+  for (let n = 0; n < 40 && !(await a.page.getByTestId('sub-finale').count()); n++) {
+    const now = await subTurn(a.page)
+    for (const page of pages) {
+      const hit = page.locator('.sub-hit')
+      if (await hit.count()) await hit.click({ timeout: 2000 }).catch(() => {})
+    }
+    if (await a.page.getByTestId('sub-finale').count()) break
+    const cells = await Promise.all(pages.map(boatAt))
+    const far = ([x, y], [u, v]) => Math.abs(x - u) + Math.abs(y - v)
+    const torpedo = a.page.locator('[data-system=torpedo]')
+    const near = Math.max(Math.abs(cells[0][0] - cells[1][0]), Math.abs(cells[0][1] - cells[1][1])) < 2
+    if (!near && far(...cells) <= 4 && (await torpedo.isEnabled())) {
+      await torpedo.click()
+      await tapSea(a.page, cells[1])
+    }
+    for (const [i, page] of pages.entries()) {
+      const open = await page.locator('.sub-compass g[role=button]').evaluateAll((all) => all.flatMap((g, h) => (g.getAttribute('aria-disabled') === 'false' ? [h] : [])))
+      const after = (h) => Math.abs(far([cells[i][0] + headings[h][0], cells[i][1] + headings[h][1]], cells[1 - i]) - 3)
+      if (open.length) await page.locator('.sub-compass g[role=button]').nth(open.sort((x, y) => after(x) - after(y))[0]).click()
+      else await page.locator('.sub-match [data-system=surface]').click()
+    }
+    if (now === 2 && !reloaded) {
+      // What was chosen is still there after a reload.
+      reloaded = true
+      await b.page.reload()
+      await screen(b.page, 'sub-match')
+      await until('the course is kept', async () => (await b.page.locator('.sub-compass [aria-pressed=true], .sub-tab.on').count()) === 1)
+    }
+    await a.page.getByTestId('sub-ready').click()
+    await b.page.getByTestId('sub-ready').click()
+    await until('the turn is played', async () => (await subTurn(a.page)) > now || (await a.page.locator('.sub-hit, .sub-finale').count()) > 0)
+  }
+  for (const page of pages) await screen(page, 'sub-finale')
+  assert.match(await a.page.getByTestId('sub-finale').innerText(), /Ворог на дні/i)
+  assert.match(await b.page.getByTestId('sub-finale').innerText(), /потоплено/i)
+  for (const page of pages) {
+    await page.getByTestId('sub-to-debrief').click()
+    await screen(page, 'sub-debrief')
+  }
+  await shot(b.page, '47-sub-debrief')
+  await a.page.getByTestId('sub-again').click()
+  await screen(a.page, 'sub-lobby')
+  await screen(b.page, 'sub-debrief')
+  await b.page.getByTestId('sub-again').click()
+  await screen(b.page, 'sub-lobby')
+  await a.context.close()
+  await b.context.close()
+  step('submarines by link: two boats to the end, a reload, the lobby again')
+}
+
+/** Four phones, two in a boat, each with their own instruments. */
+async function submarineCrews() {
+  const crew = []
+  for (const name of ['SC', 'SD', 'SE', 'SF']) crew.push(await phone(name, SMALL))
+  const pages = crew.map((p) => p.page)
+  await pages[0].goto('/sub')
+  await pages[0].getByTestId('sub-friends').click()
+  await screen(pages[0], 'sub-lobby')
+  for (const page of pages.slice(1)) {
+    await page.goto(await pages[0].getByTestId('sub-invite-link').inputValue())
+    await page.getByTestId('sub-join').click()
+    await screen(page, 'sub-lobby')
+  }
+  const mates = (page, side) => page.getByTestId(`sub-crew-${side}`).locator('.sub-mate')
+  await until('two in each boat', async () => (await mates(pages[0], 0).count()) === 2 && (await mates(pages[0], 1).count()) === 2)
+  await shot(pages[0], '48-sub-lobby-four')
+  // The first and the third are in one boat, and change posts.
+  await mates(pages[0], 0).getByRole('button').click()
+  await until('the posts are changed', async () => /ви/.test(await mates(pages[2], 0).first().innerText()))
+  await fitsScreen(pages[0], '.sub-lobby footer button')
+  await pages[0].getByTestId('sub-begin').click()
+  const [captain, radio, enemy, enemyRadio] = [pages[2], pages[0], pages[1], pages[3]]
+  await screen(radio, 'sub-place')
+  await shot(radio, '49-sub-place-crew')
+  assert.ok(await radio.locator('.sub-match footer .sub-ready').isDisabled(), 'the captain chooses')
+  for (const page of [captain, enemy]) {
+    await tapSea(page, page === captain ? [4, 7] : [8, 7])
+    await page.locator('.sub-match footer .sub-ready').click()
+  }
+  for (const page of pages) await screen(page, 'sub-match')
+  assert.equal(await radio.locator('.sub-compass g[aria-disabled=false]').count(), 0, 'the course is the captain’s')
+  await captain.locator('.sub-compass g[aria-disabled=false]').first().click()
+  await until('the mate sees the course', async () => (await radio.locator('.sub-compass [aria-pressed=true]').count()) === 1)
+  await radio.getByTestId('sub-flag').click()
+  await screen(radio, 'sub-signals')
+  await shot(radio, '50-sub-signals')
+  await radio.locator('[data-signal=there1]').click()
+  await until('the captain hears the signal', async () => /Туди/.test(await captain.getByTestId('sub-say').innerText()))
+  await radio.getByTestId('sub-flag').click()
+  await radio.getByTestId('sub-mark').click()
+  await tapSea(radio, [9, 7])
+  await until('the captain sees the mark', async () => (await captain.locator('.sub-pin').count()) === 1)
+  assert.equal(await enemy.locator('.sub-pin').count(), 0, 'the enemy does not')
+  await shot(captain, '51-sub-captain')
+  await fitsScreen(captain, '.sub-match button')
+  await captain.getByTestId('sub-ready').click()
+  await until('the captain waits by name', async () => /Чекаємо/.test(await captain.getByTestId('sub-say').innerText()))
+  await enemy.locator('.sub-compass g[aria-disabled=false]').first().click()
+  for (const page of [radio, enemy, enemyRadio]) await page.getByTestId('sub-ready').click()
+  await until('the turn is played', async () => (await subTurn(captain)) === 2)
+  assert.equal(await captain.locator('.sub-pin').count(), 0, 'a mark is for one turn')
+  await shot(radio, '52-sub-radio')
+
+  // The captain vanishes: from the next turn the radio operator steers too.
+  await crew[2].context.setOffline(true)
+  await captain.close()
+  await enemy.locator('.sub-compass g[aria-disabled=false]').first().click()
+  for (const page of [radio, enemy, enemyRadio]) await page.getByTestId('sub-ready').click()
+  await until('nobody waits for the captain', async () => (await subTurn(radio)) === 3)
+  assert.ok((await radio.locator('.sub-compass g[aria-disabled=false]').count()) > 0, 'the mate steers')
+  for (const p of crew) await p.context.close()
+  step('submarines by crews: posts, signals, a mark, a captain who vanishes')
+}
+
+/** Katya (21) and Yurko (22) are friends since the broken phone. */
+async function submarineCalls(start, hook) {
+  const PHOTO = 'https://t.me/i/userpic/320/katya.svg'
+  const last = (method) => botCalls.findLast((c) => c.method === method)
+  const menu = await start(21)
+  const friend = menu.reply_markup.inline_keyboard.flat().find((x) => x.text === '👤 Юрко')
+  await hook({ callback_query: { id: 'q', from: { id: 21 }, data: friend.callback_data, message: { message_id: 1 } } })
+  const game = last('editMessageText').reply_markup.inline_keyboard.flat().find((x) => x.text === '⚓ Тихий хід')
+  const before = botCalls.length
+  const a = await telegramPhone('STA', { id: 21, first_name: 'Катя', photo_url: PHOTO }, undefined, game.web_app.url.replace(base, ''))
+  await screen(a.page, 'sub-lobby')
+  const news = () => a.page.getByTestId('sub-call-news').innerText().catch(() => '')
+  await until('the inviter is told', async () => /Юрко: запрошення надіслано/.test(await news()))
+  const invitation = botCalls.slice(before).find((c) => c.method === 'sendMessage')
+  assert.equal(invitation.chat_id, 22)
+  assert.equal(invitation.text, '⚓ Катя кличе в Тихий хід')
+  const [enter, notNow] = invitation.reply_markup.inline_keyboard[0]
+  await hook({ callback_query: { id: 'q', from: { id: 22 }, data: notNow.callback_data, message: { message_id: 1 } } })
+  await until('the refusal is shown', async () => /Юрко зараз не може/.test(await news()))
+  const field = a.page.getByTestId('sub-invite-link')
+  await until('the invitation leads into Telegram', async () => /startapp=s_[A-Z0-9]{6}$/.test(await field.inputValue()))
+  const code = (await field.inputValue()).slice(-6)
+  assert.equal(enter.web_app.url, `${base}/sub/r/${code}`)
+  await shot(a.page, '53-sub-telegram-lobby')
+  assert.ok((await a.page.locator('.sub-lobby h1').boundingBox()).y >= 70, 'clear of the buttons of Telegram')
+  // After all, by the link.
+  const b = await telegramPhone('STB', { id: 22, first_name: 'Юрко' }, `s_${code}`)
+  await screen(b.page, 'sub-lobby')
+  const face = (nick) => b.page.locator('.sub-mate', { hasText: nick }).locator(`img[src="${PHOTO}"]`)
+  await until('the friend sees the photo from Telegram', async () => (await face('Катя').count()) === 1 && (await face('Катя').evaluate((i) => i.naturalWidth)) > 0)
+  assert.equal(await face('Юрко').count(), 0, 'a player without a photo is drawn')
+  await shot(b.page, '53-sub-telegram-photo')
+  await a.page.locator('[data-testid=sub-begin]:not(:disabled)').click()
+  for (const p of [a, b]) {
+    await screen(p.page, 'sub-place')
+    await tapSea(p.page, p === a ? [4, 7] : [6, 7])
+    await p.page.locator('.sub-match footer .sub-ready').click()
+  }
+  await screen(a.page, 'sub-match')
+  await screen(b.page, 'sub-match')
+  await shot(b.page, '54-sub-telegram-match')
+  await b.page.evaluate(() => window.pressBack())
+  await screen(b.page, 'sub-menu')
+  // The player prefers a drawing.
+  await a.page.evaluate(() => history.pushState({ inApp: true }, '', '/profile'))
+  await a.page.reload()
+  await screen(a.page, 'telegram-photo')
+  assert.equal(await a.page.getByTestId('telegram-photo').getAttribute('aria-checked'), 'true')
+  await shot(a.page, '55-telegram-profile')
+  await a.page.locator('.avatar-grid button').nth(3).click()
+  await a.page.locator('.screen-footer .primary').click()
+  await screen(a.page, 'sub-match')
+  await b.page.locator('.sub-overlay.menu').waitFor()
+  await until('the photo is gone', async () => (await b.page.locator(`img[src="${PHOTO}"]`).count()) === 0)
+  await a.context.close()
+  await b.context.close()
+  step('submarines in Telegram: the menu of the bot, a call, a refusal, one-tap entry, back button')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -1047,16 +1264,9 @@ try {
   await startWrangler()
   step('server up')
   browser = await chromium.launch()
-  await friendMatch()
-  await cards()
-  await queue()
-  await telegram()
-  await phoneServer()
-  await phoneGame()
-  await submarines()
-  await sizes()
-  await install()
-  await offline()
+  // PART=1 and PART=2 can run at the same time, once the app is built.
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, sizes, install, offline]]
+  for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')
 } catch (error) {

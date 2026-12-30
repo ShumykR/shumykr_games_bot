@@ -63,7 +63,7 @@ export function Queue({ map }: { map: MapId | 'any' }) {
       <div className="radar" aria-hidden="true">
         <i />
         <i />
-        <Avatar index={profile.avatar} size={76} />
+        <Avatar index={profile.avatar} photo={profile.photo} size={76} />
       </div>
       <h2 className="searching">
         {t('searching')} <Dots />

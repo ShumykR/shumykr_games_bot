@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answer, webhook } from './bot'
 import type { Env } from './env'
-import { MAX_AGE_S, telegramId, telegramUser, webhookSecret } from './initData'
+import { MAX_AGE_S, shownProfile, telegramId, telegramUser, webhookSecret } from './initData'
 
 const TOKEN = '123456:test-token'
 const NOW = 1_800_000_000_000
@@ -36,6 +36,11 @@ describe('launch data', () => {
     expect(await telegramUser(sign(fields()), TOKEN, NOW)).toEqual({ id: 5_000_000_001, canWrite: false })
     const user = JSON.stringify({ id: 9, allows_write_to_pm: true })
     expect(await telegramUser(sign(fields({ user })), TOKEN, NOW)).toEqual({ id: 9, canWrite: true })
+    const photo = async (url: unknown) => (await telegramUser(sign(fields({ user: JSON.stringify({ id: 9, photo_url: url }) })), TOKEN, NOW))!.photo
+    expect(await photo('https://t.me/i/userpic/320/a.svg')).toBe('https://t.me/i/userpic/320/a.svg')
+    for (const bad of ['javascript:alert(1)', 'http://t.me/a', `https://t.me/${'a'.repeat(300)}`, 5]) expect(await photo(bad)).toBeUndefined()
+    expect(shownProfile({ nick: 'А', avatar: 1 }, 'https://t.me/a')).toEqual({ nick: 'А', avatar: 1, photo: 'https://t.me/a' })
+    expect(shownProfile({ nick: 'А', avatar: 1, drawn: true }, 'https://t.me/a')).toEqual({ nick: 'А', avatar: 1 })
   })
 
   it('refuses data that is old, from the future or undated', async () => {

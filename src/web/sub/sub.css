@@ -153,6 +153,61 @@
 .sub-check input { width: 24px; height: 24px; accent-color: var(--s-brass); }
 .sub-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
+.sub-start h2 { font: 800 20px/1 var(--s-head); color: #e9cf9c; margin-top: 6px; }
+.sub-start h1.small { font-size: 46px; width: auto; }
+.sub-you { display: flex; align-items: center; gap: 10px; }
+.sub-you span { flex: 1; min-width: 0; display: grid; }
+.sub-you strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-you small { color: var(--s-mute); }
+.sub-you button { padding: 0 14px; }
+
+.sub-lobby { height: var(--screen-height); display: flex; flex-direction: column; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); background: linear-gradient(#0f1a1fd9, #0f1a1f8c 260px) top / 100% 100%, #050f14 url('./deep.webp') top center / max(100%, 420px) auto no-repeat; }
+.sub-lobby header { display: flex; align-items: center; min-height: 48px; background: #0f1a1f; border-bottom: 1.5px solid var(--s-brass); }
+.sub-lobby h1 { flex: 1; font: 800 26px/1 var(--s-head); }
+.sub button.sub-back { width: 48px; background: none; border: 0; font: 800 24px/1 var(--s-head); }
+.sub-back svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.sub-scroll { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; padding: 12px 14px; }
+.sub-scroll, .sub-lobby footer { width: 100%; max-width: 520px; align-self: center; }
+.sub-lobby footer { display: grid; gap: 6px; padding: 8px 14px 10px; }
+.sub-lobby footer .sub-pair { align-items: center; }
+.sub-lobby footer .sub-choice { min-height: 48px; text-align: center; }
+.sub-news { padding: 8px 12px; background: var(--s-paper); color: var(--s-ink); border-radius: 4px; }
+.sub-link { display: flex; gap: 6px; }
+.sub-link input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 4px; background: #0c1519; color: var(--s-pale); font: 500 16px 'Sofia Sans Condensed', sans-serif; }
+.sub-link button { padding: 0 12px; }
+.sub-lobby .friend { background: var(--s-steel); color: var(--s-pale); border: 1px solid var(--s-line); box-shadow: none; }
+.sub-lobby .friends-title { color: var(--s-mute); }
+.sub-crew { display: grid; gap: 6px; padding: 8px 10px 10px; background: #0f1a1fe6; border: 1px solid var(--s-line); border-radius: 4px; }
+.sub-crew.ours { border-color: var(--s-brass); }
+.sub-crew h3 { display: flex; align-items: center; gap: 7px; font: 800 21px/1.1 var(--s-head); }
+.sub-crew h3 small { margin-left: auto; color: var(--s-mute); font-size: 17px; }
+.sub-sign { width: 15px; fill: #7fb2d6; }
+.sub-sign.foe { fill: #ff8f78; }
+.sub-mate { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sub-mate > span { flex: 1; min-width: 0; display: grid; }
+.sub-mate strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-mate em { font-style: normal; font-weight: 500; color: #e9cf9c; }
+.sub-mate small { color: var(--s-mute); font-size: 15px; line-height: 1.1; }
+.sub-mate button { padding: 0 9px; }
+.sub-mate.away .avatar { opacity: 0.4; }
+.sub-lost { position: fixed; z-index: 20; inset: auto 0 calc(70px + var(--safe-bottom)); margin: auto; width: max-content; max-width: 92vw; padding: 8px 14px; border-radius: 4px; background: var(--s-paper, #ebe3cd); color: #14252d; font: 600 16px 'Sofia Sans Condensed', sans-serif; }
+
+.sub-line { display: flex; background: #0f1a1f; min-width: 0; }
+.sub-line .sub-say { flex: 1; min-width: 0; }
+.sub-line strong { color: #ffd98a; font-size: 19px; }
+.sub button.sub-flag { width: 48px; min-height: 40px; align-self: stretch; border-radius: 0; border-width: 0 0 0 1px; display: grid; place-items: center; }
+.sub-flag svg { width: 24px; fill: var(--s-red); stroke: var(--s-pale); stroke-width: 1.8; stroke-linejoin: round; }
+.sub-triple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sub-four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sub-overlay .sub-triple .sub-choice, .sub-overlay .sub-four .sub-choice { padding: 5px; text-align: center; min-height: 52px; }
+.sub-pin path { fill: #ffd98a; stroke: var(--s-ink); stroke-width: 2; }
+.sub-pin text { font: 800 16px var(--s-head); text-anchor: middle; fill: var(--s-ink); }
+.sub-compass.locked g { cursor: default; }
+.sub-compass.locked g:not(.shut) { opacity: 0.6; }
+.sub-compass.locked g[aria-pressed='true'] { opacity: 1; }
+.sub-ready.waits { filter: saturate(0.4) brightness(0.85); }
+.sub-team { grid-row: 5; align-self: center; padding: 0 12px; overflow-y: auto; max-height: 100%; }
+
 .sub-overlay { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 10px; padding: calc(14px + var(--safe-top)) max(16px, var(--safe-right)) calc(12px + var(--safe-bottom)) max(16px, var(--safe-left)); background: #0f1a1f; }
 .sub-overlay > * { width: 100%; max-width: 520px; align-self: center; }
 .sub-overlay.menu { background: #060f14d9; justify-content: center; }

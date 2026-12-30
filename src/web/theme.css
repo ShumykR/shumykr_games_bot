@@ -146,6 +146,12 @@ button:disabled {
   display: block;
 }
 
+.avatar.photo {
+  border-radius: 27.5%;
+  object-fit: cover;
+  background: #aee1f5;
+}
+
 .player .avatar {
   width: 34px;
   height: 34px;

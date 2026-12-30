@@ -44,7 +44,7 @@ export function Home() {
         <HeroMap />
         <div className="home-top">
           <button type="button" className="profile-chip" aria-label={t('profile')} onClick={() => navigate('/profile', { state: { inApp: true } })}>
-            <Avatar index={profile.avatar} size={34} />
+            <Avatar index={profile.avatar} photo={profile.photo} size={34} />
             <span>{profile.nick}</span>
           </button>
           <span className="home-tools">

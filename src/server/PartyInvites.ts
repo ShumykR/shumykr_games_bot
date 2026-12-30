@@ -95,8 +95,7 @@ export class PartyInvites {
 
   report(r: PartyReport, now: number): Call[] {
     for (const who of r.players) {
-      const player = this.people.player(who.id)
-      if (player.nick !== who.nick || player.avatar !== who.avatar) this.people.save(who.id, { ...player, nick: who.nick, avatar: who.avatar })
+      this.people.rename(who.id, who)
     }
     const key = this.game.keys.room + r.code
     const before = this.store.get<{ status: PartyReport['status'] }>(key)?.status

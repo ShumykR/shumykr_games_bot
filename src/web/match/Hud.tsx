@@ -24,7 +24,7 @@ function PlayerCard({ map, view, seat, player, emote, onIncome }: CardProps) {
   const territories = Object.values(view.cells).filter((c) => c.owner === seat).length
   return (
     <button type="button" className={`player p${seat}${active ? ' active' : ''}${seat === view.you ? ' me' : ''}`} data-testid={`player-${seat}`} onClick={onIncome}>
-      <Avatar index={player.avatar} size={40} />
+      <Avatar index={player.avatar} photo={player.photo} size={40} />
       <div className="player-text">
         <div className="nick">
           <span className="marker" />

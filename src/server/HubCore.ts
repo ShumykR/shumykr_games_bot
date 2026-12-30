@@ -148,8 +148,7 @@ export class HubCore {
   report(r: RoomReport, now: number): Call[] {
     for (const who of r.players) {
       if (!who || who.id === null) continue
-      const player = this.people.player(who.id)
-      if (player.nick !== who.nick || player.avatar !== who.avatar) this.people.save(who.id, { ...player, nick: who.nick, avatar: who.avatar })
+      this.people.rename(who.id, who)
     }
     const before = this.store.get<Room>(`room:${r.code}`)?.status
     if (before !== r.status) this.store.put(`room:${r.code}`, { status: r.status, forgetAt: now + KEEP_MS } satisfies Room)

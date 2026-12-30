@@ -33,7 +33,7 @@ export interface PartyReport {
   code: string
   status: 'waiting' | 'playing' | 'over'
   full: boolean
-  players: { id: number; nick: string; avatar: number }[]
+  players: (Profile & { id: number })[]
 }
 
 export type Joined<Msg> = { seat: number; out: Out<Msg>[] } | { seat: null; error: 'full' | 'started'; out: Out<Msg>[] }

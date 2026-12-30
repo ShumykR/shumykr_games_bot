@@ -7,7 +7,7 @@ import { read, write } from './storage'
 
 interface WebApp {
   initData: string
-  initDataUnsafe: { start_param?: string; user?: { first_name?: string; username?: string; allows_write_to_pm?: boolean } }
+  initDataUnsafe: { start_param?: string; user?: { first_name?: string; username?: string; photo_url?: string; allows_write_to_pm?: boolean } }
   platform: string
   isVersionAtLeast(version: string): boolean
   ready(): void
@@ -56,14 +56,15 @@ export function nickFrom(user: { first_name?: string; username?: string } | unde
 }
 
 export const telegramNick = () => nickFrom(app?.initDataUnsafe.user)
+export const telegramPhoto = () => app?.initDataUnsafe.user?.photo_url || undefined
 
 /**
- * Where a Mini App just opened should be, or null to stay: the room of `startapp` (`p_CODE` is the broken phone),
+ * Where a Mini App just opened should be, or null to stay: the room of `startapp` (`p_CODE` is the broken phone, `s_CODE` the submarines),
  * else the list of games, when the address is the bare one that the Main Mini App has in @BotFather.
  */
 export function launchPath(startParam: string | undefined, pathname: string): string | null {
-  const room = /^(p_)?([A-Za-z0-9]{1,16})$/.exec(startParam ?? '')
-  if (room) return `${room[1] ? '/phone' : ''}/r/${room[2].toUpperCase()}`
+  const room = /^(p_|s_)?([A-Za-z0-9]{1,16})$/.exec(startParam ?? '')
+  if (room) return `${room[1] === 'p_' ? '/phone' : room[1] ? '/sub' : ''}/r/${room[2].toUpperCase()}`
   return pathname === '/' ? '/games' : null
 }
 

@@ -1,12 +1,12 @@
 /** The wire contract of the submarines. A crew gets of the enemy only what its instruments have heard. */
 import type { Duty } from '../sub/crew'
 import type { Cell, Heading, Order, Side, SubEvent, SubView } from '../sub/types'
-import type { Profile } from './protocol'
+import type { OwnProfile, Profile } from './protocol'
 
 export type Signal = 'fire' | 'quiet' | 'up' | 'there' // there: `heading` tells where
 
 export type SubClientMsg =
-  | { t: 'hello'; token: string; profile: Profile; tg?: string }
+  | { t: 'hello'; token: string; profile: OwnProfile; tg?: string }
   | { t: 'start' } | { t: 'leave' } | { t: 'again' }
   | { t: 'board'; side: Side } // go over to a boat
   | { t: 'swap'; with: number } // change posts with a mate

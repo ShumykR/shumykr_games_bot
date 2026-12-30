@@ -12,7 +12,7 @@ function You() {
   const [profile] = useState(myProfile)
   return (
     <div className="card you-row">
-      <Avatar index={profile.avatar} size={44} />
+      <Avatar index={profile.avatar} photo={profile.photo} size={44} />
       <div>
         <small>{T.youPlayAs}</small>
         <strong>{profile.nick}</strong>

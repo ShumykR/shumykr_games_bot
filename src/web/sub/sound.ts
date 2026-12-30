@@ -33,6 +33,7 @@ function tone(from: number, to: number, seconds: number, volume: number, type: O
 
 export const sound = {
   click: () => tone(320, 240, 0.05, 0.05, 'square'),
+  called: () => (tone(660, 660, 0.12, 0.08), tone(880, 880, 0.2, 0.08, 'sine', 0.14)),
   engine: () => tone(90, 70, 0.5, 0.12, 'triangle'),
   ping: () => tone(1150, 900, 1.2, 0.12),
   touched: () => tone(700, 600, 0.9, 0.08),

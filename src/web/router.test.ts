@@ -51,4 +51,6 @@ describe('the broken phone', () => {
 
 it('submarines have an address of their own', () => {
   expect(parseRoute('/sub', '')).toEqual({ name: 'sub' })
+  expect(parseRoute('/sub/r/abc234', '')).toEqual({ name: 'sub', code: 'ABC234' })
+  expect(parseRoute('/sub/play/ref7', '')).toEqual({ name: 'sub', friend: 'ref7' })
 })

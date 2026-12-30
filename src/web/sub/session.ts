@@ -1,4 +1,4 @@
-/** A match against the computer: the rules run in the browser. A match by link will offer the same `SubSession`. */
+/** A match against the computer: the rules run in the browser. */
 import type { Rng } from '../../engine/types'
 import { decide, type Level } from '../../sub/bot'
 import { createGame, eventsFor, NO_ORDER, resolveTurn, SHOW_MS, TURN_MS, viewFor } from '../../sub/rules'

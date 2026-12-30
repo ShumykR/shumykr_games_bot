@@ -150,4 +150,14 @@ describe('invitations to the broken phone', () => {
     expect(subs.report(room({ status: 'playing' }), T0 + 1).map((c) => c.body.message_id)).toEqual([2])
     expect(invites.withdraw(ANN, BOB).map((c) => c.body.message_id)).toEqual([1])
   })
+
+  it('keep the photo of a player for the friends, until the player prefers the drawing', () => {
+    const { invites, people } = hub()
+    const seen = (photo?: string) => {
+      invites.report(room({ players: [{ id: BOB, nick: 'Богдан', avatar: 2, ...(photo ? { photo } : {}) }] }), T0)
+      return people.friends(ANN).find((f) => f.nick === 'Богдан')
+    }
+    expect(seen('https://t.me/a')).toMatchObject({ photo: 'https://t.me/a' })
+    expect(seen()).not.toHaveProperty('photo')
+  })
 })

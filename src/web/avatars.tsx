@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { inTelegram } from './telegram'
 
 const INK = '#2e2a2b'
 
@@ -40,7 +41,12 @@ const AVATARS: [string, ReactNode][] = [
   ['#62708c', <>{shape('M8 36V19q0-13 12-13t12 13v17l-4-4-4 4-4-4-4 4-4-4z', '#fff')}{eyes(19, 5)}<ellipse cx="20" cy="27" rx="3" ry="3.500" fill={INK} /></>],
 ]
 
-export function Avatar({ index, size = 40 }: { index: number; size?: number }) {
+/** `photo` is shown only inside Telegram: elsewhere nothing is loaded from other sites. */
+export function Avatar({ index, photo, size = 40 }: { index: number; photo?: string; size?: number }) {
+  const [broken, setBroken] = useState<string>()
+  if (photo && photo !== broken && inTelegram()) {
+    return <img className="avatar photo" src={photo} width={size} height={size} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(photo)} />
+  }
   const [background, drawing] = AVATARS[index % AVATARS.length]
   return (
     <svg className="avatar" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">

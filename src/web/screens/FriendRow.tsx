@@ -13,7 +13,7 @@ export function FriendRow({ friends, busy = false, title = t('callFriend'), onPi
       <div className="friends-row">
         {friends.slice(0, SHOWN).map((f) => (
           <button key={f.ref} type="button" className="friend" disabled={busy} onClick={() => onPick(f)}>
-            <Avatar index={f.avatar} size={30} />
+            <Avatar index={f.avatar} photo={f.photo} size={30} />
             <span>{f.nick}</span>
           </button>
         ))}

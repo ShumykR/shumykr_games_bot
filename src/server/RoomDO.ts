@@ -4,7 +4,7 @@ import type { MapId, PlayerId } from '../engine'
 import type { RoomInfo, ServerMsg } from '../shared/protocol'
 import { parseClientMsg } from '../shared/validate'
 import { hubOf, type Env } from './env'
-import { telegramId } from './initData'
+import { shownProfile, telegramUser } from './initData'
 import { cryptoRng, roomCode } from './random'
 import { RoomCore, type Out, type RoomData } from './RoomCore'
 import { close, send, upgrade } from './socket'
@@ -74,7 +74,7 @@ export class RoomDO extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const msg = parseClientMsg(raw)
     const botToken = this.env.TELEGRAM_BOT_TOKEN
-    const tgId = msg?.t === 'hello' && msg.tg && botToken ? await telegramId(msg.tg, botToken, Date.now()) : null
+    const user = msg?.t === 'hello' && msg.tg && botToken ? await telegramUser(msg.tg, botToken, Date.now()) : null
     // Everything below runs without a pause, on the state as it is after the check above.
     const { seat, dead } = attachment(ws)
     if (dead) return
@@ -88,7 +88,7 @@ export class RoomDO extends DurableObject<Env> {
       out = room.handle(seat, msg, now, cryptoRng)
     } else {
       if (msg.t !== 'hello') return send(ws, { t: 'error', code: 'bad_message' })
-      const joined = room.join(msg.token, msg.profile, now, cryptoRng, tgId)
+      const joined = room.join(msg.token, shownProfile(msg.profile, user?.photo), now, cryptoRng, user?.id)
       if (joined.seat === null) return this.refuse(ws, joined.error)
       for (const old of this.socketsOf(joined.seat)) this.refuse(old, 'replaced')
       ws.serializeAttachment({ seat: joined.seat } satisfies Attachment)
@@ -150,7 +150,7 @@ export class RoomDO extends DurableObject<Env> {
     const report = this.room?.report()
     if (!report) return
     // Coming and going is not news: it is read only when something else has changed.
-    const news = JSON.stringify([report.status, report.winner, report.players.map((p) => p && [p.id, p.nick, p.avatar])])
+    const news = JSON.stringify([report.status, report.winner, report.players.map((p) => p && [p.id, p.nick, p.avatar, p.photo])])
     if (news === this.reported) return
     this.reported = news
     this.ctx.waitUntil(

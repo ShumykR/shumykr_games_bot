@@ -1,5 +1,5 @@
 /** What the device remembers. Every call works without storage too, for as long as the tab lives. */
-import type { Profile } from '../shared/protocol'
+import type { OwnProfile } from '../shared/protocol'
 
 const memory = new Map<string, string>()
 const AVATARS = 12
@@ -51,12 +51,22 @@ function json<T>(key: string): T | null {
   }
 }
 
-export const saveProfile = (profile: Profile) => write('profile', JSON.stringify(profile))
+/** The photo is not kept: Telegram tells it at every start. */
+export const saveProfile = ({ photo: _, ...profile }: OwnProfile) => write('profile', JSON.stringify(profile))
+
+/** A nick as `loadProfile` makes them, not one that a player has typed. */
+const GENERATED = /^(Кіт|Жаба|Робот|Лис|Сова|Панда|Лицар|Прибулець|Пінгвін|Ведмідь|Восьминіг|Привид|Cat|Frog|Robot|Fox|Owl|Panda|Knight|Alien|Penguin|Bear|Octopus|Ghost) [1-9]\d$/
 
 /** The saved profile, or on the first visit a new one: `known` as the nick, else a generated one. `names` are indexed like the avatars. */
-export function loadProfile(names: string[], known: string | null = null): Profile {
-  const saved = json<Profile>('profile')
-  if (saved && typeof saved.nick === 'string' && saved.nick.trim() && Number.isInteger(saved.avatar)) return saved
+export function loadProfile(names: string[], known: string | null = null): OwnProfile {
+  const saved = json<OwnProfile>('profile')
+  if (saved && typeof saved.nick === 'string' && saved.nick.trim() && Number.isInteger(saved.avatar)) {
+    if (!known || !GENERATED.test(saved.nick)) return saved
+    // Before Telegram has told the name.
+    const named = { ...saved, nick: known }
+    saveProfile(named)
+    return named
+  }
   const avatar = Math.floor(Math.random() * AVATARS)
   const profile = { nick: known ?? `${names[avatar % names.length]} ${10 + Math.floor(Math.random() * 90)}`.slice(0, 16), avatar }
   saveProfile(profile)

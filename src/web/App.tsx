@@ -36,7 +36,7 @@ export function App() {
       return (
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
-            <SubApp />
+            <SubApp code={route.code} friend={route.friend} />
           </Suspense>
         </PhoneBoundary>
       )

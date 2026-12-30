@@ -1,19 +1,24 @@
 /** The match itself: the chart with both tracks, the tape and the instruments. */
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { HULL, inRange, mayMove, SILENT_STEPS, way } from '../../sub/rules'
-import { cellAt, cellName, col, isSea, offset, row, SEA } from '../../sub/sea'
-import { fits, segment, traceAt } from '../../sub/trace'
-import { HEADINGS, type Cell, type Heard, type SubEvent, type SubView } from '../../sub/types'
+import { STATIONS, type Station } from '../../sub/crew'
+import { cellAt, cellName, col, isSea, row, SEA } from '../../sub/sea'
+import { advance, fits, segment, traceAt } from '../../sub/trace'
+import { HEADINGS, type Cell, type Heard, type Order, type SubEvent, type SubView } from '../../sub/types'
 import { read, write } from '../storage'
 import boat from './boat.webp'
 import { BLUE, BoatMark, Chart, pointOf, RED, Track, type Point } from './Chart'
+import { Signals, type Crew } from './Crew'
 import { Bridge, EMPTY, Engine, EngineHelp, engineLead, type Plan } from './Panel'
-import type { SubSession, SubUpdate } from './session'
+import type { SubUpdate } from './session'
 import { sound } from './sound'
-import { news, SHORT, T } from './text'
+import { news, SHORT, signalText, T } from './text'
 
 const between = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
 const HIT_MS = 1700
+const SIGNAL_MS = 4000
+/** Whose each of the first hints is. */
+const HINT_FOR = ['helm', 'trace', 'valve'] as const
 
 const Hull = ({ n, label, foe }: { n: number; label: string; foe?: boolean }) => (
   <span className={`sub-hull${foe ? ' foe' : ''}`} role="img" aria-label={`${label}: ${n}`} data-hull={n}>
@@ -26,14 +31,14 @@ const Hull = ({ n, label, foe }: { n: number; label: string; foe?: boolean }) =>
   </span>
 )
 
-function Clock({ endsAt }: { endsAt: number }) {
+function Clock({ endsAt, most = 25 }: { endsAt: number; most?: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(timer)
   }, [])
   const left = Math.max(0, Math.ceil((endsAt - now) / 1000))
-  return <span className={`sub-clock${left <= 5 ? ' late' : ''}`}>{Math.min(25, left)}</span>
+  return <span className={`sub-clock${left <= 5 ? ' late' : ''}`}>{Math.min(most, left)}</span>
 }
 
 function Tape({ heard }: { heard: Heard[] }) {
@@ -97,16 +102,18 @@ function Hit({ events, side, onDone }: { events: SubEvent[]; side: number; onDon
 function Finale({ view, onDone }: { view: SubView; onDone: () => void }) {
   const { winner } = view.over!
   const won = winner === view.side
+  const { abandoned } = view.over!
+  const title = won ? (abandoned ? T.wonLeft : T.won) : winner === null ? (abandoned ? T.bothLeft : T.draw) : abandoned ? T.lostLeft : T.lost
   useEffect(() => (won ? sound.won() : sound.sinking()), [])
   const last = view.shots.filter((s) => s.turn === view.turn && (s.damage[0] || s.damage[1])).map((s) => cellName(s.cell))
   return (
-    <div className={`sub-finale${won ? ' won' : ''}`} role="dialog" aria-modal="true" aria-label={won ? T.won : winner === null ? T.draw : T.lost} data-testid="sub-finale">
-      <h2>{won ? T.won : winner === null ? T.draw : T.lost}</h2>
+    <div className={`sub-finale${won ? ' won' : ''}`} role="dialog" aria-modal="true" aria-label={title} data-testid="sub-finale">
+      <h2>{title}</h2>
       <div className="sub-depth" aria-hidden="true">
         <img src={boat} alt="" />
         {!won && Array.from({ length: 9 }, (_, i) => <i key={i} style={{ left: `${28 + ((i * 37) % 46)}%`, animationDelay: `${i * 0.33}s` }} />)}
       </div>
-      <p>{T.lastShot(view.turn, last)}</p>
+      <p>{abandoned ? T.leftNote : T.lastShot(view.turn, last)}</p>
       <button type="button" className="sub-ready" data-testid="sub-to-debrief" onClick={onDone}>
         {T.toDebrief}
       </button>
@@ -115,16 +122,20 @@ function Finale({ view, onDone }: { view: SubView; onDone: () => void }) {
 }
 
 /** Where to begin: chosen on the chart, unseen by the other. */
-export function Placing({ onPlace, onMenu }: { onPlace: (cell: Cell) => void; onMenu: () => void }) {
-  const [cell, setCell] = useState<Cell | null>(null)
+export function Placing({ onPlace, onMenu, given }: { onPlace: (cell: Cell) => void; onMenu: () => void; given?: { mayPick: boolean; cell: Cell | null; captain: string; endsAt: number; team: ReactNode } }) {
+  const [picked, setCell] = useState<Cell | null>(null)
+  const cell = given?.cell ?? picked
+  const open = !given || (given.mayPick && given.cell === null)
+  const say = given && given.cell !== null ? T.placedWait(cellName(given.cell)) : !open ? T.captainPlaces(given!.captain) : cell === null ? T.place : T.placed(cellName(cell))
   const pick = (kind: string, [c, r]: Point) => {
-    if (kind !== 'up' && isSea(Math.floor(c), Math.floor(r))) setCell(cellAt(Math.floor(c), Math.floor(r)))
+    if (open && kind !== 'up' && isSea(Math.floor(c), Math.floor(r))) setCell(cellAt(Math.floor(c), Math.floor(r)))
   }
   const held = useRef(false)
   return (
     <main className="sub sub-match" data-testid="sub-place">
       <header>
         <h1>{T.title}</h1>
+        {given && <Clock endsAt={given.endsAt} most={30} />}
         <MenuButton onClick={onMenu} />
       </header>
       <Chart testid="sub-chart" onPoint={(kind, at) => ((held.current = kind === 'down' || (kind === 'move' && held.current)), held.current && pick(kind, at))}>
@@ -134,11 +145,11 @@ export function Placing({ onPlace, onMenu }: { onPlace: (cell: Cell) => void; on
         {cell !== null && <BoatMark at={pointOf(cell)} color={BLUE} />}
       </Chart>
       <p className="sub-say" aria-live="polite">
-        {cell === null ? T.place : T.placed(cellName(cell))}
+        {say}
       </p>
-      <img className="sub-waiting" src={boat} alt="" />
+      {given ? <div className="sub-team">{given.team}</div> : <img className="sub-waiting" src={boat} alt="" />}
       <footer>
-        <button type="button" className="sub-ready" disabled={cell === null} onClick={() => onPlace(cell!)}>
+        <button type="button" className="sub-ready" disabled={!open || cell === null} onClick={() => onPlace(cell!)}>
           {T.dive}
         </button>
       </footer>
@@ -155,19 +166,41 @@ export const MenuButton = ({ onClick }: { onClick: () => void }) => (
   </button>
 )
 
+/** What the player chooses, over what the mates have chosen. */
+function together(own: Plan, crew: Crew): Plan {
+  const { order } = crew.shared
+  const theirs = order.act && !crew.mine(order.act.t) ? order.act : null
+  const helm = crew.mine('helm')
+  return {
+    move: helm ? own.move : order.move,
+    quiet: helm ? own.quiet : order.move?.t === 'silent',
+    act: theirs ?? (own.act && crew.mine(own.act.t) ? own.act : null),
+    aiming: own.aiming && !theirs && crew.mine('torpedo'),
+    charge: crew.mine('charge') ? own.charge : order.charge,
+    valve: crew.mine('valve') ? own.valve : order.valve,
+  }
+}
+
 interface Props extends SubUpdate {
   view: SubView
-  session: SubSession
+  onPut: (order: Order, ready: boolean) => void
+  crew?: Crew
   onMenu: () => void
   onEnd: () => void
 }
 
-export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
+export function Match({ view, events, endsAt, onPut, crew, onMenu, onEnd }: Props) {
   const { me, foe, turn, side } = view
-  const [plan, setPlan] = useState<Plan>(EMPTY)
-  const [tab, setTab] = useState<'bridge' | 'engine'>('bridge')
+  const mine = (station: Station) => !crew || crew.mine(station)
+  // After a reload what was chosen is still with the server.
+  const [own, setPlan] = useState<Plan>(() => (crew ? { ...EMPTY, ...crew.shared.order, quiet: crew.shared.order.move?.t === 'silent' } : EMPTY))
+  const plan = crew ? together(own, crew) : own
+  const [tab, setTab] = useState<'bridge' | 'engine'>(crew?.mine('valve') && !crew.mine('sonar') ? 'engine' : 'bridge')
+  const [signals, setSignals] = useState(false)
+  const [marking, setMarking] = useState(false)
+  const [called, setCalled] = useState<Crew['signal']>(null)
   const [help, setHelp] = useState(false)
-  const [guess, setGuess] = useState<Point>([6, 7])
+  const [guess, setGuess] = useState<Point>(crew?.shared.trace ?? [6, 7])
   const [old, setOld] = useState<Point[]>([])
   const [say, setSay] = useState('')
   const [hit, setHit] = useState(false)
@@ -176,6 +209,8 @@ export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
   const [learning] = useState(() => read('sub.learnt') !== '1')
   const heardBefore = useRef(foe.heard.length)
   const wasAt = useRef(me.cell)
+  const first = useRef(true)
+  const heardSignal = useRef(crew?.signal?.id)
   const [shotFrom, setShotFrom] = useState(me.cell)
   const drag = useRef<{ from: Point; guess: Point } | null>(null)
 
@@ -185,19 +220,21 @@ export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
     let at = guess
     const fresh = foe.heard.slice(heardBefore.current)
     for (const [i, h] of fresh.entries()) {
-      if (h.t === 'course') at = [at[0] + offset(h.heading)[0], at[1] + offset(h.heading)[1]]
       if (h.t === 'silent' || h.t === 'surface') setOld(traceAt(foe.heard.slice(0, heardBefore.current + i), at))
+      at = advance([h], at)
     }
     heardBefore.current = foe.heard.length
-    setGuess([between(at[0], 0, 11), between(at[1], 0, 9)])
-    setPlan(EMPTY)
+    setGuess(at)
+    if (!first.current) setPlan(EMPTY)
+    first.current = false
+    setMarking(false)
     drag.current = null
     setShotFrom(wasAt.current)
     wasAt.current = me.cell
-    const hint = learning && !over ? T.hints[turn - 1] : undefined
+    const hint = learning && !over && (turn > 3 || mine(HINT_FOR[turn - 1])) ? T.hints[turn - 1] : undefined
     const stuck = !over && HEADINGS.every((h) => !mayMove(me, { t: 'course', heading: h })) ? T.noWay : ''
     const said = [news(events, side), stuck].filter(Boolean).join(' ')
-    setSay(said || hint || T.pickCourse)
+    setSay(said || hint || (crew && crew.size > 1 ? T.yourPart(STATIONS.filter(mine).map((s) => T.station[s]).join(', ')) : T.pickCourse))
     if (learning && turn > 3) write('sub.learnt', '1')
     if (events.length) {
       const damaged = events.some((e) => e.t === 'torpedo' && (e.damage[0] || e.damage[1]))
@@ -214,10 +251,32 @@ export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
     return () => clearTimeout(timer)
   }, [turn, over])
 
+  // The pencil of a mate is where the mate has put it.
+  const pencil = crew && !crew.mine('trace') ? crew.shared.trace.join() : null
+  useEffect(() => {
+    if (pencil !== null) setGuess(crew!.shared.trace)
+  }, [pencil, turn])
+
+  // A mate was first with the other instrument: ours is put away, not kept for later unseen.
+  const beaten = crew !== undefined && own.act !== null && plan.act !== own.act
+  useEffect(() => {
+    if (beaten) setPlan((p) => ({ ...p, act: null, aiming: false }))
+  }, [beaten])
+
+  const signal = crew?.signal
+  useEffect(() => {
+    if (!signal || signal.id === heardSignal.current) return
+    heardSignal.current = signal.id
+    setCalled(signal)
+    sound.called()
+    const timer = setTimeout(() => setCalled(null), SIGNAL_MS)
+    return () => clearTimeout(timer)
+  }, [signal?.id])
+
   const change = (part: Partial<Plan>) => {
     const next = { ...plan, ...part }
     setPlan(next)
-    session.put(next, false)
+    onPut(next, false)
     sound.click()
     if (part.aiming) {
       setTab('bridge')
@@ -245,7 +304,13 @@ export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
   const track = segment(foe.heard).some((h) => h.t === 'course') || foe.heard.length > 0
 
   const point = (kind: 'down' | 'move' | 'up', at: Point, _: PointerEvent) => {
-    if (plan.aiming || plan.act?.t === 'torpedo') {
+    if (marking) {
+      const [c, r] = [Math.floor(at[0]), Math.floor(at[1])]
+      if (kind !== 'down' || !isSea(c, r)) return
+      crew!.onMark(cellAt(c, r))
+      return setMarking(false)
+    }
+    if ((plan.aiming || plan.act?.t === 'torpedo') && mine('torpedo')) {
       if (kind === 'down') drag.current = { from: at, guess }
       if (drag.current && kind !== 'up') {
         const cell = cellAt(Math.floor(at[0]), Math.floor(at[1]))
@@ -257,18 +322,21 @@ export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
     }
     if (kind === 'down') drag.current = { from: at, guess }
     else if (kind === 'up') drag.current = null
-    else if (drag.current && track) {
+    else if (drag.current && track && mine('trace')) {
       const { from, guess: start } = drag.current
       const next: Point = [between(start[0] + Math.round(at[0] - from[0]), 0, 11), between(start[1] + Math.round(at[1] - from[1]), 0, 9)]
       if (next[0] === guess[0] && next[1] === guess[1]) return
       setGuess(next)
+      crew?.onTrace(next)
       setSay(fits(foe.heard, next) ? T.fits(cellName(cellAt(...next))) : T.fitsNot)
     }
   }
 
   const ahead = plan.move && plan.move.t !== 'surface' ? way(me, plan.move.heading, plan.move.t === 'silent' ? SILENT_STEPS : 1) : null
   const aimed = plan.act?.t === 'torpedo' ? plan.act.cell : null
-  const label = plan.aiming ? T.pickTarget : plan.move ? T.ready : T.pickCourse
+  const lacks = mine('helm') && !plan.move
+  const label = crew && !crew.working ? T.watching : crew?.ready ? T.waiting : plan.aiming ? T.pickTarget : lacks ? T.pickCourse : T.ready
+  const line = marking ? T.marking : crew && !crew.working && !over ? T.watchingNote : crew?.ready && !over ? T.waitingFor(crew.waiting) : tab === 'engine' ? engineLead(me, crew) : say
   const [gx, gy] = [guess[0] * 30 + 15, guess[1] * 30 + 15]
 
   return (
@@ -311,24 +379,46 @@ export function Match({ view, events, endsAt, session, onMenu, onEnd }: Props) {
             </g>
           </g>
         )}
+        {crew?.shared.marks.map(({ by, cell }) => (
+          <g key={by} className="sub-pin" transform={`translate(${col(cell) * 30 + 15} ${row(cell) * 30 + 15})`}>
+            <path d="M0 0L-9-13A11 11 0 1 1 9-13Z" />
+            <text y="-14">{[...crew.nick(by)][0]}</text>
+          </g>
+        ))}
         <g key={`${turn}${over}`}>{<Effects events={events} from={shotFrom} side={side} />}</g>
       </Chart>
-      <p className="sub-say" aria-live="polite" data-testid="sub-say">
-        {tab === 'engine' ? engineLead(me) : say}
-      </p>
+      <div className="sub-line">
+        <p className="sub-say" aria-live="polite" data-testid="sub-say">
+          {called && crew ? (
+            <strong>
+              {crew.nick(called.by)}: {signalText(called.signal, called.heading)}
+            </strong>
+          ) : (
+            line
+          )}
+        </p>
+        {crew && crew.size > 1 && (
+          <button type="button" className="sub-flag" aria-label={T.signals} data-testid="sub-flag" disabled={over} onClick={() => setSignals(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 21V3M6 4h12l-3 4 3 4H6" />
+            </svg>
+          </button>
+        )}
+      </div>
       <Tape heard={foe.heard} />
-      <section className="sub-panel">{tab === 'bridge' ? <Bridge boat={me} plan={plan} onPlan={change} /> : <Engine boat={me} plan={plan} onPlan={change} />}</section>
+      <section className="sub-panel">{tab === 'bridge' ? <Bridge boat={me} plan={plan} onPlan={change} crew={crew} /> : <Engine boat={me} plan={plan} onPlan={change} crew={crew} />}</section>
       <footer>
-        <button type="button" className={`sub-tab${tab === 'bridge' && me.owed !== null ? ' news' : ''}`} data-testid="sub-tab" onClick={turnTo}>
+        <button type="button" className={`sub-tab${tab === 'bridge' && me.owed !== null && mine('valve') ? ' news' : ''}`} data-testid="sub-tab" onClick={turnTo}>
           {tab === 'bridge' ? T.engine : T.bridge}
         </button>
-        <button type="button" className={`sub-tab${plan.move?.t === 'surface' ? ' on' : ''}`} data-system="surface" aria-pressed={plan.move?.t === 'surface'} onClick={surface}>
+        <button type="button" className={`sub-tab${plan.move?.t === 'surface' ? ' on' : ''}`} data-system="surface" aria-pressed={plan.move?.t === 'surface'} disabled={!mine('helm')} onClick={surface}>
           {T.surface}
         </button>
-        <button type="button" className="sub-ready" data-testid="sub-ready" disabled={!plan.move || plan.aiming || over} onClick={() => session.put(plan, true)}>
+        <button type="button" className={`sub-ready${crew?.ready ? ' waits' : ''}`} data-testid="sub-ready" disabled={lacks || plan.aiming || over || (crew && !crew.working)} onClick={() => onPut(plan, !crew?.ready)}>
           {label}
         </button>
       </footer>
+      {signals && crew && !over && <Signals onSignal={crew.onSignal} onMark={() => (setSignals(false), setMarking(true))} onClose={() => setSignals(false)} />}
       {help && <EngineHelp onClose={closeHelp} />}
       {hit && <Hit key={`${turn}${over}`} events={events} side={side} onDone={() => (setHit(false), setFinale(over))} />}
       {finale && <Finale view={view} onDone={onEnd} />}

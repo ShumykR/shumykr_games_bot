@@ -1,6 +1,6 @@
 /** The players the bot knows: names, friends, blocks. Shared by the games. Telegram ids stay inside; everyone else sees a random `ref`. */
 import type { MapId, Rng } from '../engine'
-import type { Friend } from '../shared/protocol'
+import type { Friend, Profile } from '../shared/protocol'
 
 export interface Store {
   get<T>(key: string): T | undefined
@@ -13,6 +13,7 @@ export interface Player {
   ref: string
   nick: string
   avatar: number
+  photo?: string
   canWrite: boolean
   friends: { id: number; at: number; mapId?: MapId }[] // latest first; the map is of the last match of Conquest
   blocked: number[]
@@ -49,10 +50,16 @@ export class People {
     this.save(id, { ...player, canWrite })
   }
 
+  /** How the player looks now. */
+  rename(id: number, { nick, avatar, photo }: Profile): void {
+    const player = this.player(id)
+    if (player.nick !== nick || player.avatar !== avatar || player.photo !== photo) this.save(id, { ...player, nick, avatar, photo })
+  }
+
   friends(id: number): Friend[] {
     return (this.find(id)?.friends ?? []).map((f) => {
-      const { ref, nick, avatar, canWrite } = this.player(f.id)
-      return { ref, nick, avatar, reachable: canWrite }
+      const { ref, nick, avatar, photo, canWrite } = this.player(f.id)
+      return { ref, nick, avatar, ...(photo ? { photo } : {}), reachable: canWrite }
     })
   }
 

@@ -1,6 +1,6 @@
 /** Runtime validation of everything a client sends. Returns a clean copy, or null. */
 import { CARD_TYPES, type Action, type CardType, type MapId } from '../engine'
-import type { ClientMsg, Emote, Profile, QueueHello } from './protocol'
+import type { ClientMsg, Emote, OwnProfile, QueueHello } from './protocol'
 
 export const MAX_MESSAGE_BYTES = 8192
 
@@ -28,10 +28,11 @@ export function parseObject(raw: unknown, limit = MAX_MESSAGE_BYTES): Json | nul
   }
 }
 
-export function profile(v: unknown): Profile | null {
+/** A photo that comes from the player is not taken: only Telegram's signature says whose it is. */
+export function profile(v: unknown): OwnProfile | null {
   if (!isObject(v) || !isString(v.nick) || !isCount(v.avatar) || v.avatar >= AVATARS) return null
   const nick = v.nick.trim()
-  return nick.length >= 1 && nick.length <= NICK_MAX ? { nick, avatar: v.avatar } : null
+  return nick.length >= 1 && nick.length <= NICK_MAX ? { nick, avatar: v.avatar, ...(v.drawn === true ? { drawn: true } : {}) } : null
 }
 
 function action(v: unknown): Action | null {

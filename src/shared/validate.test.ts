@@ -71,6 +71,12 @@ describe('client messages', () => {
     expect(parseClientMsg(rematch('ї'.repeat(room / 2 + 1)))).toBeNull()
   })
 
+  it('takes no photo from the player, only the wish to be drawn', () => {
+    const hello = (extra: object) => parse({ t: 'hello', token: 'abcdefgh', profile: { nick: 'Ann', avatar: 1, ...extra } })
+    expect(hello({ photo: 'https://evil.example/x.png', drawn: 1 })).toEqual({ t: 'hello', token: 'abcdefgh', profile: { nick: 'Ann', avatar: 1 } })
+    expect(hello({ drawn: true })).toMatchObject({ profile: { drawn: true } })
+  })
+
   it('parses the queue hello and the create-room body', () => {
     expect(parseQueueHello(JSON.stringify({ token: 'abcdefgh' }))).toEqual({ token: 'abcdefgh' })
     expect(parseQueueHello('{}')).toBeNull()

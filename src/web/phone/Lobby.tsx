@@ -85,7 +85,7 @@ export function Lobby({ room, onStart, onLeave }: { room: PhoneSnapshot; onStart
         <small>{T.players(room.players.length)}</small>
         {room.players.map((p, i) => (
           <div key={i} className={p.online ? 'phone-player' : 'phone-player away'}>
-            <Avatar index={p.avatar} size={36} />
+            <Avatar index={p.avatar} photo={p.photo} size={36} />
             <strong>{p.nick}</strong>
             <span>{[i === room.you && T.you, i === room.host && T.host, !p.online && T.away].filter(Boolean).join(', ')}</span>
           </div>

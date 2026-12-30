@@ -2,10 +2,10 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Rng } from '../engine/types'
 import type { PhoneServerMsg } from '../shared/phoneProtocol'
-import type { Profile } from '../shared/protocol'
+import type { OwnProfile, Profile } from '../shared/protocol'
 import type { SubServerMsg } from '../shared/subProtocol'
 import type { Env } from './env'
-import { telegramId } from './initData'
+import { shownProfile, telegramUser } from './initData'
 import type { Joined, Out, PartyData, PartyReport } from './party'
 import { cryptoRng, roomCode } from './random'
 import { close, send, upgrade } from './socket'
@@ -18,7 +18,7 @@ interface Attachment {
 interface Hello {
   t: 'hello'
   token: string
-  profile: Profile
+  profile: OwnProfile
   tg?: string
 }
 
@@ -108,7 +108,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
     const msg = this.parse(raw)
     const hello = msg?.t === 'hello' ? (msg as unknown as Hello) : null
     const botToken = this.env.TELEGRAM_BOT_TOKEN
-    const tgId = hello?.tg && botToken ? await telegramId(hello.tg, botToken, Date.now()) : null
+    const user = hello?.tg && botToken ? await telegramUser(hello.tg, botToken, Date.now()) : null
     // Everything below runs without a pause, on the state as it is after the check above.
     const { token, dead } = attachment(ws)
     if (dead) return
@@ -123,7 +123,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
       out = room.handle(seat, msg, now, cryptoRng)
     } else {
       if (!hello) return send(ws, { t: 'error', code: 'bad_message' })
-      const joined = room.join(hello.token, hello.profile, now, tgId)
+      const joined = room.join(hello.token, shownProfile(hello.profile, user?.photo), now, user?.id)
       if (joined.seat === null) return this.refuse(ws, joined.error)
       // The same seat in another tab, or on another device of the same account.
       for (const other of this.ctx.getWebSockets()) {

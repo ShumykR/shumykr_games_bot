@@ -1,8 +1,9 @@
 # Guide for AI agents
 
 Conquest is a turn-based strategy game for two, played by link, by quick match or against an offline bot, in the
-browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to the
-broken phone («Зламаний телефон», 2–8 players draw and guess; Ukrainian only), which lives here too.
+browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to two
+games that live here too, Ukrainian only: the broken phone («Зламаний телефон», 2–8 players draw and guess) and submarines
+(«Тихий хід», two boats with crews of 1–4).
 Live: https://shumykr-games.headbash.workers.dev, bot [@shumykr_games_bot](https://t.me/shumykr_games_bot).
 
 **A push to `main` publishes to real players** once CI passes. Work on a branch, and do not push to `main`
@@ -16,7 +17,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
 | The broken phone: rules and why | [design](docs/superpowers/specs/2026-12-26-broken-phone-design.md) |
 | The bot that joins the games | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
-| Submarines («Тихий хід»): rules and why. So far only against the computer | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
+| Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
@@ -31,7 +32,8 @@ Node 22. There is no linter or formatter: match the code around you (no semicolo
 ```sh
 npm run typecheck            # app, scripts and Worker
 npm test                     # unit tests, 2-3 min; one file: npx vitest run src/engine/rules.test.ts
-npm run e2e                  # about 1 min; two phones play online, Telegram (faked), offline. Global Playwright
+npm run e2e                  # about 2 min; two phones play online, Telegram (faked), offline. Global Playwright
+                             # faster: npx vite build, then PART=1 and PART=2 node e2e/online.mjs at the same time
 npm run dev:server           # the built game with its server on :8787; `npm run dev` adds live reload
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
 npm run simulate:sub         # the same for submarines; --a and --b take wolf or cadet
@@ -54,12 +56,15 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   match screen does not know which it shows. `link.ts` reconnects.
 - The broken phone: `src/phone` is pure rules, deck and the drawing format; `PhoneRoomCore` and `PhoneRoomDO` are its room
   (drawings are stored apart from the rest, one key each); `shared/phoneProtocol.ts` and `phoneValidate.ts` its wire; `src/web/phone`
-  its screens and editor, loaded only when opened; `PhoneInvites` its invitations in the hub (several per room).
+  its screens and editor, loaded only when opened.
   A chain is forwarded as one picture drawn by the player's app; in Telegram `server/album.ts` has the bot send it to
   that same player, and keeps nothing.
-- Submarines: `src/sub` is pure rules (both orders of a turn come together), the tracing paper and the computer captain, which gets
-  only `viewFor`; `src/web/sub` the screens, loaded only when `/sub` is opened, with their own look and `session.ts` for a match without
-  a server. Rooms, crews and invitations are the next step of the design; until then the game is not in `games.ts` on purpose.
+- Games for a company (the phone, submarines) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
+  and `PartyInvites` (several invitations per room; `PARTY_GAMES` holds each game's words, address and stored keys).
+- Submarines: `src/sub` is pure rules (both orders of a turn come together), `crew.ts` (who works which instrument), the tracing paper and
+  the computer captain, which gets only `viewFor`. `SubRoomCore` keeps one shared order per boat and takes from each player only what is in
+  their hands; the enemy's place is in no message before the end (tested). `src/web/sub` is loaded only when opened: `session.ts` is a match
+  without a server, `online.ts` a room; `Match` shows both.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a
@@ -79,6 +84,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The list of games | `src/shared/games.ts`; see "Adding a game" |
 | The broken phone: rules, deck, times | `src/phone` (`deck.ts`, `rules.ts`) |
 | The broken phone: any text | `src/web/phone/text.ts`, Ukrainian only |
+| Submarines: roles by the size of the crew | `src/sub/crew.ts` and the design |
 | Submarines: rules, costs | `src/sub/rules.ts`, then `npm run simulate:sub`, the texts `RULES` and the design |
 | Submarines: any text | `src/web/sub/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
@@ -86,11 +92,11 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 ## Adding a game
 
 Agree a short design with the owner first. `HubCore` and `ArenaCore` are for two players; a game for more has
-its own invitations, as `PhoneInvites`. `People` (friends, blocks, permission to write) is shared: do not make a second one.
+an entry in `PARTY_GAMES` and a room on `PartyCore` and `PartyRoomDO`. `People` (friends, blocks, permission to write) is shared: do not make a second one.
 
 **Always:** an entry in `src/shared/games.ts` and a picture in `public/icons`. The bot's menu, the screen `/games` and the bot's
 description follow from it. Add the game to the e2e, `README.md` and the bot's design. One invitation per friend at a time: a new one
-in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `makePhoneInvite`), so the new game joins that rule.
+in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `makePartyInvite`), so the new game joins that rule.
 
 **A game in this repository** (preferred for new games: one address, one deployment, a friend is called without an extra "Грати"):
 
@@ -119,7 +125,7 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
   never reach another player.
 - `src/engine` and `src/bot` import nothing from web, server, DOM or Node. Randomness only through `Rng`.
 - Rooms outlive deployments. New fields in `RoomData` or `GameState` must be optional, and an installed app may
-  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`, `v2` or `v3`.
+  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v4`.
 - Head Bash (`ShumykR/head-bash`) is a separate game with its own server; its API contract is `docs/integration` there. Both know the
   same key: `HBA_API_KEY` here, `BOT_API_KEY` there. Its `server/wrangler.toml` names the bot.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and
@@ -130,6 +136,8 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
 - Crimea with Sevastopol belongs to Ukraine on every map (tested). On the map of Ukraine only Kyiv has cap 5.
 - Phones first: works at 360×640, touch targets of 44 px, insets through `--safe-*` and height through
   `--screen-height` (Telegram overrides both). Players differ by shape, not only by colour.
+- Names and photos come from Telegram: the server takes the photo only from its signed launch data, never from the player (`shownProfile`),
+  and it is shown only inside Telegram. A player may choose a drawing (`drawn`) or type another name.
 - Outside Telegram nothing is loaded from other sites. The game against the bot works offline.
 - Secrets live only in GitHub and Cloudflare. Never print them or ask for them in a chat.
 - Never skip or weaken a test to get green.

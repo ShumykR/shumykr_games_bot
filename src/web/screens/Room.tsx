@@ -63,7 +63,7 @@ function Invitation({ code, onJoin }: { code: string; onJoin: () => void }) {
     >
       {known?.host && (
         <div className="big-avatar">
-          <Avatar index={known.host.avatar} size={88} />
+          <Avatar index={known.host.avatar} photo={known.host.photo} size={88} />
         </div>
       )}
       <h2 className="invite-title">{known?.host ? t('invitesYou', { nick: known.host.nick }) : t('invitedToGame')}</h2>
@@ -74,7 +74,7 @@ function Invitation({ code, onJoin }: { code: string; onJoin: () => void }) {
         </div>
       )}
       <div className="card you-row">
-        <Avatar index={profile.avatar} size={44} />
+        <Avatar index={profile.avatar} photo={profile.photo} size={44} />
         <div>
           <small>{t('youPlayAs')}</small>
           <strong>{profile.nick}</strong>

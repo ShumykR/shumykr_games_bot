@@ -31,7 +31,7 @@ function Versus({ room }: { room: RoomSnapshot }) {
   return (
     <div className="versus">
       <div>
-        {me && <Avatar index={me.avatar} size={64} />}
+        {me && <Avatar index={me.avatar} photo={me.photo} size={64} />}
         <span>{me?.nick}</span>
       </div>
       <Dots />

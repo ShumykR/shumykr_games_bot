@@ -79,7 +79,7 @@ export function Reveal({ room, entries, album, onNext, onAgain }: { room: PhoneS
           return (
             <li key={`${chain}.${i}`} ref={i === entries.length - 1 ? newest : null} className="card phone-entry">
               <small>
-                {author && <Avatar index={author.avatar} size={24} />}
+                {author && <Avatar index={author.avatar} photo={author.photo} size={24} />}
                 {author?.nick ?? T.game} {T.did[e.kind]}
                 {e.auto && ` · ${T.late}`}
               </small>

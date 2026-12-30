@@ -2,6 +2,7 @@
 import { chargeTo, chooseValve, COST, jammed, mayMove, mends, PIPES, pipeOf, usable, valvesLeft, works } from '../../sub/rules'
 import { cellName } from '../../sub/sea'
 import { HEADINGS, SYSTEMS, type Boat, type Heading, type Order, type System } from '../../sub/types'
+import type { Crew } from './Crew'
 import { SHORT, systemName, T, toward } from './text'
 
 export interface Plan extends Order {
@@ -14,22 +15,25 @@ interface Props {
   boat: Boat
   plan: Plan
   onPlan: (change: Partial<Plan>) => void
+  crew?: Crew // then only some of it is in the player's hands
 }
 
 const STAR = 'M100 74l6 20 20 6-20 6-6 20-6-20-20-6 20-6z'
 
-export function Compass({ boat, plan, onPlan }: Props) {
+export function Compass({ boat, plan, onPlan, crew }: Props) {
+  const locked = !!crew && !crew.mine('helm')
   const chosen = plan.move && plan.move.t !== 'surface' ? plan.move.heading : null
   const pick = (heading: Heading) => onPlan({ move: { t: plan.quiet ? 'silent' : 'course', heading } })
   return (
-    <svg className={`sub-compass${plan.quiet ? ' quiet' : ''}`} viewBox="0 0 200 200">
+    <svg className={`sub-compass${plan.quiet ? ' quiet' : ''}${locked ? ' locked' : ''}`} viewBox="0 0 200 200">
       <circle cx="100" cy="100" r="97" className="sub-dial" />
       {Array.from({ length: 36 }, (_, i) => (
         <path key={i} d={`M100 7v${i % 9 ? 5 : 0}`} stroke="#8fa3a8" transform={`rotate(${i * 10} 100 100)`} />
       ))}
       <path d={STAR} fill="#c9a15a" />
       {HEADINGS.map((h) => {
-        const ok = mayMove(boat, { t: plan.quiet ? 'silent' : 'course', heading: h })
+        const free = mayMove(boat, { t: plan.quiet ? 'silent' : 'course', heading: h })
+        const ok = free && !locked
         const [x, y] = [[100, 48], [155, 107], [100, 166], [45, 107]][h]
         return (
           <g
@@ -40,6 +44,7 @@ export function Compass({ boat, plan, onPlan }: Props) {
             aria-label={T.course(h)}
             aria-pressed={chosen === h}
             aria-disabled={!ok}
+            className={free ? undefined : 'shut'}
             onClick={() => ok && pick(h)}
             onKeyDown={(e) => ok && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(h))}
           >
@@ -63,16 +68,22 @@ const Pips = ({ n, of }: { n: number; of: number }) => (
 )
 
 export function Bridge(props: Props) {
-  const { boat, plan, onPlan } = props
+  const { boat, plan, onPlan, crew } = props
   const act = plan.act?.t
-  const button = (system: System, on: boolean, note: string, run: () => void) => (
-    <button type="button" className={`sub-system${on ? ' on' : ''}`} data-system={system} aria-pressed={on} disabled={!usable(boat, system)} onClick={run}>
-      <b>{systemName(system)}</b>
-      <small>{works(boat, system) ? note : T.broken}</small>
-      <Pips n={boat.charge[system]} of={COST[system]} />
-      <span className="sub-hidden">{T.charge(boat.charge[system], COST[system])}</span>
-    </button>
-  )
+  const taken = !!crew && plan.act !== null && !crew.mine(plan.act.t)
+  const button = (system: System, on: boolean, note: string, run: () => void) => {
+    const mine = !crew || crew.mine(system === 'silent' ? 'helm' : system)
+    const blocked = system !== 'silent' && taken && !on
+    const small = !works(boat, system) ? T.broken : !mine && !on ? crew!.holder(system === 'silent' ? 'helm' : system) : blocked ? T.otherAct : note
+    return (
+      <button type="button" className={`sub-system${on ? ' on' : ''}`} data-system={system} aria-pressed={on} disabled={!usable(boat, system) || !mine || blocked} onClick={run}>
+        <b>{systemName(system)}</b>
+        <small>{small}</small>
+        <Pips n={boat.charge[system]} of={COST[system]} />
+        <span className="sub-hidden">{T.charge(boat.charge[system], COST[system])}</span>
+      </button>
+    )
+  }
   const aimed = plan.aiming || act === 'torpedo'
   const axis = plan.act?.t === 'sonar' ? plan.act.axis : null
   return (
@@ -89,7 +100,8 @@ export function Bridge(props: Props) {
 }
 
 /** What the engine room asks this turn, and which pipe is a step from being mended. */
-export function engineLead(boat: Boat): string {
+export function engineLead(boat: Boat, crew?: Crew): string {
+  if (crew && !crew.mine('valve')) return T.valvesBy(crew.holder('valve'))
   const { owed } = boat
   const last = HEADINGS.flatMap((h) => SYSTEMS.filter((s) => mends(boat, s, h)).map((s) => ({ s, h, pipe: pipeOf(s, h) })))
   const here = last.find((v) => v.h === owed)
@@ -147,7 +159,9 @@ export function EngineHelp({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function Engine({ boat, plan, onPlan }: Props) {
+export function Engine({ boat, plan, onPlan, crew }: Props) {
+  const charges = !crew || crew.mine('charge')
+  const valves = !crew || crew.mine('valve')
   const giving = plan.valve ?? chooseValve(boat)
   const charging = chargeTo(boat, plan.charge)
   return (
@@ -163,7 +177,7 @@ export function Engine({ boat, plan, onPlan }: Props) {
         {SYSTEMS.map((s) => {
           const full = boat.charge[s] >= COST[s]
           return [
-            <button key={s} type="button" className={`sub-charge${charging === s ? ' on' : ''}${works(boat, s) ? '' : ' broken'}`} data-charge={s} aria-pressed={charging === s} disabled={full} onClick={() => onPlan({ charge: s })}>
+            <button key={s} type="button" className={`sub-charge${charging === s ? ' on' : ''}${works(boat, s) ? '' : ' broken'}`} data-charge={s} aria-pressed={charging === s} disabled={full || !charges} onClick={() => onPlan({ charge: s })}>
               <b>{systemName(s)}</b>
               <Pips n={boat.charge[s]} of={COST[s]} />
               <span className="sub-hidden">{T.charge(boat.charge[s], COST[s])}</span>
@@ -181,7 +195,7 @@ export function Engine({ boat, plan, onPlan }: Props) {
                   data-valve={`${s}${h}`}
                   aria-label={T.valve(s, h, pipe) + (broken ? `, ${T.broken}` : last ? `, ${T.lastValve}` : '')}
                   aria-pressed={open && giving === s}
-                  disabled={!open}
+                  disabled={!open || !valves}
                   onClick={() => onPlan({ valve: s })}
                 >
                   <Valve pipe={pipe} broken={broken} />
