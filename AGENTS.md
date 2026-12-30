@@ -16,6 +16,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
 | The broken phone: rules and why | [design](docs/superpowers/specs/2026-12-26-broken-phone-design.md) |
 | The bot that joins the games | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
+| Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
 
