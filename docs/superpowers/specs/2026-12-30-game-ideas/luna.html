@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Луна</title>
+<meta name="claude:search" content="A playable draft of a telephone game made of sounds. One player acts out a silly phrase with noises only, the next one listens and writes what it was, the next acts that out, and in the end the whole chain is played back. Record with the microphone or sing by moving a finger over a big orange creature. Alone, guess what the computer is voicing. Broken telephone, charades by ear, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ff6a3d;--ink:#1c1210;--cream:#fff0d9;--sky:#8fd8f2}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}[hidden]{display:none!important}
+body{color-scheme:light;background:var(--bg);color:var(--ink);font:500 17px/1.32 Rubik,'Arial Rounded MT Bold',sans-serif;user-select:none;-webkit-user-select:none;transition:background .5s}
+#app{height:100%;width:min(100%,calc(100dvh*.7));min-width:min(100%,340px);margin:auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:16px 18px 18px;gap:8px}
+h1{font-weight:900;font-size:clamp(26px,8.6vw,38px);line-height:1.02;margin:0;letter-spacing:-.02em;overflow-wrap:break-word}#sub{margin:6px 0 0;min-height:23px}
+main{position:relative;min-height:0}canvas{position:absolute;inset:-10px -18px;width:calc(100% + 36px);height:calc(100% + 20px);touch-action:none;display:block}
+#ui{display:grid;gap:9px}.two{grid-template-columns:1fr 1fr}.three{grid-template-columns:repeat(3,1fr)}.three button:not(.w){padding:8px 2px;font-size:15px}#ui .w{grid-column:1/-1}
+button,input{font:inherit;border:0;border-radius:26px;min-height:52px;padding:8px 18px;width:100%}button{font-weight:900;background:var(--ink);color:var(--cream);cursor:pointer;line-height:1.1}button.c{background:var(--cream);color:var(--ink)}button.b{background:var(--sky);color:var(--ink)}button small{display:block;font-weight:500;margin-top:3px}button:disabled{opacity:.45}button.sel{box-shadow:inset 0 0 0 4px var(--ink)}button.ok{background:#bdf07a;color:var(--ink)}button.ok:disabled{opacity:1}button.no{opacity:.4}button:focus-visible,input:focus-visible{outline:4px solid var(--ink);outline-offset:2px}button:not(.c,.b):focus-visible{outline-color:var(--cream)}
+input{background:var(--cream);color:var(--ink);font-size:19px;user-select:text;-webkit-user-select:text}input::placeholder{color:#8a7468}
+</style></head><body><div id="app"><header><h1 id="t"></h1><p id="sub" aria-live="polite"></p></header><main><canvas id="c" aria-label="Істота, що говорить"></canvas></main><div id="ui"></div></div>
+<script>
+{
+const $ = i => document.getElementById(i), R = Math.random, cv = $('c'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, MAX = 5
+// ---------- A voice made of numbers: pitch p, vowel v (у о а е і), kind k (0 voice, 1 hiss, 2 growl), loudness g
+const F = [[300, 700], [450, 850], [750, 1250], [520, 1850], [300, 2400]], form = v => { const q = Math.max(0, Math.min(3.999, v * 4)), i = q | 0, f = q - i; return [0, 1].map(j => F[i][j] + (F[i + 1][j] - F[i][j]) * f) }
+function throat(ctx, out) {
+  const osc = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o }, gain = v => { const n = ctx.createGain(); n.gain.value = v; return n }, band = q => { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = q; return b }
+  const a = osc('sawtooth', 200), lfo = osc('sine', 23), V = gain(0), G = gain(0), trem = gain(.5), dep = gain(.5), N = gain(0), f1 = band(5), f2 = band(8), fn = band(1.3), body = gain(.25), all = gain(1), low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 900
+  const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; const n = ctx.createBufferSource(); n.buffer = buf; n.loop = true; n.start()
+  a.connect(V); a.connect(trem); lfo.connect(dep).connect(trem.gain); trem.connect(G); for (const s of [V, G]) { s.connect(f1).connect(all); s.connect(f2).connect(all); s.connect(low).connect(body).connect(all) } n.connect(N).connect(fn).connect(all); all.connect(out)
+  return { set(t, q) { const [x, y] = form(q.v), L = (p, v) => p.linearRampToValueAtTime(v, t); L(a.frequency, Math.max(40, q.p)); L(f1.frequency, x); L(f2.frequency, y); L(fn.frequency, 500 + q.v * 5200); L(V.gain, q.k === 0 ? q.g * .9 : 0); L(G.gain, q.k === 2 ? q.g * 1.1 : 0); L(N.gain, q.k === 1 ? q.g * 1.3 : 0) }, stop() { try { a.stop(); lfo.stop(); n.stop(); all.disconnect() } catch {} } }
+}
+// Little performances
+const env = (t, d, a = .05) => Math.max(0, Math.min(1, t / a, (d - t) / a)), mk = (d, f) => { const o = []; for (let t = 0; t <= d + .001; t += .025) o.push({ t, k: 0, ...f(t, t / d) }); return o }, join = (...a) => { let s = 0; const o = []; for (const x of a) { if (typeof x === 'number') { s += x; continue } for (const q of x) o.push({ ...q, t: q.t + s }); s += x.at(-1).t + .025 } return o }, mixv = (a, b, u) => a + (b - a) * u, S = Math.sin
+const SND = {
+  goat: () => mk(1.15, (t, u) => ({ p: 420 + 26 * S(t * 52), v: .73, g: env(t, 1.15) * (.62 + .38 * S(t * 52)) })), cow: () => mk(1.35, (t, u) => ({ p: 125 + 70 * S(u * 2.6), v: .02 + u * .16, g: env(t, 1.35, .14) })),
+  cat: () => mk(.95, (t, u) => ({ p: 480 + 330 * S(u * 3.1), v: u < .25 ? .95 : mixv(.75, .1, u), g: env(t, .95, .1) })), cock: () => join(mk(.15, t => ({ p: 520, v: .02, g: env(t, .15, .03) })), .04, mk(.15, t => ({ p: 640, v: .02, g: env(t, .15, .03) })), .04, mk(.36, (t, u) => ({ p: 820 + 120 * S(u * 3), v: .98, g: env(t, .36, .03) })), .03, mk(.5, (t, u) => ({ p: 700 - 280 * u, v: .02, g: env(t, .5) }))),
+  owl: () => join(mk(.26, t => ({ p: 330, v: 0, g: env(t, .26, .08) })), .1, mk(.75, (t, u) => ({ p: 370 - 50 * u, v: 0, g: env(t, .75, .12) }))), bee: () => mk(1.25, (t, u) => ({ p: 215 + 26 * S(t * 7), v: .08, k: 0, g: env(t, 1.25, .1) * (.6 + .4 * S(t * 160)) })),
+  dog: () => join(...[0, 1, 2].flatMap(() => [mk(.15, (t, u) => ({ p: 340 - 170 * u, v: .5, g: env(t, .15, .02) })), .14])), frog: () => join(...[0, 1, 2].flatMap(() => [mk(.27, (t, u) => ({ p: 120 + 130 * u, v: .1 + .45 * u, k: 2, g: env(t, .27, .03) })), .14])),
+  moto: () => join(mk(.55, (t, u) => ({ p: 58 + 62 * u, v: .25, k: 2, g: env(t, .55, .04) })), mk(.85, (t, u) => ({ p: 72 + 95 * u, v: .3, k: 2, g: env(t, .85, .04) }))), train: () => join(...[0, 1, 2, 3].flatMap(() => [mk(.12, t => ({ p: 100, v: .35, k: 1, g: env(t, .12, .03) })), .07]), mk(.5, t => ({ p: 610, v: .05, g: env(t, .5, .05) }))),
+  rain: () => mk(1.4, t => ({ p: 100, v: .85, k: 1, g: env(t, 1.4, .2) * (.35 + R() * .4) })), snore: () => join(mk(.65, (t, u) => ({ p: 62 + 22 * u, v: .35, k: 2, g: env(t, .65, .1) })), .08, mk(.6, (t, u) => ({ p: 100, v: .3 - .2 * u, k: 1, g: env(t, .6, .15) * .6 }))),
+  kettle: () => join(mk(.55, (t, u) => ({ p: 100, v: .5 + .4 * u, k: 1, g: env(t, .55, .1) * .5 })), mk(.85, (t, u) => ({ p: 900 + 700 * u, v: 1, g: env(t, .85, .08) * .75 }))), sneeze: () => join(mk(.3, t => ({ p: 260, v: .5, g: env(t, .3, .06) * .6 })), .12, mk(.35, (t, u) => ({ p: 300 + 160 * u, v: .5, g: env(t, .35, .06) })), .1, mk(.3, (t, u) => ({ p: 100, v: .75 - .3 * u, k: 1, g: env(t, .3, .01) }))),
+  horse: () => join(...[0, 1, 2, 3].flatMap(() => [mk(.05, t => ({ p: 100, v: .16, k: 1, g: env(t, .05, .012) })), .08, mk(.05, t => ({ p: 100, v: .07, k: 1, g: env(t, .05, .012) })), .17])),
+}
+const WHO = [['Коза', 'goat'], ['Корова', 'cow'], ['Кіт', 'cat'], ['Півень', 'cock'], ['Сова', 'owl'], ['Бджола', 'bee'], ['Пес', 'dog'], ['Жаба', 'frog']], DO = [['на мотоциклі', 'moto'], ['у потязі', 'train'], ['під дощем', 'rain'], ['хропе', 'snore'], ['ставить чайник', 'kettle'], ['чхає', 'sneeze'], ['верхи на коні', 'horse']]
+const perform = (a, b) => join(SND[WHO[a][1]](), .12, SND[DO[b][1]](), .18, SND[WHO[a][1]](), .1, SND[DO[b][1]]()), phrase = (a, b) => WHO[a][0] + ' ' + DO[b][0]
+// ---------- Sound in and out
+let ac, ana, wave = new Uint8Array(1024), spec = new Uint8Array(512), stopNow = () => {}, lvl = 0, mouth = .5, playing = false
+function audio() { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); ana = ac.createAnalyser(); ana.fftSize = 1024; ana.smoothingTimeConstant = .5; const m = ac.createGain(); m.gain.value = .8; const c = ac.createDynamicsCompressor(); ana.connect(m).connect(c).connect(ac.destination) } if (ac.state === 'suspended') ac.resume(); return ac }
+function play(s) { stopNow(); audio(); return new Promise(done => { let fin = false; const end = () => { if (fin) return; fin = true; playing = false; kill(); done() }; let kill = () => {}; playing = true; stopNow = end
+  if (s.buf) { const n = ac.createBufferSource(); n.buffer = s.buf; n.connect(ana); n.onended = end; n.start(); kill = () => { try { n.stop() } catch {} } }
+  else { const th = throat(ac, ana), t0 = ac.currentTime + .05; for (const q of s.tr) th.set(t0 + q.t, q); const L = s.tr.at(-1); th.set(t0 + L.t + .04, { ...L, g: 0 }); const h = setTimeout(end, (L.t + .2) * 1000); kill = () => { clearTimeout(h); th.stop() } } }) }
+// ---------- The creature: a blob whose mouth follows the sound
+const LOOK = [['#ff6a3d', '#1c1210', '#fff0d9'], ['#8fd8f2', '#2b2a6b', '#ffd34a'], ['#ffd34a', '#d6303f', '#fff0d9'], ['#bdf07a', '#17513f', '#ffb3c7'], ['#ffb3c7', '#6b1f3f', '#fff0d9'], ['#c9b8ff', '#ff6a3d', '#1c1210']]
+let look = 0, W = 1, H = 1, dpr = 1, T = 0, pad = null, blink = 0
+const dress = i => { look = i % LOOK.length; document.body.style.background = LOOK[look][0] }
+function draw(dt) {
+  let l = 0; if (ana) { ana.getByteTimeDomainData(wave); for (let i = 0; i < 1024; i += 4) l += (wave[i] - 128) ** 2; l = Math.min(1, Math.sqrt(l / 256) / 34); ana.getByteFrequencyData(spec); let a = 0, b = 1; for (let i = 3; i < 90; i++) { a += spec[i] * i; b += spec[i] } if (l > .04) mouth += (Math.min(1, a / b / 42) - mouth) * .25 } if (rec?.an) { l = rec.level(); mouth += (rec.tone - mouth) * .25 }
+  lvl += (l - lvl) * (l > lvl ? .55 : .18); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const [, body, hole] = LOOK[look], cx = W / 2, cy = H / 2, r = Math.min(W * .37, H * .4), pt = []
+  for (let i = 0; i < 72; i++) { const a = i / 72 * 6.2832, slow = calm ? 0 : S(a * 3 + T * .9) * .035 + S(a * 2 - T * .6) * .04, w = ana && !calm ? (wave[(i * 9) % 1024] - 128) / 128 * .16 * (rec?.an ? 0 : 1) : 0, jag = calm ? 0 : S(a * 9 + T * 21) * lvl * .055; const q = r * (1 + slow + jag + lvl * .1 + w * lvl); pt.push([cx + Math.cos(a) * q * 1.06, cy + S(a) * q]) }
+  g.fillStyle = body; g.beginPath(); pt.forEach((p, i) => { const n = pt[(i + 1) % 72], m = [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2]; i ? g.quadraticCurveTo(...p, ...m) : g.moveTo(...m) }); g.closePath(); const n0 = pt[1]; g.fill(); void n0
+  const mw = r * (.2 + mouth * .42), mh = r * (.035 + lvl * .46), my = cy + r * .24; g.fillStyle = hole; g.beginPath(); g.ellipse(cx, my, mw, mh, 0, 0, 7); g.fill(); if (lvl > .22) { g.save(); g.clip(); g.fillStyle = LOOK[look][0]; g.beginPath(); g.ellipse(cx, my + mh * .95, mw * .62, mh * .6, 0, 0, 7); g.fill(); g.restore() }
+  blink -= dt; if (blink < -.12) blink = 2 + R() * 3; const eh = blink < 0 ? .1 : 1, ey = cy - r * .27 - lvl * r * .1; for (const s of [-1, 1]) { g.fillStyle = hole; g.beginPath(); g.ellipse(cx + s * r * .3, ey, r * .1, r * .13 * eh, 0, 0, 7); g.fill(); g.fillStyle = body; g.beginPath(); g.ellipse(cx + s * r * .3 + (pad ? (pad.x - .5) * r * .1 : 0), ey + r * .02, r * .045, r * .06 * eh, 0, 0, 7); g.fill() }
+  if (rec) { g.strokeStyle = body; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r * 1.2, -1.57, -1.57 + Math.min(1, rec.time() / MAX) * 6.283); g.stroke() }
+  if (pad) { g.fillStyle = hole; g.globalAlpha = .85; g.beginPath(); g.arc(pad.px, pad.py, 17, 0, 7); g.fill(); g.globalAlpha = 1 }
+}
+// ---------- Screens
+let run = 0, mic = null, rec = null, players = 3, kind = 0
+const head = (t, s = '') => { $('t').textContent = t; $('sub').textContent = s }, ui = (list, cls = '') => { $('ui').className = cls; $('ui').replaceChildren(...list.map(b => { if (b instanceof Node) return b; const [t, f, c = '', s] = b, e = document.createElement('button'); e.textContent = t; e.className = c; e.onclick = f; if (s) { const m = document.createElement('small'); m.textContent = s; e.append(m) } return e })) }
+const stop = () => { run++; stopNow(); rec?.cancel?.(); rec = null; pad = null }
+function menu() { stop(); dress(0); head('Луна', 'Зобразіть фразу звуками. Без жодного слова!'); ui([['Коло друзів', setup, '', 'Від 3 до 6, один телефон по колу'], ['Що це було?', solo, 'c', 'Самому: вгадайте, кого вдає істота']]) }
+function setup() { dress(1); head('Скільки вас?', 'Далі оберіть, чим звучати.'); const go = () => { ui([...[3, 4, 5, 6].map(n => [String(n), () => { players = n; go() }, 'c' + (n === players ? ' sel' : '')]), ['Ротом у мікрофон', askMic, 'w', 'Найсмішніше'], ['Пальцем по істоті', () => { mic = null; chain() }, 'b w', 'Коли шуміти не можна або мікрофона немає']], 'two') }; go() }
+async function askMic() {
+  audio(); head('Мікрофон', 'Дозвольте доступ, якщо браузер спитає.'); ui([]); const me = ++run
+  try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); if (me !== run) return; mic = true; chain() } catch (e) { if (me !== run) return; mic = null; head('Мікрофона немає', e?.name === 'NotFoundError' ? 'Телефон його не бачить.' : 'Доступ закрито. Якщо щойно дозволили, спробуйте ще раз.'); ui([['Співати пальцем', chain], ['Спробувати ще раз', askMic, 'c']]) }
+}
+const hand = (n, t) => new Promise(r => { dress(n + 1); head(`Гравець ${n + 1}`, t); ui([['Телефон у мене', () => { audio(); r() }]]) })
+async function chain() {
+  stop(); const me = run, a = R() * WHO.length | 0, b = R() * DO.length | 0, items = [{ text: phrase(a, b) }]
+  for (let i = 0; i < players; i++) { const last = items.at(-1); await hand(i, i % 2 ? 'Послухайте й запишіть, що це було.' : 'Прочитайте фразу так, щоб інші не бачили.'); if (me !== run) return; const it = i % 2 ? await listen(last, me) : await sound(last.text, me); if (me !== run) return; it.by = i + 1; items.push(it) }
+  replay(items)
+}
+function sound(text, me) { return new Promise(done => {
+  let got = null; const ask = () => { got = null; head(text, mic ? 'Лише звуки! До п’яти секунд.' : 'Ведіть пальцем: вище – тонше, боки – голосні.'); mic ? ui([['Записати', recMic]]) : pads() }, ready = () => { if (me !== run) return; rec = null; pad = null; head(text, 'Ось так це почують.'); play(got); ui([['Ще раз', ask, 'c'], ['Послухати', () => play(got), 'c'], ['Віддати далі', () => { stopNow(); done(got) }, 'w']], 'two') }
+  async function recMic() {
+    stopNow(); audio(); let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { mic = null; ask(); return } if (me !== run) { s.getTracks().forEach(t => t.stop()); return }
+    const m = new MediaRecorder(s), parts = [], src = ac.createMediaStreamSource(s), an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); const d = new Uint8Array(512), q = new Uint8Array(256), t0 = performance.now(); let off = false
+    rec = { an, tone: .5, time: () => (performance.now() - t0) / 1000, level() { an.getByteTimeDomainData(d); an.getByteFrequencyData(q); let l = 0, a = 0, b = 1; for (const v of d) l += (v - 128) ** 2; for (let i = 2; i < 60; i++) { a += q[i] * i; b += q[i] } this.tone = Math.min(1, a / b / 26); return Math.min(1, Math.sqrt(l / 512) / 26) }, cancel() { off = true; try { m.stop() } catch {} s.getTracks().forEach(t => t.stop()); src.disconnect() } }
+    m.ondataavailable = e => parts.push(e.data); m.onstop = async () => { s.getTracks().forEach(t => t.stop()); src.disconnect(); if (off) return; rec = null; try { got = { buf: await ac.decodeAudioData(await new Blob(parts, { type: m.mimeType }).arrayBuffer()) }; ready() } catch { head(text, 'Запис не вдався. Спробуйте ще раз.'); ui([['Записати', recMic]]) } }; m.start(); head(text, 'Записую…'); const fin = () => m.state === 'recording' && m.stop(); ui([['Досить', fin]]); setTimeout(fin, MAX * 1000)
+  }
+  function pads() { const names = ['Голос', 'Шипіння', 'Гарчання'], tr = []; let th, t0 = 0, held = false, timer; const now = () => t0 ? ac.currentTime - t0 : 0, push = q => { const t = now(); if (tr.length && t - tr.at(-1).t < .012) return; tr.push({ t, ...q }); th.set(ac.currentTime + .03, q) }
+    const buttons = () => ui([...names.map((n, i) => [n, () => { kind = i; buttons() }, 'c' + (i === kind ? ' sel' : '')]), ['Досить', fin, 'w']], 'three'), clean = () => { clearInterval(timer); th?.stop(); cv.onpointerdown = cv.onpointermove = cv.onpointerup = cv.onpointercancel = null; pad = null; rec = null }, fin = () => { if (tr.length < 3) { head(text, 'Спершу торкніться істоти.'); return } clean(); tr.push({ ...tr.at(-1), t: tr.at(-1).t + .04, g: 0 }); got = { tr: tr.slice() }; ready() }
+    const q = e => { const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; pad = { px, py, x: Math.max(0, Math.min(1, px / W)), y: Math.max(0, Math.min(1, py / H)) }; return note(1) }, note = g => ({ p: 70 * 2 ** ((1 - (pad?.y ?? .5)) * 4), v: pad?.x ?? .5, k: kind, g })
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); audio(); if (!th) { th = throat(ac, ana); t0 = ac.currentTime; rec = { time: now, cancel: clean }; timer = setInterval(() => { if (me !== run) return clean(); if (now() > MAX) return fin(); if (held) push(note(1)) }, 40) } held = true; const n = q(e); push({ ...n, g: 0 }); setTimeout(() => held && push(note(1)), 14) }
+    cv.onpointermove = e => { if (held) push(q(e)) }; cv.onpointerup = cv.onpointercancel = () => { if (!held) return; held = false; push(note(0)); pad = null }; buttons() }
+  ask() }) }
+function listen(last, me) { return new Promise(done => { head('Що це було?', 'Слухайте скільки завгодно.'); const i = document.createElement('input'); i.maxLength = 40; i.placeholder = 'Наприклад: миша на тракторі'; i.setAttribute('aria-label', 'Що це було'); i.className = 'w'; i.autocomplete = 'off'; const ok = () => { const v = i.value.trim(); if (!v) { $('sub').textContent = 'Напишіть хоч щось. Навіть найдивніше.'; i.focus(); return } stopNow(); done({ text: v }) }; i.onkeydown = e => { if (e.key === 'Enter') ok() }; ui([i, ['Ще раз', () => play(last), 'c'], ['Готово', ok]], 'two'); play(last) }) }
+async function replay(items) {
+  stop(); const me = run; let i = 0; const show = () => { const it = items[i], end = i === items.length - 1; dress(i); head(it.text || `Гравець ${it.by} звучить так`, it.text ? i ? `Гравець ${it.by} чує в цьому ось що` : 'Усе почалося з цього' : 'Слухайте!'); if (it.text) stopNow(); else play(it)
+    ui(end ? [['Прокрутити знову', () => { i = 0; show() }, 'c'], ['Нове коло', setup], ['Меню', menu, 'c w']] : [...(it.text ? [] : [['Ще раз', () => play(it), 'c']]), ['Далі', () => { i++; show() }, it.text ? 'w' : '']], 'two') }; if (me === run) show()
+}
+// ---------- Alone: the creature performs, you guess
+async function solo() {
+  stop(); const me = run; let pts = 0; const N = 6, used = new Set(); audio()
+  for (let k = 0; k < N; k++) {
+    let a, b; do { a = R() * WHO.length | 0; b = R() * DO.length | 0 } while (used.has(a + ',' + b)); used.add(a + ',' + b); const a2 = (a + 1 + (R() * (WHO.length - 1) | 0)) % WHO.length, b2 = (b + 1 + (R() * (DO.length - 1) | 0)) % DO.length, opts = [[a, b], [a2, b], [a, b2], [a2, b2]].map(v => [R(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]), s = { tr: perform(a, b) }; dress(k); head('Що це було?', `Звук ${k + 1} із ${N}. Вгадано: ${pts}`)
+    const ans = await new Promise(r => { ui([...opts.map((o, i) => [phrase(...o), () => r(i), 'c']), ['Ще раз', () => play(s), 'w']], 'two'); play(s) }); if (me !== run) return; stopNow(); const good = opts[ans][0] === a && opts[ans][1] === b; pts += good; $('sub').textContent = good ? 'Так, саме це!' : 'Ні. Це було: ' + phrase(a, b).toLowerCase() + '.'; [...$('ui').children].forEach((e, i) => { e.disabled = true; if (i < 4) e.className = opts[i][0] === a && opts[i][1] === b ? 'ok' : 'no' }); await new Promise(r => setTimeout(r, good ? 1000 : 2200)); if (me !== run) return
+  }
+  dress(2); head(`${pts} із ${N}`, pts > 4 ? 'Вухо, як у сови.' : pts > 2 ? 'Непогано. Кози бувають підступні.' : 'Істота ображена. Вона так старалася.'); ui([['Ще шість', solo], ['Меню', menu, 'c']], 'two')
+}
+const ro = new ResizeObserver(() => { const r = cv.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr }); ro.observe(cv)
+menu(); let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; T += dt; draw(dt) })(last)
+}
+</script></body></html>
