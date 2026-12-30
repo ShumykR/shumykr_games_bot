@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Натовп на ярмарку</title>
+<meta name="claude:search" content="A playable draft of a hidden-identity game: a busy fair seen from above, where three rivals hide among ordinary people. The player walks like everyone else, finishes secret errands, watches who stood where when a bell rings, and unmasks rivals before being noticed. Paper cut-out look in lilac, magenta and mint. Like Hidden in Plain Sight, against the computer, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@600;800&family=Unbounded:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#351a52;--lil:#d6c8ee;--mag:#cf2b78;--mint:#4fbf9f;--org:#ff8b3d;--white:#fffafd;--big:Unbounded,'Arial Black',sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:light;background:var(--lil);color:var(--ink);font:600 16px/1.35 'Nunito Sans','Segoe UI',sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto;user-select:none;-webkit-user-select:none}
+main{position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#msg{position:absolute;left:12px;right:12px;top:12px;text-align:center;pointer-events:none}#msg span{display:inline-block;background:var(--ink);color:var(--white);padding:9px 16px;font-weight:800;border-radius:3px;box-shadow:0 5px 0 #0002}
+footer{background:var(--ink);color:var(--white);padding:12px 14px 16px;display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:12px;justify-self:center;width:100%;z-index:1}@media(min-width:700px){footer{grid-template-columns:420px 180px;justify-content:center}}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:3px;align-content:center}li{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:center}li::before{content:'';width:16px;height:16px;box-shadow:inset 0 0 0 2.500px var(--white);border-radius:2px}li.ok{opacity:.6}li.ok::before{background:var(--mint)}li.now{color:#ffc79b}
+.eye{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;font-size:14px}.eye i{height:10px;background:#5a3d7a;display:block;border-radius:2px;overflow:hidden}.eye b{display:block;height:100%;width:0;background:var(--org)}
+button{font:inherit;font-weight:800;color:var(--white);background:var(--mag);border:0;border-radius:3px;min-height:56px;padding:8px 12px;cursor:pointer;box-shadow:0 5px 0 #8f1450}button:active{transform:translateY(3px);box-shadow:0 2px 0 #8f1450}button:focus-visible{outline:3px solid var(--org);outline-offset:2px}button.alt{background:#1f8a70;box-shadow:0 5px 0 #125a48}button:disabled{opacity:.5}
+dialog{position:fixed;inset:0;margin:auto;border:0;background:var(--white);color:inherit;padding:26px 24px 28px;width:min(370px,calc(100% - 28px));max-height:calc(100% - 20px);overflow:auto;border-radius:4px;box-shadow:9px 12px 0 #351a5255}dialog[open]{display:grid;gap:14px}dialog::backdrop{background:#351a5233}h1{font:700 29px/1.1 var(--big);margin:0}p{margin:0}.note{font-size:14px}
+</style></head><body><main><canvas id="c" aria-label="Ярмарок згори"></canvas><div id="msg" aria-live="polite"></div></main>
+<footer><ul id="l"></ul><button id="b">Придивитися</button><div class="eye"><span>Вас помічають</span><i><b id="s"></b></i></div></footer><dialog id="d"></dialog>
+<script>
+{
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, W = 780, H = 960, R = Math.random, TAU = Math.PI * 2
+const C = { ink: '#351a52', mag: '#cf2b78', mint: '#4fbf9f', org: '#ff8b3d', white: '#fffafd', sun: '#ffd34f', blue: '#4a6fd8' }
+const STALL = [['fruit', 'Купити яблуко', 150, 170, C.mag, 'яблука'], ['pots', 'Помацати глечик', 610, 150, C.org, 'глечики'], ['well', 'Постояти біля фонтана', 390, 430, C.blue, 'фонтан'], ['music', 'Послухати скрипаля', 160, 560, C.mint, 'скрипаль'], ['ride', 'Глянути на карусель', 610, 660, C.mag, 'карусель'], ['honey', 'Спробувати медівник', 640, 400, C.sun, 'медівник'], ['fate', 'Зайти до ворожки', 330, 780, C.blue, 'ворожка']].map(([id, job, x, y, c, n]) => ({ id, job, x, y, c, n, bell: 0 }))
+const GATE = { x: 390, y: 60 }, COAT = ['#8c5bb8', '#e07aa6', '#5a7fcf', '#e59a5b', '#63ab93'], HAT = ['#fffafd', '#351a52', '#ffd34f'], NAMES = ['Олена', 'Марко', 'Тарас']
+let folk = [], me, rivals, cam = { x: 390, y: 480 }, K = 1, dpr = 1, vw = 0, vh = 0, T = 0, rain = 0, nextRain = 0, mode = 'menu', aim = false, pick = null, cool = 0, sus = 0, tapAt = null, drops = [], bits = [], over = null, lastTap = 0
+const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+const spot = st => { const a = R() * TAU, r = 62 + R() * 24; return { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r * .9 + 6, st } }
+const blocked = (x, y) => STALL.some(s => Math.hypot(x - s.x, y - s.y) < 46)
+const roam = () => { let x, y; do { x = 40 + R() * (W - 80); y = 110 + R() * (H - 170) } while (blocked(x, y)); return { x, y } }
+const shuffle = a => a.map(v => [R(), v]).sort((p, q) => p[0] - q[0]).map(p => p[1])
+function person(i) { const p = roam(); return { i, x: p.x, y: p.y, a: R() * TAU, to: null, wait: R() * 3, coat: COAT[i % 5], hat: HAT[(i * 7 / 5 | 0) % 3], sp: 40, ph: R() * 9, trail: [], jobs: null, stay: 0, gone: false, mark: 0 } }
+function begin() {
+  folk = Array.from({ length: 40 }, (_, i) => person(i)); const who = shuffle(folk).slice(0, 4); me = who[0]; rivals = who.slice(1); me.me = true; me.x = 390; me.y = 560; me.wait = 0
+  for (const p of who) { p.jobs = shuffle(STALL).slice(0, 4).map(st => ({ st, ok: false })) } rivals.forEach((p, i) => { p.name = NAMES[i]; p.wait = 3 + i * 4 + R() * 4; p.lure = 0 })
+  T = 0; rain = 0; nextRain = 32 + R() * 15; aim = false; pick = null; cool = 0; sus = 0; bits = []; over = null; for (const s of STALL) s.bell = 0; cam.x = me.x; cam.y = me.y; mode = 'play'; $('d').close(); list(); tell('Поводьтеся як усі. Торкніться, куди йти.', 4)
+}
+const tell = (t, s = 2.6) => { const e = document.createElement('span'); e.textContent = t; $('msg').replaceChildren(e); clearTimeout(tell.t); tell.t = setTimeout(() => $('msg').replaceChildren(), s * 1000) }
+function list() { const done = me.jobs.every(j => j.ok); $('l').innerHTML = me.jobs.map(j => `<li class="${j.ok ? 'ok' : ''}">${j.st.job}</li>`).join('') + (done ? '<li class="now">Вийти через браму!</li>' : ''); if (done) $('l').querySelectorAll('.ok').forEach((e, i) => { if (i < 2) e.remove() }); $('b').textContent = !aim ? cool > 0 ? 'Зачекайте ' + Math.ceil(cool) : 'Придивитися' : pick ? 'Викрити!' : 'Скасувати'; $('b').className = aim && !pick ? 'alt' : ''; $('b').disabled = !aim && cool > 0 }
+// Ordinary people and rivals choose where to go; only the reasons differ.
+function plan(p) {
+  if (rain > 0) { const s = STALL.map(s => [near(s, p), s]).sort((a, b) => a[0] - b[0])[R() < .7 ? 0 : 1][1]; const q = spot(s); return { x: s.x + (q.x - s.x) * .72, y: s.y + (q.y - s.y) * .72, st: s } }
+  if (p.jobs && !p.me) { const j = p.jobs.find(j => !j.ok); if (!j) return { x: GATE.x, y: GATE.y, gate: true }; if (R() < .42 && !p.lure) { p.lure = 1; return R() < .5 ? roam() : spot(STALL[R() * 7 | 0]) } p.lure = 0; return spot(j.st) }
+  return R() < .68 ? spot(STALL[R() * 7 | 0]) : roam()
+}
+function walk(p, dt) {
+  if (p.gone) return; p.mark -= dt
+  if (!p.to) { p.wait -= dt; if (p.wait <= 0 && !p.me) { p.to = plan(p); p.sp = rain > 0 ? 84 : 36 + R() * 10 } }
+  else { const dx = p.to.x - p.x, dy = p.to.y - p.y, d = Math.hypot(dx, dy); if (d < 4) { if (p.to.gate && !p.me) { p.gone = true; lose(p) ; return } p.wait = rain > 0 ? rain + R() * 2 : p.jobs && !p.me ? 3.1 + R() * 1.5 : 1.8 + R() * 5; p.at = p.to; p.to = null } else {
+    let vx = dx / d, vy = dy / d; for (const s of STALL) { const ox = p.x - s.x, oy = p.y - s.y, q = Math.hypot(ox, oy); if (q < 62 && q > 1 && p.to.st !== s) { const side = Math.sign(ox * vy - oy * vx) || 1; vx += (ox / q * .5 + oy / q * side * -.9) * 1.1 ; vy += (oy / q * .5 - ox / q * side * -.9) * 1.1 } }
+    const n = Math.hypot(vx, vy) || 1; p.x += vx / n * p.sp * dt; p.y += vy / n * p.sp * dt; const na = Math.atan2(vy, vx), da = Math.atan2(Math.sin(na - p.a), Math.cos(na - p.a)); p.a += da * Math.min(1, dt * 8); p.ph += dt * p.sp * .16 } }
+  if (p.jobs) { if ((p.tr = (p.tr || 0) - dt) < 0) { p.tr = .4; p.trail.push([p.x, p.y]) }
+    const j = p.jobs.find(j => !j.ok && near(j.st, p) < 96); if (j && !p.to) { p.stay += dt; if (p.stay > 2.4) { j.ok = true; p.stay = 0; j.st.bell = 2.6; if (p.me) { list(); const w = rivals.filter(r => !r.gone && near(r, p) < 270).length; sus += .1 + w * .16; if (rain > 0) sus -= .1; tell(p.jobs.every(j => j.ok) ? 'Усі справи зроблено. До брами!' : 'Справу зроблено') } else tell('Дзвоник: ' + j.st.n + '! Хто там стояв?') } } else p.stay = 0 }
+}
+function step(dt) {
+  T += dt; for (const s of STALL) s.bell -= dt; for (const p of folk) walk(p, dt); if (mode !== 'play') return
+  if (rain > 0) { rain -= dt; if (rain <= 0) { tell('Дощ минув'); for (const p of folk) p.wait = Math.min(p.wait, R() * 4) } } else if (T > nextRain) { rain = 8; nextRain = T + 45 + R() * 20; tell('Злива! Усі біжать під дах'); for (const p of folk) if (!p.me) { p.to = null; p.wait = R() * .8 } }
+  const run = me.to && me.sp > 60; if (run && rain <= 0) sus += dt * .3; else if (rain > 0 && !me.to && !STALL.some(s => near(s, me) < 100)) sus += dt * .16; else sus -= dt * .018; sus = Math.max(0, sus)
+  if (cool > 0) { cool -= dt; list() } $('s').style.width = Math.min(100, sus * 100) + '%'
+  if (sus >= 1) end(false, 'Вас викрили', rivals.find(r => !r.gone).name + ': «Оцей! Він не звідси!»')
+  if (me.jobs.every(j => j.ok) && near(me, GATE) < 46) end(true, 'Вийшли непоміченим', 'Чотири справи, і ніхто не зрозумів, хто ви.')
+}
+const lose = p => end(false, p.name + ' вас випереджає', 'Суперник зробив усі справи й вийшов через браму.')
+function accuse() { const p = pick; pick = null; aim = false; for (let i = 0; i < 26; i++) bits.push({ x: p.x, y: p.y, vx: (R() - .5) * 190, vy: (R() - .5) * 190, a: R() * 6, l: 1.3, c: [C.mag, C.sun, C.mint, C.white][i % 4] })
+  if (rivals.includes(p)) { p.gone = true; const left = rivals.filter(r => !r.gone).length; tell('Так! Це ' + p.name, 3); if (!left) end(true, 'Викрили всіх', 'На ярмарку лишилися тільки справжні гості.') } else { cool = 18; sus += .34; p.mark = 4; me.mark = 5; tell('Звичайна людина. Тепер усі дивляться на вас', 3) } list() }
+function end(win, t, x) { if (mode !== 'play') return; mode = 'end'; over = { t: 0 }; aim = false; setTimeout(() => show(`<h1>${t}</h1><p>${x}</p><p>Кольорові сліди за вікном показують, хто як ходив: ваш рожевий, решта – суперники.</p><button id="n">Ще раз</button>`, d => d.querySelector('#n').onclick = begin), 3400) }
+const show = (h, f) => { $('d').innerHTML = h; if (!$('d').open) $('d').showModal(); f($('d')) }; $('d').oncancel = e => e.preventDefault()
+$('b').onclick = () => { if (mode !== 'play') return; if (!aim) { aim = true; pick = null; tell('Кого підозрюєте? Торкніться людини') } else if (pick) accuse(); else aim = false; list() }
+cv.onpointerdown = e => { if (mode !== 'play') return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left - vw / 2) / K + cam.x, y = (e.clientY - r.top - vh / 2) / K + cam.y
+  if (aim) { const q = folk.filter(p => !p.me && !p.gone).map(p => [Math.hypot(p.x - x, p.y - y), p]).sort((a, b) => a[0] - b[0])[0]; pick = q[0] < 42 ? q[1] : null; list(); return }
+  const now = performance.now(), fast = now - lastTap < 330; lastTap = now; me.sp = fast ? 88 : 41; me.to = { x: Math.max(24, Math.min(W - 24, x)), y: Math.max(40, Math.min(H - 24, y)) }; const s = STALL.find(s => Math.hypot(x - s.x, y - s.y) < 58); if (s) me.to = spot(s); tapAt = { ...me.to, l: 1 } }
+// ---------- Cut paper: a flat piece, its shadow, a bright cut edge
+const piece = (q, p, c, h = 4) => { q.save(); q.translate(h * .8, h); q.fillStyle = 'rgba(53,26,82,.26)'; q.fill(p); q.restore(); q.fillStyle = c; q.fill(p); q.lineWidth = 1; q.strokeStyle = 'rgba(255,255,255,.55)'; q.stroke(p) }
+const circ = (x, y, a, b = a, r = 0) => { const p = new Path2D(); p.ellipse(x, y, a, b, r, 0, TAU); return p }
+const wavy = (x, y, r, n, d) => { const p = new Path2D(); for (let i = 0; i <= n * 8; i++) { const a = i / (n * 8) * TAU, q = r + Math.abs(Math.sin(a * n / 2)) * d; p[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q) } p.closePath(); return p }
+let base
+function ground() {
+  base = document.createElement('canvas'); base.width = (W + 400) * 1.5; base.height = (H + 400) * 1.5; const q = base.getContext('2d'); q.scale(1.5, 1.5); q.fillStyle = '#b9a6de'; q.fillRect(0, 0, W + 400, H + 400); q.translate(200, 200)
+  const p = new Path2D('M20 60Q200 -10 380 30Q600 -10 760 80Q800 300 750 480Q810 700 740 920Q500 990 380 940Q160 1000 30 910Q-30 700 20 500Q-20 260 20 60Z'); piece(q, p, '#e6dbf6', 9)
+  for (const [a, b, c, d] of [[390, 20, 390, 430], [150, 170, 390, 430], [610, 150, 390, 430], [160, 560, 390, 430], [640, 400, 390, 430], [610, 660, 390, 430], [330, 780, 390, 430]]) { q.strokeStyle = '#f5effc'; q.lineWidth = 44; q.lineCap = 'round'; q.beginPath(); q.moveTo(a, b); q.quadraticCurveTo((a + c) / 2 + 20, (b + d) / 2 - 16, c, d); q.stroke() } piece(q, circ(390, 430, 104, 98), '#f5effc', 3)
+  let n = 3; const r = () => (n = n * 16807 % 2147483647) / 2147483647
+  for (let i = 0; i < 60; i++) { const e = i % 4, x = e === 0 ? -110 + r() * 100 : e === 1 ? W + 5 + r() * 100 : r() * W, y = e === 2 ? -130 + r() * 90 : e === 3 ? H + 5 + r() * 110 : r() * H; if (Math.abs(x - 390) < 90 && y < 60) continue; const s = 24 + r() * 26; piece(q, wavy(x, y, s, 7 + i % 3, 8), ['#2d8f78', '#4fbf9f', '#3ba58a'][i % 3], 8); piece(q, wavy(x - 2, y - 2, s * .55, 6, 5), '#7fdabf', 4) }
+  for (let i = 0; i < 70; i++) { const x = 40 + r() * 700, y = 90 + r() * 820; if (blocked(x, y)) continue; piece(q, circ(x, y, 3.500, 2, r() * 3), [C.mag, C.sun, C.org][i % 3], 1) }
+  q.globalAlpha = .1; for (let i = 0; i < 9000; i++) { q.fillStyle = r() > .5 ? '#fff' : C.ink; q.fillRect(r() * (W + 400) - 200, r() * (H + 400) - 200, 1.4, 1.4) }
+}
+function roof(s) {
+  const { x, y, c } = s, sp = calm ? 0 : T
+  if (s.id === 'well') { piece(g, circ(x, y, 46), '#c5b3e6', 8); piece(g, circ(x, y, 37), '#6fa9ea', 2); for (let i = 0; i < 3; i++) { const k = (sp * .5 + i / 3) % 1; g.strokeStyle = `rgba(255,255,255,${.8 * (1 - k)})`; g.lineWidth = 2; g.stroke(circ(x, y, 8 + k * 27)) } piece(g, circ(x, y, 9), C.white, 4) }
+  else if (s.id === 'ride') { g.save(); g.translate(x, y); g.rotate(sp * .35); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; piece(g, circ(Math.cos(a) * 50, Math.sin(a) * 50, 11, 7, a + 1.57), [C.white, C.sun][i % 2], 7) } piece(g, wavy(0, 0, 40, 12, 5), c, 10); for (let i = 0; i < 6; i++) { const p = new Path2D(); p.moveTo(0, 0); p.arc(0, 0, 40, i * TAU / 6, i * TAU / 6 + TAU / 12); p.closePath(); g.fillStyle = C.white; g.fill(p) } piece(g, circ(0, 0, 8), C.sun, 3); g.restore() }
+  else if (s.id === 'music') { piece(g, circ(x, y, 42), '#fff0d8', 6); piece(g, circ(x, y, 15, 10, .4), C.mint, 4); piece(g, circ(x, y, 7), C.ink, 2); g.save(); g.translate(x + 13, y + 6); g.rotate(.8); piece(g, circ(0, 0, 9, 5), C.org, 3); g.rotate(1.2 + Math.sin(sp * 9) * .25); g.fillStyle = C.ink; g.fillRect(-13, -1, 26, 2); g.restore(); for (let i = 0; i < 2; i++) { const k = (sp * .4 + i * .5) % 1; g.globalAlpha = 1 - k; const X = x - 12 + i * 26, Y = y - 16 - k * 34; piece(g, circ(X, Y, 5, 4), C.mag, 2); g.fillStyle = C.mag; g.fillRect(X + 3, Y - 15, 2, 15); g.globalAlpha = 1 } }
+  else { const p = new Path2D(); p.roundRect(x - 46, y - 40, 92, 76, 5); piece(g, p, C.white, 11); g.save(); g.clip(p); g.fillStyle = c; for (let i = 0; i < 4; i++) g.fillRect(x - 46 + i * 26, y - 40, 13, 76); g.fillStyle = 'rgba(53,26,82,.13)'; g.fillRect(x - 46, y - 2, 92, 40); g.restore(); piece(g, circ(x, y - 2, 19), C.white, 4)
+    if (s.id === 'fruit') { piece(g, circ(x, y, 9, 8.500), '#e2342f', 2); piece(g, circ(x + 4, y - 9, 5, 2.500, -.5), C.mint, 1) } if (s.id === 'pots') { piece(g, new Path2D(`M${x - 5} ${y - 12}h10l-2 5q9 6 3 15h-12q-6 -9 3 -15Z`), '#b8542a', 2) } if (s.id === 'honey') { piece(g, new Path2D(`M${x} ${y + 9}l-11 -11q-2 -8 5 -9q4 0 6 4q2 -4 6 -4q7 1 5 9Z`), '#b36a2c', 2); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.setLineDash([2, 2]); g.stroke(new Path2D(`M${x} ${y + 5}l-7 -8q0 -4 3 -4M${x} ${y + 5}l7 -8`)); g.setLineDash([]) } if (s.id === 'fate') { piece(g, new Path2D(`M${x + 6} ${y + 7}a11 11 0 1 1 0 -18a9 9 0 0 0 0 18Z`), C.sun, 2) } }
+  if (s.bell > 0) { const k = s.bell / 2.6; g.strokeStyle = C.org; g.lineWidth = 5 * k; g.stroke(circ(x, y, 50 + (1 - k) * 70)); g.save(); g.translate(x, y - 58); g.rotate(calm ? 0 : Math.sin(T * 22) * .3 * k); piece(g, new Path2D('M-13 8Q-9 4 -9 -4Q-8 -14 0 -14Q8 -14 9 -4Q9 4 13 8Z'), C.sun, 4); piece(g, circ(0, 10, 4), C.org, 2); g.restore() }
+}
+function human(p) {
+  if (p.gone) return; const w = p.to ? Math.sin(p.ph) : 0; g.save(); g.translate(p.x, p.y); g.rotate(p.a + Math.PI / 2); piece(g, circ(-5, w * 6, 4, 6), C.ink, 1); piece(g, circ(5, -w * 6, 4, 6), C.ink, 1); piece(g, circ(0, 0, 14.500, 8.500, w * .1), p.coat, 5); piece(g, circ(-13, -w * 5, 3.500, 5), p.coat, 2); piece(g, circ(13, w * 5, 3.500, 5), p.coat, 2); piece(g, circ(0, -1, 7.500), p.hat, 3); piece(g, circ(0, -1, 4.500), p.hat === '#351a52' ? '#6d4a94' : '#e9d5b8', 1); g.restore()
+  if (p.me && mode !== 'menu') { const y = p.y - 30 - (calm ? 0 : Math.abs(Math.sin(T * 3)) * 4); piece(g, new Path2D(`M${p.x - 8} ${y - 8}h16l-8 12Z`), C.mag, 3); if (p.stay > .1) { g.strokeStyle = C.mint; g.lineWidth = 5; g.beginPath(); g.arc(p.x, p.y, 24, -1.57, -1.57 + p.stay / 2.4 * TAU); g.stroke() } } if (p.mark > 0) { g.strokeStyle = p.me ? C.mag : C.ink; g.lineWidth = 3; g.setLineDash([5, 5]); g.stroke(circ(p.x, p.y, 23)); g.setLineDash([]) }
+  if (p === pick) { g.strokeStyle = C.mag; g.lineWidth = 5; g.stroke(circ(p.x, p.y, 26)) }
+}
+function draw() {
+  const tx = over ? 390 : me && mode !== 'menu' ? me.x : 390, ty = over ? 480 : me && mode !== 'menu' ? me.y : 440, want = over ? Math.min(vw / 800, vh / 980) : Math.max(1, Math.min(1.4, vw / 400)), z = calm ? 1 : .07; K += (want - K) * z; const hw = vw / 2 / K, hh = vh / 2 / K, cl = (v, h, m) => h * 2 > m + 160 ? m / 2 : Math.max(h - 70, Math.min(m - h + 70, v)); cam.x += (cl(tx, hw, W) - cam.x) * z; cam.y += (cl(ty, hh, H) - cam.y) * z
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#b9a6de'; g.fillRect(0, 0, vw, vh); g.translate(vw / 2, vh / 2); g.scale(K, K); g.translate(-cam.x, -cam.y); g.drawImage(base, -200, -200, W + 400, H + 400)
+  { for (const x of [-52, 52]) piece(g, circ(390 + x, 52, 13), C.mag, 8); piece(g, new Path2D('M336 44H444V58H336Z'), C.sun, 12); for (let i = 0; i < 7; i++) piece(g, new Path2D(`M${342 + i * 14} 58h12l-6 11Z`), [C.mag, C.mint, C.org][i % 3], 5); if (mode === 'play' && me.jobs.every(j => j.ok)) { g.strokeStyle = C.mag; g.lineWidth = 4; g.stroke(circ(390, 60, 46 + Math.sin(T * 5) * 4)) } }
+  if (over) { const cs = [C.mag, C.blue, C.org, '#1f8a70']; [me, ...rivals].forEach((p, i) => { g.strokeStyle = cs[i]; g.lineWidth = 6; g.lineJoin = g.lineCap = 'round'; g.beginPath(); p.trail.slice(0, Math.ceil(p.trail.length * Math.min(1, over.t / 2.4))).forEach(([x, y], n) => g[n ? 'lineTo' : 'moveTo'](x + i * 3, y + i * 3)); g.stroke() }) }
+  if (tapAt && tapAt.l > 0) { g.strokeStyle = `rgba(207,43,120,${tapAt.l})`; g.lineWidth = 3; g.stroke(circ(tapAt.x, tapAt.y, 8 + (1 - tapAt.l) * 16)) }
+  for (const p of [...folk].sort((a, b) => a.y - b.y)) human(p); for (const s of STALL) roof(s)
+  if (over) [me, ...rivals].forEach((p, i) => { if (p.gone && !p.name) return; const t = p.me ? 'Ви' : p.name; g.font = "800 26px 'Nunito Sans',sans-serif"; const w = g.measureText(t).width + 22; piece(g, new Path2D(`M${p.x - w / 2} ${p.y - 62}h${w}v36h${-w}Z`), [C.mag, C.blue, C.org, '#1f8a70'][i], 5); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(t, p.x, p.y - 35) })
+  for (const b of bits) { g.save(); g.globalAlpha = Math.min(1, b.l); g.translate(b.x, b.y); g.rotate(b.a); piece(g, new Path2D('M-6 -4H6V4H-6Z'), b.c, 3); g.restore() }
+  if (rain > 0) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = 'rgba(53,26,82,.2)'; g.fillRect(0, 0, vw, vh); for (const d of drops) { g.save(); g.translate(d.x * vw, d.y * vh); piece(g, new Path2D('M0 -11Q5 0 0 4Q-5 0 0 -11Z'), '#8fb8f5', 3); g.restore() } }
+}
+const size = () => { const r = cv.getBoundingClientRect(); vw = r.width; vh = r.height; dpr = Math.min(2, devicePixelRatio || 1); cv.width = vw * dpr; cv.height = vh * dpr }; const ro = new ResizeObserver(size); ro.observe(cv)
+size(); ground(); folk = Array.from({ length: 40 }, (_, i) => person(i)); drops = Array.from({ length: 46 }, () => ({ x: R(), y: R(), v: .8 + R() * .6 }))
+show(`<h1>Натовп на ярмарку</h1><p>Серед сорока гостей ховаються троє суперників. Ви теж. Зробіть чотири справи й вийдіть через браму, поки вас не помітили.</p><p>Коли хтось із них закінчує справу, там <b>дзвонить дзвоник</b>. Хто щойно стояв поруч?</p><button id="n">Загубитися в натовпі</button><p class="note">Чернетка проти комп’ютера. Торкніться, щоб іти; двічі, щоб бігти. Біг помічають.</p>`, d => d.querySelector('#n').onclick = begin)
+let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; if (mode === 'play') step(dt); else { T += dt; if (mode === 'menu') for (const p of folk) walk(p, dt) } if (over) over.t += dt; if (tapAt) tapAt.l -= dt * 1.6; for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.a += dt * 5; b.l -= dt } bits = bits.filter(b => b.l > 0); if (rain > 0) for (const d of drops) { d.y += d.v * dt; d.x -= dt * .08; if (d.y > 1.05) { d.y = -.05; d.x = R() * 1.1 } } draw() })(last)
+}
+</script></body></html>

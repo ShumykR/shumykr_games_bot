@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Зламана кухня</title>
+<meta name="claude:search" content="A playable draft of a party cooking game: you inherit someone else's half-cooked dish without knowing the order, read a note of three pictures, drag vegetables, chop, boil and salt, then guess the dish and watch a replay of who ruined it. Alone with computer cooks or passing one phone around. Painted like gouache in an old cookbook. Overcooked meets the telephone game, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Yeseva+One&display=swap" rel="stylesheet">
+<style>
+:root{--rose:#e3a391;--cream:#fbeedb;--blue:#27457f;--plum:#4a2338;--leaf:#4d6b3c;--big:'Yeseva One',Georgia,serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:light;background:#8c4a35;color:var(--plum);font:500 18px/1.35 'Alegreya Sans','Trebuchet MS',sans-serif;user-select:none;-webkit-user-select:none}
+main{position:relative;height:100%;margin:auto;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:absolute;inset:0 0 auto;padding:12px 16px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;pointer-events:none;background:var(--plum);color:var(--cream)}
+header b{font:400 22px/1.15 var(--big)}#time{font:400 30px/1 var(--big);grid-row:span 2;align-self:center}#time.hot{color:#ffb59c}#sub{font-size:16px;display:flex;align-items:center;gap:6px;min-height:34px}#sub canvas{position:static;width:36px;height:36px;background:var(--cream);border-radius:3px 6px 4px 7px}
+#toast{position:absolute;left:0;right:0;top:148px;text-align:center;pointer-events:none}#toast span{display:inline-block;background:var(--cream);padding:8px 16px;font-weight:700;max-width:90%}#toast .bad{background:var(--plum);color:var(--cream)}
+#done{position:absolute;right:10px;top:88px}button{font:inherit;font-weight:700;color:var(--cream);background:var(--blue);border:0;min-height:48px;padding:8px 18px;cursor:pointer;border-radius:3px 7px 4px 8px}button:focus-visible{outline:3px solid var(--plum);outline-offset:2px}
+dialog{position:fixed;inset:0;margin:auto;border:0;padding:26px 24px;background:var(--cream);color:inherit;width:min(370px,calc(100% - 28px));max-height:calc(100% - 20px);overflow:auto;border-radius:4px 10px 6px 12px}dialog::backdrop{background:#4a233899}dialog[open]{display:grid;gap:14px}
+h1{font:400 38px/1.02 var(--big);margin:0}p{margin:0}.alt{background:var(--leaf)}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.pick button{background:#f1d8c4;padding:2px;min-height:58px}.pick canvas{position:static;width:50px;height:50px}.pick .sel{box-shadow:inset 0 0 0 4px var(--blue)}
+ol{margin:0;padding:0;list-style:none;max-height:190px;overflow:auto}li{padding:3px 0;border-bottom:1px solid #e3c4ae}li b{margin-right:4px}.oops{color:#b32a1e;font-weight:700}.stars{display:flex;gap:4px}.stars svg{width:34px}.note{font-size:15px}
+</style></head><body><main id="m"><canvas id="c" aria-label="Кухня"></canvas><header><b id="who">Кухня</b><span id="time"></span><span id="sub"></span></header><div id="toast" aria-live="polite"></div><button id="done" hidden>Готово</button></main>
+<dialog id="d"></dialog>
+<script>
+{
+// ---------- Rules: a kitchen is only the list of what was done and when
+const FOOD = { beet: 'буряк', potato: 'картоплю', carrot: 'моркву', onion: 'цибулю', egg: 'яйце', meat: 'м’ясо', apple: 'яблуко', berry: 'вишні' }
+const DISH = {
+  borsch: { n: 'Борщ', v: 'pot', water: 1, salt: 1, sugar: 0, need: { beet: 1, potato: 1, carrot: 1 } },
+  eggs: { n: 'Яєчня з м’ясом', v: 'pan', water: 0, salt: 1, sugar: 0, need: { egg: 0, meat: 1 } },
+  uzvar: { n: 'Узвар', v: 'pot', water: 1, salt: 0, sugar: 1, need: { apple: 1, berry: 0 } },
+  roast: { n: 'Печеня', v: 'pan', water: 0, salt: 1, sugar: 0, need: { meat: 1, potato: 1, onion: 1 } },
+}
+const NAMEV = { pot: 'каструлю', pan: 'пательню' }
+const fresh = () => ({ pot: { items: [], water: 0, salt: 0, sugar: 0, on: false }, pan: { items: [], water: 0, salt: 0, sugar: 0, on: false }, board: null })
+const step = (s, dt) => { for (const v of [s.pot, s.pan]) if (v.on) for (const i of v.items) i.heat += dt * (v.water ? 1 : 1.35) }
+const burnt = (i, v) => i.heat > (v.water ? 55 : 24), ready = i => i.heat > 7
+function act(s, [verb, a, b]) {
+  if (verb === 'put') s[b].items.push({ k: a, cut: 0, heat: 0 })
+  if (verb === 'board') s.board = { k: a, cut: 0, heat: 0 }
+  if (verb === 'chop' && s.board) s.board.cut = Math.min(3, s.board.cut + 1)
+  if (verb === 'move' && s.board) { s[a].items.push(s.board); s.board = null }
+  if (verb === 'water' || verb === 'salt' || verb === 'sugar') s[a][verb]++
+  if (verb === 'fire') s[a].on = !s[a].on
+  if (verb === 'bin') Object.assign(s[a], { items: [], water: 0, salt: 0, sugar: 0 })
+}
+function judge(s, id) {
+  const D = DISH[id], v = s[D.v], notes = []; let got = 0, all = 0; const left = [...v.items]
+  for (const k in D.need) { all++; const i = left.findIndex(x => x.k === k); if (i < 0) { notes.push('Де ' + { beet: 'буряк', potato: 'картопля', carrot: 'морква', onion: 'цибуля', egg: 'яйце', meat: 'м’ясо', apple: 'яблуко', berry: 'вишні' }[k] + '?'); continue } const x = left.splice(i, 1)[0]; got += .5 + (D.need[k] ? x.cut > 2 ? .2 : 0 : .2) + (ready(x) && !burnt(x, v) ? .3 : 0); if (burnt(x, v)) notes.push('Дещо обвуглилось.'); else if (!ready(x)) notes.push('Хрумтить. Сире.') }
+  let r = 5 * got / all; const odd = left.filter(x => !(x.k in D.need)); r -= odd.length * .8; if (odd.length) notes.unshift({ beet: 'Чому воно рожеве?', potato: 'Картопля? Тут?', carrot: 'Морква була зайва.', onion: 'Плачу. Через цибулю.', egg: 'Я знайшов яйце.', meat: 'М’ясо… несподівано.', apple: 'Хто поклав яблуко?', berry: 'Вишнева кісточка. Мій зуб.' }[odd[0].k])
+  if (D.water && !v.water) { r -= 1.5; notes.push('А вода де?') } if (!D.water && v.water) { r -= 1; notes.push('Воно плаває.') }
+  if (!!v.salt !== !!D.salt) { r -= .7; notes.push(D.salt ? 'Прісно.' : 'Чому солоне?') } if (v.salt > 2) { r -= .7; notes.push('Солоно, як море.') } if (!!v.sugar !== !!D.sugar) { r -= .7; notes.push(D.sugar ? 'Кисло.' : 'Чому солодке?!') }
+  if (!v.items.length) { r = 0; notes.unshift('Це порожній посуд.') }
+  return { stars: Math.max(0, Math.min(5, Math.round(r))), say: [...new Set(notes)].slice(0, 2).join(' ') || 'Як у бабусі!' }
+}
+const WORDS = ([v, a, b]) => ({ put: `кладе ${FOOD[a]} в ${NAMEV[b]}`, board: `бере ${FOOD[a]} на дошку`, move: `скидає нарізане в ${NAMEV[a]}`, water: `ллє воду в ${NAMEV[a]}`, salt: `солить ${NAMEV[a]}`, sugar: `сипле цукор у ${NAMEV[a]}`, fire: `крутить вогонь під ${a === 'pot' ? 'каструлею' : 'пательнею'}`, bin: `викидає все. Геть усе.`, chop: '' })[v]
+// Computer cooks. The first knows the order; the second only thinks he does.
+const C3 = t => [[t, 'chop'], [t + .4, 'chop'], [t + .8, 'chop']]
+const BOT = {
+  borsch: [{ note: ['beet', 'fire', 'water'], a: [[1, 'water', 'pot'], [2.500, 'fire', 'pot'], [4, 'board', 'beet'], ...C3(5), [7, 'move', 'pot'], [9, 'put', 'potato', 'pot']] }, { note: ['berry', 'ask', 'water'], a: [[1.500, 'put', 'berry', 'pot'], [4, 'sugar', 'pot'], [6, 'put', 'egg', 'pan'], [7, 'fire', 'pan']] }],
+  eggs: [{ note: ['egg', 'fire', 'meat'], a: [[1, 'fire', 'pan'], [3, 'put', 'egg', 'pan'], [5, 'board', 'meat'], ...C3(6)] }, { note: ['onion', 'fire', 'ask'], a: [[2, 'move', 'pan'], [4, 'put', 'onion', 'pan'], [7, 'water', 'pot'], [8, 'fire', 'pot']] }],
+  uzvar: [{ note: ['water', 'apple', 'berry'], a: [[1, 'water', 'pot'], [2, 'fire', 'pot'], [4, 'board', 'apple'], ...C3(5), [7, 'move', 'pot']] }, { note: ['beet', 'salt', 'ask'], a: [[1.500, 'salt', 'pot'], [4, 'put', 'beet', 'pot'], [7, 'fire', 'pan']] }],
+  roast: [{ note: ['meat', 'onion', 'fire'], a: [[1, 'board', 'meat'], ...C3(2), [4, 'move', 'pan'], [5, 'fire', 'pan'], [7, 'board', 'onion'], ...C3(8), [10, 'move', 'pan']] }, { note: ['egg', 'meat', 'ask'], a: [[2, 'put', 'egg', 'pan'], [5, 'water', 'pan'], [8, 'put', 'carrot', 'pan']] }],
+}
+// ---------- Gouache: flat paint, visible brush, no outline
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'), LW = 360, LH = 640; let K = 1, dpr = 1
+const rng = n => () => (n = n * 16807 % 2147483647) / 2147483647
+const shade = (c, k) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(c.substr(i, 2), 16) + k))).toString(16).padStart(2, '0')).join('')
+function paint(q, d, col, box, seed = 5, rough = 1) {
+  const p = typeof d === 'string' ? new Path2D(d) : d, [x, y, w, h] = box, r = rng(seed * 991 + 7); q.save(); q.fillStyle = col; q.fill(p); q.clip(p); q.lineCap = 'round'
+  for (let i = 0; i < 26; i++) { const t = r(), yy = y + r() * h, xx = x + r() * w, L = w * (.18 + r() * .4); q.globalAlpha = .1 + r() * .22; q.strokeStyle = shade(col, (t - .5) * 50 * rough - (yy - y) / h * 16 + 8); q.lineWidth = h * (.04 + r() * .11); q.beginPath(); q.moveTo(xx - L / 2, yy); q.quadraticCurveTo(xx, yy - h * .05, xx + L / 2, yy + (r() - .5) * h * .08); q.stroke() }
+  q.globalAlpha = .2; q.fillStyle = shade(col, -60); q.beginPath(); q.ellipse(x + w * .55, y + h * 1.02, w * .62, h * .24, 0, 0, 7); q.fill(); q.globalAlpha = .4; q.strokeStyle = shade(col, 60); q.lineWidth = Math.max(1.5, w * .05); q.beginPath(); q.arc(x + w * .42, y + h * .46, Math.min(w, h) * .3, 3.5, 4.8); q.stroke(); q.restore()
+}
+const el = (x, y, a, b) => { const p = new Path2D(); p.ellipse(x, y, a, b, 0, 0, 7); return p }, bx = (x, y, a, b) => [x - a, y - b, 2 * a, 2 * b]
+const DRAW = {
+  beet(q) { paint(q, 'M-3 -10Q-14 -34 -20 -24Q-12 -16 -2 -8M2 -10Q4 -36 14 -30Q10 -16 4 -8', '#5c7a3f', [-20, -34, 36, 28], 2); paint(q, 'M0 -13Q22 -12 19 5Q15 17 3 20L0 30L-3 20Q-16 17 -19 5Q-22 -12 0 -13Z', '#8a1f4d', [-20, -13, 40, 42], 3) },
+  potato(q) { paint(q, 'M-20 2Q-22 -16 -4 -17Q18 -20 22 -2Q24 17 2 18Q-17 18 -20 2Z', '#b98a52', [-21, -18, 44, 36], 4); q.fillStyle = '#7f5a30'; for (const [x, y] of [[-8, -4], [6, 5], [11, -7]]) q.fill(el(x, y, 2, 1.3)) },
+  carrot(q) { paint(q, 'M12 -16Q14 -32 22 -30Q20 -20 28 -20Q26 -12 16 -12Z', '#5c7a3f', [10, -32, 18, 20], 5); paint(q, 'M8 -16Q20 -14 16 -4Q4 14 -22 24Q-12 0 8 -16Z', '#e2702f', [-22, -16, 40, 40], 6) },
+  onion(q) { paint(q, 'M0 -26Q2 -14 14 -8Q24 2 14 14Q0 22 -14 14Q-24 2 -14 -8Q-2 -14 0 -26Z', '#c9803a', [-20, -26, 40, 46], 7); q.strokeStyle = '#8d5322'; q.lineWidth = 1.4; q.globalAlpha = .6; q.beginPath(); q.moveTo(0, -20); q.quadraticCurveTo(-13, 0, -5, 17); q.moveTo(0, -20); q.quadraticCurveTo(13, 0, 6, 17); q.stroke(); q.globalAlpha = 1 },
+  egg(q) { paint(q, 'M0 -20Q17 -8 15 6Q12 19 0 19Q-12 19 -15 6Q-17 -8 0 -20Z', '#cf9566', [-16, -20, 32, 40], 8, .6) },
+  meat(q) { paint(q, 'M-22 -4Q-20 -20 -2 -17Q20 -20 23 -2Q22 16 4 16Q-20 20 -22 -4Z', '#b23a3a', [-22, -20, 45, 38], 9); paint(q, 'M-14 -10Q0 -16 16 -9Q4 -6 -14 -10Z', '#f1cdbb', [-14, -14, 30, 8], 3); q.fill(el(0, 0, 0, 0)); paint(q, el(-6, 3, 5, 4), '#f1cdbb', bx(-6, 3, 5, 4), 2) },
+  apple(q) { paint(q, 'M0 -10Q12 -20 20 -7Q22 14 7 19Q0 16 -7 19Q-22 14 -20 -7Q-12 -20 0 -10Z', '#c4342d', [-20, -16, 40, 35], 10); q.strokeStyle = '#4a2a18'; q.lineWidth = 3; q.beginPath(); q.moveTo(0, -9); q.quadraticCurveTo(0, -18, 5, -23); q.stroke(); paint(q, 'M4 -17Q12 -28 20 -21Q14 -13 4 -17Z', '#5c7a3f', [4, -26, 16, 12], 4) },
+  berry(q) { q.strokeStyle = '#5c7a3f'; q.lineWidth = 2.500; q.beginPath(); q.moveTo(-9, 4); q.quadraticCurveTo(-4, -16, 7, -22); q.quadraticCurveTo(8, -8, 11, 2); q.stroke(); paint(q, el(-9, 9, 10, 10), '#7c1230', bx(-9, 9, 10, 10), 11); paint(q, el(11, 8, 10, 10), '#9c1f36', bx(11, 8, 10, 10), 12) },
+  water(q) { paint(q, 'M-14 -22H12L17 -26L15 -14Q22 14 14 22H-14Q-20 4 -14 -22Z', '#dfeef0', [-18, -26, 36, 48], 13, .6); paint(q, 'M-17 0Q0 -5 17 0Q19 14 14 20H-14Q-19 12 -17 0Z', '#6fa6b8', [-18, -4, 36, 24], 14); q.strokeStyle = '#c7dde0'; q.lineWidth = 5; q.beginPath(); q.moveTo(-15, -12); q.quadraticCurveTo(-32, -8, -17, 10); q.stroke() },
+  salt(q) { paint(q, 'M-11 -10H11L14 22H-14Z', '#efe6da', [-14, -10, 28, 32], 15, .5); paint(q, 'M-11 -10Q0 -28 11 -10Z', '#7d8796', [-11, -21, 22, 12], 16); q.fillStyle = '#27457f'; q.font = "14px 'Yeseva One',serif"; q.textAlign = 'center'; q.fillText('сіль', 0, 11) },
+  sugar(q) { paint(q, 'M-16 -10H16L13 21H-13Z', '#e8a5b0', [-16, -10, 32, 31], 17); paint(q, 'M-14 -10Q-6 -20 0 -16Q8 -22 14 -10Z', '#fffaf0', [-14, -20, 28, 10], 18, .3); q.fillStyle = '#7c1230'; q.font = "12px 'Yeseva One',serif"; q.textAlign = 'center'; q.fillText('цукор', 0, 9) },
+  fire(q) { paint(q, 'M0 -24Q18 -4 15 9Q12 22 0 22Q-13 22 -15 8Q-14 0 -8 -6Q-6 2 -2 0Q-6 -12 0 -24Z', '#e2602c', [-16, -24, 32, 46], 19); paint(q, 'M1 -4Q9 6 6 14Q3 20 -2 18Q-9 14 1 -4Z', '#f6c14d', [-8, -4, 16, 24], 20) },
+  ask(q) { q.fillStyle = '#27457f'; q.font = "46px 'Yeseva One',serif"; q.textAlign = 'center'; q.fillText('?', 0, 16) },
+}
+const CUTC = { beet: '#a32a5c', potato: '#ecd394', carrot: '#ee8a3c', onion: '#f3e6da', egg: '#fbf4e6', meat: '#c05048', apple: '#f4e3b0', berry: '#8f1a35' }, spr = {}
+function sprite(k) { if (spr[k]) return spr[k]; const c = document.createElement('canvas'); c.width = c.height = 200; const q = c.getContext('2d'); q.translate(100, 100); q.scale(2.8, 2.8); DRAW[k](q); return spr[k] = c }
+const put = (k, x, y, s = 1, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s); g.drawImage(sprite(k), -36, -36, 72, 72); g.restore() }
+const icon = k => { const c = document.createElement('canvas'); c.width = c.height = 100; c.getContext('2d').drawImage(sprite(k), 8, 8, 184, 184, 0, 0, 100, 100); return c }
+let back
+function scenery() {
+  back = document.createElement('canvas'); back.width = LW * 2; back.height = LH * 2; const q = back.getContext('2d'); q.scale(2, 2)
+  paint(q, new Path2D('M0 0H360V350H0Z'), '#e3a391', [0, 60, 360, 290], 21, .5)
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const x = i * 62 - 4, y = 84 + j * 40; paint(q, `M${x + 2} ${y + 1}h56l1 36h-58Z`, (i + j) % 2 ? '#f0cdb9' : '#ecc0ab', [x, y, 60, 38], i * 7 + j, .35); if ((i * 3 + j) % 4 === 0) { q.globalAlpha = .7; paint(q, `M${x + 30} ${y + 7}q8 11 0 23q-8 -12 0 -23M${x + 18} ${y + 19}q12 -8 24 0q-12 8 -24 0`, '#27457f', [x + 18, y + 7, 24, 23], 4); q.globalAlpha = 1 } }
+  paint(q, 'M12 214Q180 206 348 214L352 344H8Z', '#f4ead8', [8, 210, 344, 134], 30, .5); paint(q, 'M8 296H352V346H8Z', '#dccab2', [8, 296, 344, 50], 31, .5)
+  for (const x of [100, 256]) { paint(q, el(x, 272, 58, 13), '#3b2b33', bx(x, 272, 58, 13), 32) }
+  paint(q, 'M0 340Q180 334 360 341V640H0Z', '#a75f3c', [0, 338, 360, 302], 33, 1.3); q.globalAlpha = .25; q.strokeStyle = '#6b3520'; q.lineWidth = 2; for (const y of [440, 536]) { q.beginPath(); q.moveTo(0, y); q.quadraticCurveTo(180, y - 5, 360, y + 2); q.stroke() } q.globalAlpha = 1
+  paint(q, 'M14 362Q76 354 142 361L146 430Q80 437 12 431Z', '#e0b27c', [12, 356, 134, 78], 34); for (let i = 0; i < 8; i++) { const x = 47 + (i % 4) * 89, y = 494 + (i >> 2) * 86; q.globalAlpha = .9; paint(q, el(x, y + 6, 40, 33), '#f1dcc4', bx(x, y + 6, 40, 33), 40 + i, .5); q.globalAlpha = 1 }
+}
+const POS = { pot: [100, 226], pan: [256, 246], board: [78, 394], water: [180, 394], salt: [228, 394], sugar: [276, 394], bin: [328, 392] }; Object.keys(FOOD).forEach((k, i) => { POS[k] = [47 + (i % 4) * 89, 494 + (i >> 2) * 86] })
+const puffs = []; let clock = 0
+function chunk(i, x, y, v, r, n) { const b = burnt(i, v), col = b ? '#2c211f' : ready(i) ? shade(CUTC[i.k], -22) : CUTC[i.k]
+  if (i.k === 'egg') { paint(g, el(x, y, 17, 9), b ? '#3a2b25' : '#fbf4e6', bx(x, y, 17, 9), 5, .4); paint(g, el(x + 1, y - 1, 6, 5), b ? '#1f1715' : '#f0a92c', bx(x + 1, y - 1, 6, 5), 6); return }
+  if (i.cut > 2) for (let q = 0; q < 4; q++) { const X = x + Math.cos(q * 1.7 + n) * r, Y = y + Math.sin(q * 2.3 + n) * r * .45; g.save(); g.translate(X, Y); g.rotate(q + n); paint(g, 'M-6 -4L5 -5L6 4L-5 5Z', col, [-6, -5, 12, 10], q + 2, .6); g.restore() } else { g.save(); if (b) g.filter = 'brightness(.35)'; put(i.k, x, y - 4, .62, n); g.restore() } }
+function vessel(id, dx = 0, dy = 0) {
+  const v = S[id], [X, Y] = POS[id], x = X + dx, y = Y + dy, bob = v.on && v.water && !still ? Math.sin(clock * 9) * 1 : 0
+  if (v.on && !dx && !dy) for (let i = -2; i < 3; i++) { const h = 13 + (still ? 0 : Math.sin(clock * 14 + i * 2) * 4); paint(g, `M${x + i * 17 - 7} 276Q${x + i * 17 - 5} ${268 - h * .4} ${x + i * 17} ${270 - h}Q${x + i * 17 + 6} ${268 - h * .4} ${x + i * 17 + 7} 276Z`, i % 2 ? '#3f79c9' : '#e2602c', [x + i * 17 - 8, 256, 16, 20], 3, .5) }
+  const soup = v.water ? v.items.some(i => i.k === 'beet' && i.heat > 3) ? '#a02348' : v.items.some(i => i.k === 'berry' && i.heat > 3) ? '#8b2440' : '#86b3bd' : null
+  if (id === 'pot') { paint(g, `M${x - 56} ${y - 24 + bob}Q${x - 74} ${y - 22} ${x - 72} ${y - 8}Q${x - 66} ${y - 4} ${x - 54} ${y - 8}ZM${x + 56} ${y - 24 + bob}Q${x + 74} ${y - 22} ${x + 72} ${y - 8}Q${x + 66} ${y - 4} ${x + 54} ${y - 8}Z`, '#1c3361', [x - 74, y - 24, 148, 20], 8); paint(g, `M${x - 57} ${y - 28}L${x - 51} ${y + 36}Q${x} ${y + 48} ${x + 51} ${y + 36}L${x + 57} ${y - 28}Z`, '#27457f', [x - 57, y - 28, 114, 72], 9); paint(g, `M${x - 14} ${y + 8}q14 -18 28 0q-14 18 -28 0`, '#f4ead8', [x - 14, y - 2, 28, 20], 3, .4); paint(g, el(x, y - 28, 58, 17), '#f4ead8', bx(x, y - 28, 58, 17), 10, .4); paint(g, el(x, y - 26, 51, 13), soup || '#3f5486', bx(x, y - 26, 51, 13), 11, .7) }
+  else { paint(g, `M${x + 40} ${y - 6}L${x + 98} ${y - 28}L${x + 101} ${y - 18}L${x + 46} ${y + 8}Z`, '#4a2a1c', [x + 40, y - 28, 60, 36], 12); paint(g, `M${x - 54} ${y - 4}Q${x - 46} ${y + 26} ${x} ${y + 26}Q${x + 46} ${y + 26} ${x + 54} ${y - 4}Z`, '#8d4a26', [x - 54, y - 4, 108, 30], 13); paint(g, el(x, y - 4, 55, 17), '#c77a43', bx(x, y - 4, 55, 17), 14); paint(g, el(x, y - 3, 47, 13), soup || '#5a3a2e', bx(x, y - 3, 47, 13), 15) }
+  const top = id === 'pot' ? y - 27 : y - 5; v.items.forEach((i, n) => chunk(i, x + Math.cos(n * 2.4) * (14 + n * 3 > 34 ? 34 : 14 + n * 3), top + Math.sin(n * 2.4) * 6 + bob, v, 11, n))
+  if (v.salt) { g.fillStyle = '#fff'; for (let i = 0; i < Math.min(30, v.salt * 9); i++) g.fillRect(x - 38 + (i * 37 % 76), top - 5 + (i * 13 % 11), 2, 2) }
+  if (v.on && !still && Math.random() < .12 && v.items.length + v.water) { const b = v.items.some(i => burnt(i, v)); puffs.push({ x: x + (Math.random() - .5) * 60, y: top - 8, r: 7 + Math.random() * 7, l: 1, c: b ? '#4a3b3b' : '#fbf1ea' }) }
+  if (!dx && !dy) { g.save(); g.translate(X, 320); paint(g, el(0, 0, 21, 19), v.on ? '#c4342d' : '#6d5f66', bx(0, 0, 21, 19), 16); g.rotate(v.on ? 1.2 : 0); paint(g, 'M-3.500 -16H3.500V6H-3.500Z', '#fbeedb', [-4, -16, 8, 22], 2, .4); g.restore() }
+}
+function draw() {
+  g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0); g.drawImage(back, 0, 0, LW, LH)
+  const hold = drag && drag.moved ? drag : null
+  for (const id of ['pot', 'pan']) if (!(hold && hold.k === id)) vessel(id)
+  { const [x, y] = POS.bin; paint(g, `M${x - 21} ${y - 20}H${x + 21}L${x + 15} ${y + 26}H${x - 15}Z`, '#6b7f52', [x - 21, y - 20, 42, 46], 6); paint(g, el(x, y - 20, 23, 7), '#3f4f30', bx(x, y - 20, 23, 7), 7) }
+  for (const k of ['water', 'salt', 'sugar', ...Object.keys(FOOD)]) if (!(hold && hold.k === k)) put(k, ...POS[k], k in FOOD ? 1.12 : .98)
+  if (S.board && !(hold && hold.k === 'item')) { const [x, y] = POS.board, b = S.board; if (b.cut) for (let i = 0; i < b.cut * 4; i++) { g.save(); g.translate(x - 38 + (i % 6) * 15, y - 10 + (i / 6 | 0) * 18); g.rotate(i * 1.3); paint(g, 'M-8 -6L7 -7L8 6L-7 7Z', CUTC[b.k], [-8, -7, 16, 14], i + 3, .7); g.restore() } else put(b.k, x, y, 1.15) }
+  { const [x, y] = POS.board, k = knife > 0 ? Math.sin(knife * 20) * 14 : 0; g.save(); g.translate(x + 48, y - 30 + (knife > 0 ? 8 - Math.abs(k) : 0)); g.rotate(knife > 0 ? -.5 : .15); paint(g, 'M-6 0L-5 42Q8 34 8 0Z', '#cfd6da', [-6, 0, 14, 42], 3, .4); paint(g, 'M-4 0V-22Q2 -28 7 -22V0Z', '#4a2a1c', [-4, -26, 11, 26], 4); g.restore() }
+  for (const p of puffs) { g.globalAlpha = Math.max(0, p.l * .5); g.fillStyle = p.c; g.fill(el(p.x, p.y, p.r, p.r * .85)) } g.globalAlpha = 1
+  if (hold) { if (hold.k === 'pot' || hold.k === 'pan') vessel(hold.k, hold.x - POS[hold.k][0], hold.y - POS[hold.k][1]); else if (hold.k === 'item') { for (let i = 0; i < (S.board.cut > 2 ? 8 : 0); i++) { g.save(); g.translate(hold.x + Math.cos(i * 2.4) * 16, hold.y + Math.sin(i * 2.4) * 11); g.rotate(i); paint(g, 'M-8 -6L7 -7L8 6L-7 7Z', CUTC[S.board.k], [-8, -7, 16, 14], i + 3, .7); g.restore() } if (S.board.cut < 3) put(S.board.k, hold.x, hold.y, 1.2) } else put(hold.k, hold.x, hold.y - 6, 1.35, hold.k === 'water' || hold.k === 'salt' || hold.k === 'sugar' ? .6 : -.1)
+    const t = target(hold.x, hold.y); if (t && allowed(hold.k, t)) { const [x, y] = POS[t]; g.strokeStyle = '#fbeedb'; g.lineWidth = 4; g.setLineDash([8, 7]); g.beginPath(); g.ellipse(x, y, t === 'bin' ? 34 : 72, t === 'bin' ? 38 : 50, 0, 0, 7); g.stroke(); g.setLineDash([]) } }
+}
+// ---------- Play
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches, TURN = 38
+let S = fresh(), log = [], drag = null, knife = 0, mode = 'solo', dish = 'borsch', turn = 0, left = 0, phase = 'menu', base = 0, order = Object.keys(DISH), round = 0, cooks = ['Олена', 'Марко', 'Третій (ви)'], note = [], rep = null
+const toast = (t, bad) => { const e = document.createElement('span'); e.textContent = t; if (bad) e.className = 'bad'; $('toast').replaceChildren(e); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').replaceChildren(), 1500) }
+const doIt = a => { log.push({ t: base + TURN - left, who: turn, a }); act(S, a); if (a[0] === 'chop') knife = .25 }
+const target = (x, y) => Math.hypot(x - 100, (y - 232) * 1.1) < 78 ? 'pot' : Math.hypot(x - 262, (y - 242) * 1.1) < 76 ? 'pan' : x < 150 && y > 348 && y < 440 ? 'board' : x > 302 && y > 350 && y < 440 ? 'bin' : null
+const allowed = (k, t) => t !== k && (k === 'pot' || k === 'pan' ? t === 'bin' : k === 'item' ? t === 'pot' || t === 'pan' : k in FOOD ? t !== 'bin' && !(t === 'board' && S.board) : t === 'pot' || t === 'pan')
+const xy = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / K, (e.clientY - r.top) / K] }
+cv.onpointerdown = e => { if (phase !== 'cook') return; const [x, y] = xy(e); let k = null; for (const f in POS) { if (['pot', 'pan', 'board', 'bin'].includes(f)) continue; if (Math.hypot(x - POS[f][0], y - POS[f][1]) < (f in FOOD ? 42 : 27)) k = f } if (!k) for (const v of ['pot', 'pan']) if (Math.hypot(x - POS[v][0], y - 322) < 28) { doIt(['fire', v]); return } if (!k && x < 150 && y > 350 && y < 440 && S.board) k = 'item'; if (!k) { const t = target(x, y); if ((t === 'pot' || t === 'pan') && (S[t].items.length || S[t].water)) k = t } if (!k) return; cv.setPointerCapture(e.pointerId); drag = { k, x, y, sx: x, sy: y, moved: false } }
+cv.onpointermove = e => { if (!drag) return;[drag.x, drag.y] = xy(e); if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 9) drag.moved = true }
+cv.onpointercancel = () => { drag = null }
+cv.onpointerup = e => { if (!drag) return; const d = drag; drag = null; if (phase !== 'cook') return; if (!d.moved) { if (d.k === 'item') { if (S.board.cut < 3) doIt(['chop']) } else toast(d.k in FOOD ? 'Тягніть на дошку чи в посуд' : d.k === 'pot' || d.k === 'pan' ? 'У смітник – потягніть туди' : 'Тягніть у посуд'); return }
+  const t = target(d.x, d.y); if (!t) return; if (!allowed(d.k, t)) { if (t === 'board' && S.board) toast('Дошка зайнята'); return }
+  if (d.k === 'item') doIt(['move', t]); else if (t === 'bin') { doIt(['bin', d.k]); toast('Геть усе!') } else if (d.k in FOOD) doIt(t === 'board' ? ['board', d.k] : ['put', d.k, t]); else doIt([d.k, t]) }
+const show = (html, wire) => { const d = $('d'); d.innerHTML = html; if (!d.open) d.showModal(); wire?.(d) }; $('d').oncancel = e => e.preventDefault()
+const notesIn = (el, ks) => el.append(...ks.map(icon))
+function menu() { phase = 'menu'; $('done').hidden = true; show(`<h1>Зламана кухня</h1><p>Вам дістається чужа недоварена страва. Що замовляли, ніхто не каже. Є тільки записка з трьох малюнків.</p><button id="a">Врятувати страву<br><small>Перед вами кухарить комп’ютер</small></button><button class="alt" id="b">По черзі на одному телефоні<br><small>Троє друзів, передавайте з рук у руки</small></button><p class="note">Чернетка. Продукти тягніть пальцем. По дошці стукайте, щоб нарізати. Вогонь вмикає ручка на плиті.</p>`, d => { d.querySelector('#a').onclick = () => { mode = 'solo'; cooks = ['Олена', 'Марко', 'Третій (ви)']; begin() }; d.querySelector('#b').onclick = () => { mode = 'pass'; cooks = ['Кухар 1', 'Кухар 2', 'Кухар 3']; begin() } }) }
+function begin() {
+  if (round % 4 === 0) order = order.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]); dish = order[round % 4]; round++; S = fresh(); log = []; note = []; turn = 0; base = 0
+  if (mode === 'solo') { for (const b of BOT[dish]) { let t = 0; for (const [at, ...a] of b.a) { step(S, at - t); t = at; act(S, a); log.push({ t: base + at, who: turn, a }) } step(S, Math.max(0, 11 - t)); base += 11; note = b.note; turn++ }
+    show(`<h1>Кухня Марка</h1><p>Ви третій. Марко побіг і лишив записку:</p><div class="pick" id="n" style="grid-template-columns:repeat(3,62px)"></div><p>Розберіться, що тут готують, і врятуйте це за ${TURN} секунд.</p><button id="a">До плити</button>`, d => { notesIn(d.querySelector('#n'), note); d.querySelector('#a').onclick = cook }) }
+  else hand()
+}
+function hand() { show(`<h1>${cooks[turn]}</h1>${turn ? '<p>Візьміть телефон. Попередній кухар нічого не каже, лише лишив записку:</p><div class="pick" id="n" style="grid-template-columns:repeat(3,62px)"></div>' : `<p>Тільки ви знаєте замовлення:</p><p style="font:400 30px var(--big)">${DISH[dish].n}</p><p>Почніть, а закінчать інші.</p>`}<button id="a">До плити</button>`, d => { if (turn) notesIn(d.querySelector('#n'), note); d.querySelector('#a').onclick = cook }) }
+function cook() { $('d').close(); phase = 'cook'; left = TURN; $('done').hidden = false; $('who').textContent = cooks[turn] === 'Третій (ви)' ? 'Ваша зміна' : cooks[turn]; const s = $('sub'); s.replaceChildren(); if (turn === 0) s.textContent = 'Замовлення: ' + DISH[dish].n; else { s.append('Записка:'); notesIn(s, note) } }
+function over() { if (phase !== 'cook') return; phase = 'wait'; drag = null; $('done').hidden = true; base += TURN - left; if (turn === 2) guess(); else write() }
+function write() { let pick = []; show(`<h1>Записка</h1><p>До трьох малюнків для наступного. Слів не можна.</p><div class="pick" id="n"></div><button id="a">Передати телефон</button>`, d => { for (const k of [...Object.keys(FOOD), 'water', 'salt', 'sugar', 'fire', 'ask']) { const b = document.createElement('button'); b.setAttribute('aria-label', FOOD[k] || { water: 'вода', salt: 'сіль', sugar: 'цукор', fire: 'вогонь', ask: 'питання' }[k]); b.append(icon(k)); b.onclick = () => { if (pick.includes(k)) pick = pick.filter(x => x !== k); else if (pick.length < 3) pick.push(k); b.classList.toggle('sel', pick.includes(k)) }; d.querySelector('#n').append(b) } d.querySelector('#a').onclick = () => { note = pick; turn++; hand() } }) }
+function guess() { show(`<h1>Дзень! Подаємо</h1><p>Що це, на вашу думку, було?</p>` + Object.entries(DISH).map(([k, v]) => `<button data-k="${k}">${v.n}</button>`).join(''), d => d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => replay(b.dataset.k))) }
+// The replay is the same rules run again over the same list.
+function replay(g0) { $('d').close(); phase = 'replay'; const end = structuredClone(S); rep = { i: 0, t: 0, g0, end, hold: .6 }; S = fresh(); $('who').textContent = 'Замовляли: ' + DISH[dish].n; $('sub').textContent = 'Дивимося, як це сталося'; $('time').textContent = '' }
+const WRONG = a => { const D = DISH[dish]; const v = { put: a[2], move: a[1], water: a[1], salt: a[1], sugar: a[1] }[a[0]]; return a[0] === 'bin' || v === D.v && (a[0] === 'put' ? !(a[1] in D.need) : a[0] === 'move' ? S.board && !(S.board.k in D.need) : a[0] in D && a[0] !== 'move' && !D[a[0]]) }
+function verdict() { phase = 'end'; const r = judge(rep.end, dish), ok = rep.g0 === dish; S = rep.end; const bad = []; { const keep = S; S = fresh(); for (const l of log) { if (WRONG(l.a)) bad.push(`<li class="oops"><b>${cooks[l.who]}</b>${WORDS(l.a)}</li>`); act(S, l.a) } S = keep }
+  show(`<h1>${DISH[dish].n}${r.stars > 3 ? '!' : '?'}</h1><div class="stars" role="img" aria-label="${r.stars} із 5">${[0, 1, 2, 3, 4].map(i => `<svg viewBox="0 0 40 40"><path d="M20 3L25 14L37 15L28 24L31 36L20 30L9 36L12 24L3 15L15 14Z" fill="${i < r.stars ? '#e2702f' : '#ecd3c0'}"/></svg>`).join('')}</div><p>Клієнт: «${r.say}»</p><p>${ok ? 'Задум ви вгадали.' : `Ви думали, що це ${DISH[rep.g0].n.toLowerCase()}.`}</p>${bad.length ? '<p><b>Де все пішло не так</b></p><ol>' + bad.slice(0, 5).join('') + '</ol>' : ''}<div class="row"><button id="a">Ще страву</button><button class="alt" id="b">Меню</button></div>`, d => { d.querySelector('#a').onclick = begin; d.querySelector('#b').onclick = menu }) }
+$('done').onclick = over
+function tick(dt) {
+  clock += dt; knife -= dt; for (const p of puffs) { p.y -= 34 * dt; p.x += Math.sin(clock * 2 + p.r) * .4; p.r += 7 * dt; p.l -= dt * .6 } while (puffs.length && puffs[0].l <= 0) puffs.shift()
+  if (phase === 'cook') { step(S, dt); left -= dt; $('time').textContent = Math.max(0, Math.ceil(left)); $('time').className = left < 8 ? 'hot' : ''; if (left <= 0) over() }
+  if (phase === 'replay') { if (rep.hold > 0) { rep.hold -= dt; return } const l = log[rep.i]; if (!l) { step(S, Math.min(20, Math.max(0, base - rep.t))); rep.hold = 9e9; setTimeout(verdict, 900); return } step(S, l.t - rep.t); rep.t = l.t; const w = WRONG(l.a); act(S, l.a); if (l.a[0] === 'chop') knife = .2; else toast(cooks[l.who] + ' ' + WORDS(l.a), w); rep.hold = l.a[0] === 'chop' ? .13 : w ? 1.15 : .55; rep.i++ }
+}
+const ro = new ResizeObserver(() => { K = Math.min(innerWidth / LW, innerHeight / LH); const m = $('m'); m.style.width = LW * K + 'px'; m.style.height = LH * K + 'px'; m.style.marginTop = Math.max(0, (innerHeight - LH * K) / 2) + 'px'; dpr = Math.min(2, devicePixelRatio || 1); cv.width = LW * K * dpr; cv.height = LH * K * dpr }); ro.observe(document.body)
+scenery(); document.fonts?.load("14px 'Yeseva One'", 'сіль').then(() => { for (const k in spr) delete spr[k] }, () => {}); menu()
+let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; tick(dt); draw() })(last)
+}
+</script></body></html>
