@@ -68,15 +68,19 @@ export const valvesLeft = (boat: Boat): System[] => (boat.owed === null ? [] : S
 /** How dear a working system is: without torpedoes nobody wins. */
 const KEEP: Record<System, number> = { torpedo: 3, sonar: 0.5, silent: 0 }
 
+/** Whether this valve is the last whole one on its pipe, so that breaking it mends the pipe. */
+export function mends(boat: Boat, system: System, heading: Heading): boolean {
+  const pipe = PIPES[pipeOf(system, heading)]
+  return !boat.broken[system][heading] && SYSTEMS.every((s) => s === system || boat.broken[s][pipe[s]])
+}
+
 /** The valve that costs the least: mends a pipe, or spoils what is spoilt already or far from charged. */
 export function chooseValve(boat: Boat): System | null {
   const heading = boat.owed
   const left = valvesLeft(boat)
   if (heading === null || !left.length) return null
   const worth = (system: System) => {
-    const pipe = PIPES[pipeOf(system, heading)]
-    const mends = SYSTEMS.every((s) => s === system || boat.broken[s][pipe[s]])
-    if (mends) return 10
+    if (mends(boat, system, heading)) return 10
     return (works(boat, system) ? -KEEP[system] : 3) - boat.charge[system] / COST[system]
   }
   return left.reduce((best, s) => (worth(s) > worth(best) ? s : best))

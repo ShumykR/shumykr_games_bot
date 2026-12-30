@@ -1,5 +1,5 @@
 /** The instruments under the chart: the bridge and the engine room. */
-import { chargeTo, chooseValve, COST, jammed, mayMove, pipeOf, usable, valvesLeft, works } from '../../sub/rules'
+import { chargeTo, chooseValve, COST, jammed, mayMove, mends, PIPES, pipeOf, usable, valvesLeft, works } from '../../sub/rules'
 import { cellName } from '../../sub/sea'
 import { HEADINGS, SYSTEMS, type Boat, type Heading, type Order, type System } from '../../sub/types'
 import { SHORT, systemName, T, toward } from './text'
@@ -88,8 +88,64 @@ export function Bridge(props: Props) {
   )
 }
 
-/** What the engine room asks this turn. */
-export const engineLead = (boat: Boat) => (boat.owed !== null && !valvesLeft(boat).length ? T.engineFull(boat.owed) : T.engineLead(boat.owed))
+/** What the engine room asks this turn, and which pipe is a step from being mended. */
+export function engineLead(boat: Boat): string {
+  const { owed } = boat
+  const last = HEADINGS.flatMap((h) => SYSTEMS.filter((s) => mends(boat, s, h)).map((s) => ({ s, h, pipe: pipeOf(s, h) })))
+  const here = last.find((v) => v.h === owed)
+  if (here) return T.lastHere(here.s, here.pipe)
+  const lead = owed !== null && !valvesLeft(boat).length ? T.engineFull(owed) : last.length && owed !== null ? T.engineShort(owed) : T.engineLead(owed)
+  return last.length ? `${lead} ${T.lastThere(last[0].s, last[0].h, last[0].pipe)}` : lead
+}
+
+const SIGNS = ['M0-7A7 7 0 1 1 0 7A7 7 0 1 1 0-7Z', 'M-6.500-6.500H6.500V6.500H-6.500Z', 'M0-9L2.500-3L9-2.500L4 1.500L5.500 8L0 4.500L-5.500 8L-4 1.500L-9-2.500L-2.500-3Z', 'M3.500-8A8.500 8.500 0 1 0 3.500 8A9.500 9.500 0 0 1 3.500-8Z']
+
+function Valve({ pipe, broken }: { pipe: number; broken?: boolean }) {
+  return (
+    <svg viewBox="-20 -20 40 40" aria-hidden="true">
+      <circle r="16" />
+      <path className="sign" d={SIGNS[pipe]} />
+      {broken && <path className="cross" d="M-10-10L10 10M10-10L-10 10" />}
+    </svg>
+  )
+}
+
+/** A pipe goes a column to the right with every row; past the edge it comes back from the other side. */
+function Pipes({ boat }: { boat: Boat }) {
+  return (
+    <svg className="sub-pipes" viewBox="0 0 4 3" preserveAspectRatio="none" aria-hidden="true">
+      {PIPES.map((pipe, i) => {
+        const due = SYSTEMS.some((s) => mends(boat, s, pipe[s]))
+        const d = SYSTEMS.slice(1).map((s, r) => {
+          const [from, to] = [pipe[SYSTEMS[r]] + 0.5, pipe[s] + 0.5]
+          return to > from ? `M${from} ${r + 0.5}L${to} ${r + 1.5}` : `M${from} ${r + 0.5}L4 ${r + 1}M0 ${r + 1}L${to} ${r + 1.5}`
+        })
+        return <path key={i} className={`pipe${i + 1}${due ? ' due' : ''}`} d={d.join('')} />
+      })}
+    </svg>
+  )
+}
+
+/** Shown at the first visit to the engine room. */
+export function EngineHelp({ onClose }: { onClose: () => void }) {
+  const pictures = [<Valve pipe={0} />, <Valve pipe={0} broken />, <Valve pipe={2} />, <Valve pipe={3} />, <Pips n={2} of={3} />]
+  return (
+    <div className="sub-overlay" role="dialog" aria-modal="true" aria-label={T.helpTitle} data-testid="sub-engine-help">
+      <h2>{T.helpTitle}</h2>
+      <ul className="sub-help">
+        {T.help.map((text, i) => (
+          <li key={i}>
+            <span className={`sub-valve pipe${[1, 1, 3, 4, 1][i]}${i === 1 ? ' broken' : ''}${i === 3 ? ' last' : ''}`}>{pictures[i]}</span>
+            {text}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="sub-ready" onClick={onClose}>
+        {T.close}
+      </button>
+    </div>
+  )
+}
 
 export function Engine({ boat, plan, onPlan }: Props) {
   const giving = plan.valve ?? chooseValve(boat)
@@ -97,6 +153,7 @@ export function Engine({ boat, plan, onPlan }: Props) {
   return (
     <div className="sub-engine">
       <div className="sub-valves">
+        <Pipes boat={boat} />
         <span className="sub-corner">{T.chargeHere}</span>
         {HEADINGS.map((h) => (
           <span key={h} className={`sub-head${h === boat.owed ? ' owed' : ''}${jammed(boat, h) ? ' jammed' : ''}`} title={toward(h)}>
@@ -114,22 +171,20 @@ export function Engine({ boat, plan, onPlan }: Props) {
             ...HEADINGS.map((h) => {
               const broken = boat.broken[s][h]
               const open = h === boat.owed && !broken
-              const pipe = pipeOf(s, h) + 1
+              const pipe = pipeOf(s, h)
+              const last = mends(boat, s, h)
               return (
                 <button
                   key={s + h}
                   type="button"
-                  className={`sub-valve pipe${pipe}${broken ? ' broken' : ''}${open ? ' open' : ''}${open && giving === s ? ' giving' : ''}`}
+                  className={`sub-valve pipe${pipe + 1}${last ? ' last' : ''}${broken ? ' broken' : ''}${open ? ' open' : ''}${open && giving === s ? ' giving' : ''}`}
                   data-valve={`${s}${h}`}
-                  aria-label={T.valve(s, h, pipe) + (broken ? `, ${T.broken}` : '')}
+                  aria-label={T.valve(s, h, pipe) + (broken ? `, ${T.broken}` : last ? `, ${T.lastValve}` : '')}
                   aria-pressed={open && giving === s}
                   disabled={!open}
                   onClick={() => onPlan({ valve: s })}
                 >
-                  <svg viewBox="0 0 40 40" aria-hidden="true">
-                    <circle cx="20" cy="20" r="16" />
-                    {broken ? <path d="M11 11L29 29M29 11L11 29" /> : <text x="20" y="26">{pipe}</text>}
-                  </svg>
+                  <Valve pipe={pipe} broken={broken} />
                 </button>
               )
             }),

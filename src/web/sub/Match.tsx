@@ -7,7 +7,7 @@ import { HEADINGS, type Cell, type Heard, type SubEvent, type SubView } from '..
 import { read, write } from '../storage'
 import boat from './boat.webp'
 import { BLUE, BoatMark, Chart, pointOf, RED, Track, type Point } from './Chart'
-import { Bridge, EMPTY, Engine, engineLead, type Plan } from './Panel'
+import { Bridge, EMPTY, Engine, EngineHelp, engineLead, type Plan } from './Panel'
 import type { SubSession, SubUpdate } from './session'
 import { sound } from './sound'
 import { news, SHORT, T } from './text'
@@ -144,6 +144,7 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
   const { me, foe, turn, side } = view
   const [plan, setPlan] = useState<Plan>(EMPTY)
   const [tab, setTab] = useState<'bridge' | 'engine'>('bridge')
+  const [help, setHelp] = useState(false)
   const [guess, setGuess] = useState<Point>([6, 7])
   const [old, setOld] = useState<Point[]>([])
   const [say, setSay] = useState('')
@@ -195,6 +196,15 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
       setTab('bridge')
       setSay(T.aiming)
     }
+  }
+
+  const turnTo = () => {
+    setTab(tab === 'bridge' ? 'engine' : 'bridge')
+    if (tab === 'bridge' && read('sub.engine') !== '1') setHelp(true)
+  }
+  const closeHelp = () => {
+    write('sub.engine', '1')
+    setHelp(false)
   }
 
   const surface = () => {
@@ -282,7 +292,7 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
       <Tape heard={foe.heard} />
       <section className="sub-panel">{tab === 'bridge' ? <Bridge boat={me} plan={plan} onPlan={change} /> : <Engine boat={me} plan={plan} onPlan={change} />}</section>
       <footer>
-        <button type="button" className={`sub-tab${tab === 'bridge' && me.owed !== null ? ' news' : ''}`} data-testid="sub-tab" onClick={() => setTab(tab === 'bridge' ? 'engine' : 'bridge')}>
+        <button type="button" className={`sub-tab${tab === 'bridge' && me.owed !== null ? ' news' : ''}`} data-testid="sub-tab" onClick={turnTo}>
           {tab === 'bridge' ? T.engine : T.bridge}
         </button>
         <button type="button" className={`sub-tab${plan.move?.t === 'surface' ? ' on' : ''}`} data-system="surface" aria-pressed={plan.move?.t === 'surface'} onClick={surface}>
@@ -292,6 +302,7 @@ export function Match({ view, events, endsAt, session, onMenu }: Props) {
           {label}
         </button>
       </footer>
+      {help && <EngineHelp onClose={closeHelp} />}
       {hit && <Hit key={turn} events={events} side={side} onDone={() => setHit(false)} />}
     </main>
   )

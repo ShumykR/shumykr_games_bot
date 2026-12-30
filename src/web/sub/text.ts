@@ -1,10 +1,13 @@
 /** Every text of the submarines, in Ukrainian only. */
+import { pipeOf } from '../../sub/rules'
 import { cellName, colName } from '../../sub/sea'
 import type { Heading, Heard, Side, SubEvent, System } from '../../sub/types'
 
 const WHERE = ['північ', 'схід', 'південь', 'захід']
 const DISTRICT_ROWS = ['північ', 'центр', 'південь']
 const DISTRICT_COLS = ['захід', 'середина', 'схід']
+/** The pipes go by their signs: a number would look like an amount. */
+const PIPE = ['коло', 'квадрат', 'зірка', 'місяць']
 const SYSTEM: Record<System, string> = { torpedo: 'Торпеда', sonar: 'Сонар', silent: 'Тихий хід' }
 
 export const SHORT = ['ПН', 'СХ', 'ПД', 'ЗХ']
@@ -61,8 +64,20 @@ export const T = {
   broken: 'зламано',
   charge: (n: number, of: number) => `заряд ${n} із ${of}`,
   chargeHere: 'заряд сюди',
-  valve: (s: System, h: Heading, pipe: number) => `${SYSTEM[s]}, вентиль ${toward(h)}, труба ${pipe}`,
+  valve: (s: System, h: Heading, pipe: number) => `${SYSTEM[s]}, вентиль ${toward(h)}, труба «${PIPE[pipe]}»`,
   engineLead: (h: Heading | null) => (h === null ? 'Цього ходу нічого не ламається.' : `За курс ${toward(h)} щось зламається. Чим жертвуємо?`),
+  lastValve: 'ще один, і труба полагодиться',
+  lastHere: (s: System, pipe: number) => `Труба «${PIPE[pipe]}»: ще один, і полагодиться. Він тут, у рядку «${SYSTEM[s]}».`,
+  lastThere: (s: System, h: Heading, pipe: number) => `Труба «${PIPE[pipe]}»: ще один, і полагодиться («${SYSTEM[s]}», ${toward(h)}).`,
+  engineShort: (h: Heading) => `Курс ${toward(h)} щось ламає.`,
+  helpTitle: 'Як працює машина',
+  help: [
+    'Кожен курс наступного ходу ламає один вентиль у своєму стовпці. Який саме, обираєте ви.',
+    'Поки в рядку є хоч один зламаний вентиль, ця система не працює.',
+    'Три вентилі з однаковим знаком – одна труба, їх з’єднує лінія. Лінія, що йде за край, продовжується з іншого боку. Зламаються всі три, і труба полагодиться.',
+    'Білим обведено останній цілий вентиль труби: ще один, і полагодиться.',
+    'Кнопки ліворуч обирають, куди піде заряд за курс.',
+  ],
   engineFull: (h: Heading) => `${SHORT[h]}: усе вже зламане, нового не буде.`,
   aiming: 'Ведіть приціл по карті, до 4 клітинок. У червоному колі зачепить і нас.',
   fits: (cell: string) => `Сходиться: ворог може бути в ${cell}.`,
@@ -103,6 +118,7 @@ export function news(events: SubEvent[], side: Side): string {
       else said.push(ours ? `Торпеда ворога, ${where}: корпус −${ours}.` : `Торпеда ворога в ${where}, мимо.`)
       if (e.by === side && ours) said.push('Зачепило й нас.')
     }
+    if (e.t === 'broke' && e.by === side && e.mended) said.push(`Трубу «${PIPE[pipeOf(e.system, e.heading)]}» полагоджено.`)
     if (e.t === 'sonar') said.push(e.by !== side ? 'Нас торкнувся сонар.' : `Сонар: ворог у ${e.axis === 'row' ? `рядку ${e.at! + 1}` : `стовпці ${colName(e.at!)}`}.`)
     if (e.t === 'moved' && e.by !== side) said.push(move(e.heard))
     if (e.t === 'district' && e.of !== side) said.push(`Його район: ${districtName(e.district)}.`)
@@ -120,6 +136,6 @@ export const RULES: [string, string][] = [
   ['Сонар', '2 заряди. Каже правду про рядок або стовпець ворога, на ваш вибір.'],
   ['Тихий хід', '3 заряди. Дві клітинки прямо, а ворог чує лише «тиша».'],
   ['Сплиття', 'Стирає слід і лагодить усе, але видає ваш район. Рятує, коли нікуди йти.'],
-  ['Поломки', 'За кожен курс наступного ходу ламається один вентиль у його стовпці. Поки вентиль зламаний, його система не працює. Вентилі з однаковим числом – одна труба: зламалися всі три, і її полагоджено. Зламані всі три в стовпці – туди не можна йти.'],
+  ['Поломки', 'За кожен курс наступного ходу ламається один вентиль у його стовпці. Поки вентиль зламаний, його система не працює. Вентилі з однаковим знаком – одна труба: зламалися всі три, і її полагоджено. Зламані всі три в стовпці – туди не можна йти.'],
   ['Довга партія', 'З 30-го ходу кожні п’ять ходів оголошують район обох човнів.'],
 ]

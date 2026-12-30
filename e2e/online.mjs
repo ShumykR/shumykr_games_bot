@@ -987,12 +987,18 @@ async function submarines() {
   await turn()
   await until('the turn is played', async () => (await turnNow()) === 2)
   await page.getByTestId('sub-tab').click()
+  await screen(page, 'sub-engine-help')
+  await shot(page, '41-sub-engine-help')
+  await page.locator('[data-testid=sub-engine-help] .sub-ready').click()
   for (const button of await page.locator('.sub-valve, .sub-charge, .sub-match footer button').all()) {
     const box = await button.boundingBox()
     assert.ok(box.width >= 43.9 && box.height >= 43.9 && box.x + box.width <= 360 && box.y + box.height <= 640, `fits a finger and the screen: ${await button.innerText()}`)
   }
   await page.locator('.sub-valve.open').first().click()
   await shot(page, '41-sub-engine')
+  await page.getByTestId('sub-tab').click()
+  await page.getByTestId('sub-tab').click()
+  assert.equal(await page.getByTestId('sub-engine-help').count(), 0, 'explained once')
   await page.getByTestId('sub-tab').click()
   await page.reload()
   await screen(page, 'sub-start')

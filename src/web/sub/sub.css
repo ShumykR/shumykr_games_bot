@@ -96,13 +96,22 @@
 .sub-head.jammed { text-decoration: line-through; color: #ff8f78; }
 .sub .sub-charge { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font: 800 18px/1 var(--s-head); }
 .sub .sub-charge.broken b { text-decoration: line-through; }
-.sub .sub-valve { background: none; border-color: transparent; padding: 0; display: grid; place-items: center; height: 44px; }
+.sub .sub-valve { background: none; border-color: transparent; padding: 0; display: grid; place-items: center; height: 44px; position: relative; }
 .sub .sub-valve:disabled { opacity: 1; }
 .sub-valve svg { width: 40px; height: 40px; }
-.sub-valve circle { fill: #0c1519; stroke: var(--pipe); stroke-width: 3; }
-.sub-valve text { fill: var(--pipe); font: 800 19px var(--s-head); text-anchor: middle; }
-.sub-valve.broken circle { fill: #3a1b16; stroke: #a3513f; }
-.sub-valve.broken path { stroke: #ff8f78; stroke-width: 4; stroke-linecap: round; }
+.sub-valve circle { fill: #0c1519; stroke: var(--pipe); stroke-width: 2.5; }
+.sub-valve .sign { fill: var(--pipe); }
+.sub-valve.last circle { stroke: #fff; stroke-width: 4.5; }
+.sub-valve.broken circle { fill: #3a1b16; }
+.sub-valve.broken .sign { opacity: 0.55; }
+.sub-valve .cross { stroke: #ff8f78; stroke-width: 4; stroke-linecap: round; }
+.sub-valves { position: relative; }
+.sub-pipes { position: absolute; grid-area: 2 / 2 / 5 / 6; inset: 0; width: 100%; height: 100%; }
+.sub-pipes path { fill: none; stroke: var(--pipe); stroke-width: 4; opacity: 0.55; vector-effect: non-scaling-stroke; }
+.sub-pipes path.due { stroke-width: 7; opacity: 1; }
+.sub-help { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; align-content: center; font-size: 18px; }
+.sub-help li { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; }
+.sub-help .sub-valve { display: grid; place-items: center; }
 .pipe1 { --pipe: #e9cf9c; } .pipe2 { --pipe: #8fd0c4; } .pipe3 { --pipe: #a9c3f0; } .pipe4 { --pipe: #e8a9c8; }
 .sub .sub-valve.open { border-color: var(--s-paper); }
 .sub .sub-valve.giving { background: var(--s-red); }

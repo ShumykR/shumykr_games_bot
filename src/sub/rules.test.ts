@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autopilot, chooseValve, createGame, eventsFor, HULL, inRange, jammed, mayMove, NO_ORDER, PIPES, resolveTurn, viewFor, way, works } from './rules'
+import { autopilot, chooseValve, createGame, eventsFor, HULL, inRange, jammed, mayMove, mends, NO_ORDER, PIPES, resolveTurn, viewFor, way, works } from './rules'
 import { cellAt, cellName, district, isSea, SEA } from './sea'
 import type { Cell, Heading, Order, SubState } from './types'
 
@@ -122,6 +122,16 @@ describe('valves', () => {
     expect(jammed(state.boats[0], N)).toBe(true)
     expect(mayMove(state.boats[0], { t: 'course', heading: N })).toBe(false)
     expect(cellName(resolveTurn(state, [go(N), go(E)]).state.boats[0].cell)).toBe('Ж-8')
+  })
+
+  it('knows the last whole valve of a pipe', () => {
+    const boat = game().boats[0]
+    boat.broken.torpedo[N] = true
+    expect(mends(boat, 'silent', S)).toBe(false)
+    boat.broken.sonar[E] = true
+    expect(mends(boat, 'silent', S)).toBe(true)
+    expect(mends(boat, 'silent', N)).toBe(false)
+    expect(mends(boat, 'sonar', E)).toBe(false)
   })
 
   it('left to itself spares the torpedo and mends what it can', () => {
