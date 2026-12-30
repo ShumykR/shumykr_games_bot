@@ -502,6 +502,7 @@ async function telegram() {
   await headBash(start, hook)
   await phoneCalls(start, hook)
   await submarineCalls(start, hook)
+  await bearCalls(start, hook)
 }
 
 /** Olya (11) meets Petro (13) in Head Bash, then calls him by one tap. */
@@ -1246,7 +1247,38 @@ async function submarineCalls(start, hook) {
   step('submarines in Telegram: the menu of the bot, a call, a refusal, one-tap entry, back button')
 }
 
-/** Two phones and one bear: the first step of the game, reached only by its address. */
+/** From the menu of the bot to a lobby of the bear, with a refusal and an entry by the link. */
+async function bearCalls(start, hook) {
+  const last = (method) => botCalls.findLast((c) => c.method === method)
+  const menu = await start(21)
+  const friend = menu.reply_markup.inline_keyboard.flat().find((x) => x.text === '👤 Юрко')
+  await hook({ callback_query: { id: 'q', from: { id: 21 }, data: friend.callback_data, message: { message_id: 1 } } })
+  const game = last('editMessageText').reply_markup.inline_keyboard.flat().find((x) => x.text === '🐻 Ведмідь на велосипеді')
+  const before = botCalls.length
+  const a = await telegramPhone('BTA', { id: 21, first_name: 'Катя' }, undefined, game.web_app.url.replace(base, ''))
+  await screen(a.page, 'bear-lobby')
+  const news = () => a.page.getByTestId('bear-call-news').innerText().catch(() => '')
+  await until('the inviter is told', async () => /Юрко: запрошення надіслано/.test(await news()))
+  const invitation = botCalls.slice(before).find((c) => c.method === 'sendMessage')
+  assert.equal(invitation.chat_id, 22)
+  assert.equal(invitation.text, '🐻 Катя кличе на велосипед до ведмедя')
+  const [enter, notNow] = invitation.reply_markup.inline_keyboard[0]
+  await hook({ callback_query: { id: 'q', from: { id: 22 }, data: notNow.callback_data, message: { message_id: 1 } } })
+  await until('the refusal is shown', async () => /Юрко зараз не може/.test(await news()))
+  const field = a.page.getByTestId('bear-link')
+  await until('the invitation leads into Telegram', async () => /startapp=b_[A-Z0-9]{6}$/.test(await field.inputValue()))
+  const code = (await field.inputValue()).slice(-6)
+  assert.equal(enter.web_app.url, `${base}/bear/r/${code}`)
+  await shot(a.page, '62-bear-telegram-lobby')
+  const b = await telegramPhone('BTB', { id: 22, first_name: 'Юрко' }, `b_${code}`)
+  await screen(b.page, 'bear-lobby')
+  await until('both are on the bicycle', async () => /ліва половина[\s\S]*права половина/.test(await a.page.getByTestId('bear-lobby').innerText()))
+  await a.context.close()
+  await b.context.close()
+  step('the bear in Telegram: the menu of the bot, a call, a refusal, one-tap entry')
+}
+
+/** Two phones and one bear. */
 async function bear() {
   const a = await phone('Bear A')
   const b = await phone('Bear B')

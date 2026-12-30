@@ -22,7 +22,7 @@ const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
 /** The games for a company: their rooms, sockets and calls have the same addresses. */
-const PARTY_CALL = /^\/api\/(phone|sub)\/(rooms|invite)$/
+const PARTY_CALL = /^\/api\/(phone|sub|bear)\/(rooms|invite)$/
 const PARTY_SOCKET = /^\/api\/(phone|sub|bear)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 
 const partyRooms = (env: Env, game: string) => (game === 'phone' ? env.PHONE_ROOMS : game === 'sub' ? env.SUB_ROOMS : env.BEAR_ROOMS)
@@ -64,7 +64,6 @@ export default {
 
     const party = request.method === 'POST' ? PARTY_CALL.exec(url.pathname) : null
     if (party?.[2] === 'rooms') return Response.json({ code: await createPartyRoom(partyRooms(env, party[1])) })
-    if (url.pathname === '/api/bear/rooms' && request.method === 'POST') return Response.json({ code: await createPartyRoom(env.BEAR_ROOMS) })
 
     if (url.pathname === '/api/phone/album' && request.method === 'POST') return sendAlbum(request, env)
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
-import { autopilot } from './autopilot'
+import { autopilot, wouldRing } from './autopilot'
 import { PARTS, seatsFor, type Part } from './parts'
 import { DT, EASE_S, newRide, ringBell, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
-import { LENGTH, middle, THINGS } from './road'
+import { isAnimal, LENGTH, middle, surfaceAt, THINGS, type ThingKind } from './road'
 
 type Rider = (s: Ride, part: Part) => Pull
 /** Every part is a person: late by a fifth of a second and not quite sure. */
@@ -23,9 +23,8 @@ function people(over: Partial<Record<Part, Pull | Rider>> = {}, seed = 1, delay 
 }
 function ride(pulls: (s: Ride) => Pulls, until: (s: Ride) => boolean = (s) => s.falls > 0, seconds = 200): Ride {
   let s = newRide()
-  let bell = 0
   for (let i = 0; i < seconds / DT && !s.done && !until(s); i++) {
-    if (++bell % 60 === 0) s = ringBell(s)
+    if (wouldRing(s)) s = ringBell(s)
     s = step(s, pulls(s))
   }
   return s
@@ -37,7 +36,7 @@ describe('the ride', () => {
     for (const seed of seeds) {
       const s = ride(people({}, seed))
       expect(s).toMatchObject({ done: true, falls: 0 })
-      expect(s.t).toBeLessThan(110)
+      expect(s.t).toBeLessThan(150)
     }
   })
 
@@ -80,16 +79,34 @@ describe('the ride', () => {
     expect(s.d).toBeGreaterThanOrEqual(fallen.d)
     expect(s.x).toBeCloseTo(middle(s.d))
     const pulls = people()
-    for (let i = 0; i < 200 / DT && !s.done; i++) s = step(i % 60 ? s : ringBell(s), pulls(s))
+    for (let i = 0; i < 200 / DT && !s.done; i++) s = step(wouldRing(s) ? ringBell(s) : s, pulls(s))
     expect(s.d).toBeGreaterThan(LENGTH)
   })
 
-  it('lets the bell clear the road of geese close ahead only', () => {
-    const i = THINGS.findIndex((t) => t.kind === 'goose')
-    expect(ringBell({ ...newRide(), d: THINGS[i].d - 30 }).shy).toEqual({})
-    const s = ringBell({ ...newRide(), d: THINGS[i].d - 10 })
-    expect(thingX(s, i)).toBeCloseTo(thingX(newRide(), i))
-    expect(Math.abs(thingX({ ...s, t: 2 }, i) - middle(THINGS[i].d))).toBeGreaterThan(3)
+  it('has animals that take the bell each in its own way', () => {
+    const first = (kind: ThingKind) => THINGS.findIndex((t) => t.kind === kind)
+    const at = (kind: ThingKind, ahead: number, after: number) => {
+      const i = first(kind)
+      const before = { ...newRide(), t: 3, d: THINGS[i].d - ahead }
+      const s = ringBell(before)
+      expect(thingX(s, i), `${kind} does not leap`).toBeCloseTo(thingX(before, i))
+      const off = (r: Ride) => Math.abs(thingX(r, i) - middle(THINGS[i].d))
+      return { heard: !!s.heard[i], was: off(before), now: off({ ...s, t: 3 + after }) }
+    }
+    expect(at('goose', 10, 1.5).now, 'a goose runs').toBeGreaterThan(3)
+    expect(at('goose', 25, 1).heard, 'too far').toBe(false)
+    expect(at('cow', 25, 1).now, 'a cow thinks').toBeLessThan(1.2)
+    expect(at('cow', 25, 4).now, 'and leaves').toBeGreaterThan(3)
+    const hedgehog = at('hedgehog', 10, 9)
+    expect(hedgehog.now, 'a hedgehog stays').toBeCloseTo(hedgehog.was)
+    expect(at('dog', 15, 2).now, 'a dog comes out').toBeLessThan(0.3)
+    expect(at('dog', 15, 7).now, 'and goes back').toBeCloseTo(at('dog', 15, 0).was)
+  })
+
+  it('knows every road surface, easy at both ends', () => {
+    expect([0, 100, 210, 300, 400, LENGTH].map((d) => surfaceAt(d).kind)).toEqual(['asphalt', 'dirt', 'cobbles', 'meadow', 'gravel', 'asphalt'])
+    expect(THINGS.every((t, i) => !i || t.d > THINGS[i - 1].d)).toBe(true)
+    for (const t of THINGS.filter((t) => !isAnimal(t.kind))) expect(Math.abs(t.off)).toBeLessThan(surfaceAt(t.d).half)
   })
 
   it('never breaks its numbers, whatever is pulled', () => {

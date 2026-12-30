@@ -42,7 +42,7 @@ export class HubDO extends DurableObject<Env> {
     this.people = new People(store, cryptoRng)
     this.core = new HubCore(store, this.people)
     this.arena = new ArenaCore(store, this.people)
-    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub) }
+    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub), bear: new PartyInvites(store, this.people, PARTY_GAMES.bear) }
   }
 
   /** The player's friends. `canWrite` as in People.seen. */
@@ -180,7 +180,7 @@ export class HubDO extends DurableObject<Env> {
   private withdrawParties = (from: number, to: number, except?: PartyId): Call[] => this.everyParty((party, id) => (id === except ? [] : party.withdraw(from, to)))
 
   private partyRoom(game: PartyId, code: string) {
-    const rooms = game === 'phone' ? this.env.PHONE_ROOMS : this.env.SUB_ROOMS
+    const rooms = game === 'phone' ? this.env.PHONE_ROOMS : game === 'sub' ? this.env.SUB_ROOMS : this.env.BEAR_ROOMS
     return rooms.get(rooms.idFromName(code) as never)
   }
 

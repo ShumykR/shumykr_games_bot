@@ -59,4 +59,15 @@ export const SUB: Game & { home: { path: string } } = {
   call: { kind: 'page', friend: '/sub/play/', stranger: '/sub' },
 }
 
-export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB]
+export const BEAR: Game & { home: { path: string } } = {
+  id: 'bear',
+  name: 'Ведмідь на велосипеді',
+  emoji: '🐻',
+  cover: '/covers/bear.webp',
+  players: [1, 5],
+  about: { uk: 'Один ведмідь на всіх: кожен крутить свою лапу', en: 'One bear on a bicycle, a limb for each friend (in Ukrainian)' },
+  home: { path: '/bear' },
+  call: { kind: 'page', friend: '/bear/play/', stranger: '/bear' },
+}
+
+export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR]

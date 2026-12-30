@@ -4,7 +4,7 @@
  */
 import { autopilot } from './autopilot'
 import { PARTS, type Part } from './parts'
-import { HALF, height, LENGTH, middle, REACH, THINGS } from './road'
+import { HEARS, height, isAnimal, LENGTH, middle, REACH, surfaceAt, THINGS } from './road'
 
 export const DT = 1 / 60
 /** A foot: how far the finger leads its pedal, in radians. A hand or the body: -1 (left) to 1. Null: let go. */
@@ -21,7 +21,7 @@ export const LEAN = 6 // and the body leans in against it
 const JERK = 3
 const TIPPED = 0.9
 
-export type FallKind = 'bale' | 'tipped' | 'bushes'
+export type FallKind = 'bale' | 'cow' | 'tipped' | 'bushes'
 export interface Ride {
   t: number
   x: number; d: number; dir: number; v: number // across, along, heading, speed
@@ -34,37 +34,52 @@ export interface Ride {
   down: number; fell: FallKind | null; side: number // on the ground for so long yet, why, and which way
   wet: number
   hit: number[] // things already run into
-  shy: Record<number, [at: number, x: number, side: number]> // geese that have run away: since when, from where, which way
+  heard: Record<number, [at: number, x: number, side: number]> // animals that have heard the bell: when, where they were, on which side
   pace: number; limp: number; quarrel: number // feet in step, a foot missing, hands apart: 0 to 1 (the last to 2)
   done: boolean
 }
 
 export const newRide = (): Ride => ({
   t: 0, x: 0, d: 2, dir: 0, v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, crank: 0.5, push: 0, sway: 0, dsway: 0, cargo: CARGO, falls: 0,
-  since: 0, down: 0, fell: null, side: 1, wet: 0, hit: [], shy: {}, pace: 0, limp: 0, quarrel: 0, done: false,
+  since: 0, down: 0, fell: null, side: 1, wet: 0, hit: [], heard: {}, pace: 0, limp: 0, quarrel: 0, done: false,
 })
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-/** Where a thing is now: geese walk across the road, or away from the bell. */
+/** Where a thing is now. Every animal takes the bell in its own way. */
 export function thingX(s: Ride, i: number): number {
   const { kind, d, off } = THINGS[i]
-  if (kind !== 'goose') return middle(d) + off
-  const shy = s.shy[i]
-  if (!shy) return middle(d) + 2.1 * Math.sin(s.t * 0.9 + i)
-  const home = middle(d) + shy[2] * 3.6
-  return home + (shy[1] - home) * Math.exp(-3.7 * (s.t - shy[0]))
+  const mid = middle(d)
+  const heard = s.heard[i]
+  const [at, from, side] = heard ?? [0, 0, 0]
+  const since = heard ? s.t - at : 0
+  switch (kind) {
+    case 'goose': {
+      // Walks to and fro; runs off the road at once.
+      if (!heard) return mid + 2.1 * Math.sin(s.t * 0.9 + i)
+      const home = mid + side * 3.6
+      return home + (from - home) * Math.exp(-3.7 * since)
+    }
+    case 'cow': // Stands and chews; thinks it over, then leaves without hurry.
+      return mid + off + (heard ? side * clamp((since - 0.8) * 1.3, 0, 4) : 0)
+    case 'hedgehog': // Crosses slowly; curls up where it is and stays.
+      return heard ? from : mid + 1.8 * Math.sin(s.t * 0.35 + i)
+    case 'dog': // Lies beside the road; runs out to play, and goes back when it is bored.
+      return mid + off * (heard ? 1 - 0.95 * clamp(since / 0.8, 0, 1) * clamp((5.5 - since) / 0.8, 0, 1) : 1)
+    default:
+      return mid + off
+  }
 }
 
-/** The bell scares the geese close ahead. */
+/** The bell is heard by the animals close ahead, each of them once. */
 export function ringBell(s: Ride): Ride {
-  const shy = { ...s.shy }
+  const heard = { ...s.heard }
   THINGS.forEach(({ kind, d }, i) => {
-    if (kind !== 'goose' || shy[i] || d < s.d || d > s.d + 16) return
+    if (!isAnimal(kind) || heard[i] || d < s.d || d > s.d + HEARS[kind]) return
     const x = thingX(s, i)
-    shy[i] = [s.t, x, x < middle(d) ? -1 : 1]
+    heard[i] = [s.t, x, x < middle(d) ? -1 : 1]
   })
-  return { ...s, shy }
+  return { ...s, heard }
 }
 
 /** How a slow bicycle tips and a fast one rights itself. */
@@ -128,18 +143,19 @@ export function step(before: Ride, pulls: Pulls): Ride {
   s.slowBars += (s.bars - s.slowBars) * 0.04
   s.body += ((p.body ?? 0) - s.body) * 0.12
 
-  const off = Math.abs(s.x - middle(s.d)) > HALF
+  const ground = surfaceAt(s.d)
+  const off = Math.abs(s.x - middle(s.d)) > ground.half
   const slope = height(s.d + 1) - height(s.d)
-  s.v = Math.max(0, s.v + (s.push * 3.3 - 0.1 * s.v - 0.034 * s.v * s.v - 0.3 * s.limp * s.v - slope * 5 - (off ? 0.66 * s.v : 0)) * DT)
+  s.v = Math.max(0, s.v + (s.push * 3.3 - 0.1 * s.v - 0.034 * s.v * s.v - 0.3 * s.limp * s.v - slope * 5 - (off ? 0.66 : ground.drag) * s.v) * DT)
   s.crank += (s.v * 0.85 + Math.max(0, s.push) * 2.2) * DT
   s.wet = Math.max(0, s.wet - DT)
-  s.dir = clamp(s.dir + (s.bars * (s.wet > 0 ? 0.35 : 1) * s.v * 0.2) / (1 + s.v * 0.05) * DT, -1.2, 1.2)
+  s.dir = clamp(s.dir + (s.bars * (s.wet > 0 ? 0.35 : ground.grip) * s.v * 0.2) / (1 + s.v * 0.05) * DT, -1.2, 1.2)
   s.x += Math.sin(s.dir) * s.v * DT
   s.d = Math.max(0, s.d + Math.cos(s.dir) * s.v * DT)
 
   // A bear that stands still never stands quite straight.
   const shiver = 0.35 * Math.sin(s.t * 1.9 + 0.6) * clamp(1 - s.v / STEADY_V, 0, 1)
-  const bumps = off ? 13 * Math.sin(s.t * 47) * Math.sin(s.t * 13) : 0
+  const bumps = (off ? 13 : ground.shake) * Math.min(1, s.v / 4) * Math.sin(s.t * 47) * Math.sin(s.t * 13)
   s.dw += (tipping(s.v, s.since) * s.w - JERK * (s.bars - s.slowBars) * Math.min(1, s.v / 3) - TURN_OUT * s.bars * s.v + LEAN * s.body - 2 * s.dw + tug + shiver + bumps) * DT
   s.w += s.dw * DT
   s.dsway += (-26 * s.sway - 2.2 * s.dsway - 1.7 * s.bars * s.v + 0.8 * s.body * s.v - 1.2 * s.dw + 2 * bumps) * DT
@@ -155,14 +171,24 @@ export function step(before: Ride, pulls: Pulls): Ride {
     const x = thingX(s, i)
     if (Math.hypot(x - s.x, d - s.d - 0.4) >= REACH[kind]) return
     s.hit = [...s.hit, i]
-    if (kind === 'bale') return fall(s, 'bale')
+    const away = s.x < x ? -1 : 1
+    if (kind === 'bale' || kind === 'cow') return fall(s, kind)
     if (kind === 'puddle') {
       s.wet = 0.9
       s.dsway += 2
-      return
+    } else if (kind === 'stones') {
+      s.dw += away * 0.7
+      s.dsway += 2.2
+      s.v *= 0.92
+    } else if (kind === 'hole') {
+      // The wheel drops in and jumps out: a slow bicycle all but stops.
+      s.dw += away * 1.3
+      s.dsway += 3.4 * away
+      s.v = Math.max(0, s.v - 1.4)
+    } else {
+      s.dw += away * (kind === 'hedgehog' ? 1.1 : 1.8)
+      s.v *= kind === 'hedgehog' ? 0.85 : 0.75
     }
-    s.dw += (s.x < x ? -1 : 1) * 1.8
-    s.v *= 0.75
   })
   if (s.down <= 0) {
     if (Math.abs(s.w) > TIPPED) fall(s, 'tipped')

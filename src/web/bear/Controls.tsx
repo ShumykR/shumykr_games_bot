@@ -274,15 +274,17 @@ const Body = () => (
     <path data-p="need" d="M85 26l-10-17h20z" fill="#f6bf2f" />
     <path d="M60 168h50" stroke="#fff3d3" strokeWidth="10" strokeLinecap="round" />
     <g data-p="bear" className="own" stroke="#fff3d3" strokeWidth="3" strokeLinejoin="round">
-      <circle cx="66" cy="58" r="10" fill="#6b3a22" />
-      <circle cx="104" cy="58" r="10" fill="#6b3a22" />
-      <circle cx="85" cy="74" r="25" fill="#6b3a22" />
-      <path d="M50 162Q40 100 66 98H104Q130 100 120 162Z" fill="#dc3a26" />
-      <circle className="hold" cx="50" cy="112" r="14" fill="#13706d" />
-      <circle className="hold" cx="120" cy="112" r="14" fill="#13706d" />
-      <ellipse cx="85" cy="55" rx="37" ry="9" fill="#f6bf2f" />
-      <path d="M66 53q2-22 19-22t19 22z" fill="#f6bf2f" />
-      <path d="M66 50q19 7 38 0" fill="none" stroke="#dc3a26" strokeWidth="6" />
+      <circle cx="62" cy="52" r="12" fill="#7d4728" />
+      <circle cx="108" cy="52" r="12" fill="#7d4728" />
+      <path d="M48 162Q36 100 66 96H104Q134 100 122 162Z" fill="#7d4728" />
+      <path d="M46 138H124L122 164H48Z" fill="#13706d" />
+      <path d="M58 138L102 100M112 138L68 100" fill="none" stroke="#f6bf2f" strokeWidth="6" />
+      <circle cx="85" cy="72" r="27" fill="#7d4728" />
+      <path d="M58 96Q85 110 112 96" fill="none" stroke="#dc3a26" strokeWidth="11" strokeLinecap="round" />
+      <circle className="hold" cx="46" cy="114" r="14" fill="#5d3119" />
+      <circle className="hold" cx="124" cy="114" r="14" fill="#5d3119" />
+      <ellipse cx="87" cy="46" rx="20" ry="5" fill="#f6bf2f" />
+      <path d="M76 44q1-13 11-13t11 13z" fill="#f6bf2f" />
     </g>
   </svg>
 )

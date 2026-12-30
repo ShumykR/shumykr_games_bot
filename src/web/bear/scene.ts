@@ -1,15 +1,15 @@
 /** The bear, the bicycle and the village in low-poly 3D. Draws a ride and knows nothing of the rules. */
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, ConeGeometry, CylinderGeometry, DirectionalLight, Float32BufferAttribute, Fog, Group, HemisphereLight,
+  BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, HemisphereLight,
   IcosahedronGeometry, InstancedMesh, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, Scene, TorusGeometry, Vector3, WebGLRenderer,
   type Material,
 } from 'three'
 import { CARGO, FALL_S, thingX, type Ride } from '../../bear/ride'
-import { height, LENGTH, middle, THINGS, type ThingKind } from '../../bear/road'
+import { height, isAnimal, LENGTH, middle, surfaceAt, SURFACES, THINGS, type Ground, type ThingKind } from '../../bear/road'
 
 // The colours are those of a printed label: they are meant as written, without a conversion for light.
 ColorManagement.enabled = false
-const C = { sky: 0xf9cf5c, sun: 0xf6bf2f, red: 0xdc3a26, teal: 0x13706d, ink: 0x22211f, paper: 0xfff3d3, bear: 0x6b3a22, dark: 0x452416, orange: 0xee8434, mustard: 0xd9b13a, sand: 0xe2c488, nose: 0xd79a63, pink: 0xf2a48f, water: 0x5fb3ae }
+const C = { sky: 0xf9cf5c, sun: 0xf6bf2f, red: 0xdc3a26, teal: 0x13706d, ink: 0x22211f, paper: 0xfff3d3, bear: 0x7d4728, dark: 0x452416, snout: 0xc98a55, grass: 0x93ad4c, path: 0xc4b265, stone: 0x9a917f, honey: 0xe09a24, wood: 0x9a6236, orange: 0xee8434, mustard: 0xd9b13a, sand: 0xe2c488, pink: 0xf2a48f, water: 0x5fb3ae }
 type Triple = [number, number, number]
 const materials = new Map<number, MeshLambertMaterial>()
 const paint = (color: number) => materials.get(color) ?? materials.set(color, new MeshLambertMaterial({ color, flatShading: true })).get(color)!
@@ -17,10 +17,12 @@ const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
 const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d)
 const tube = (a: number, b: number, h: number, n = 7) => new CylinderGeometry(a, b, h, n)
 const ball = (r: number) => new IcosahedronGeometry(r, 1)
+const pebble = (r: number) => new IcosahedronGeometry(r, 0) // of which there are many
 function add(geometry: BufferGeometry, color: number, parent: Object3D, at: Triple = [0, 0, 0], turn: Triple = [0, 0, 0]): Mesh {
   const mesh = new Mesh(geometry, paint(color))
   mesh.position.set(...at)
   mesh.rotation.set(...turn)
+  mesh.castShadow = mesh.receiveShadow = true
   parent.add(mesh)
   return mesh
 }
@@ -56,21 +58,31 @@ const chance = (n: number) => {
   return s - Math.floor(s)
 }
 
+/** What the strips across the road look like on each ground: the edge, the outer strips, the wheel tracks, the middle. `step` breaks them up. */
+const COVER: Record<Ground, (step: number, strip: number) => { edge: number; road: number; verge: number }> = {
+  asphalt: () => ({ edge: C.ink, road: 0x9b9484, verge: C.mustard }),
+  dirt: (step, strip) => ({ edge: 0xa9773f, road: Math.abs(strip) === 1 ? 0xb27f47 : step % 5 ? 0xcf9d60 : 0xc6945a, verge: C.mustard }),
+  cobbles: () => ({ edge: C.ink, road: 0x857a68, verge: C.mustard }), // the joints; `details` lays the stones
+  meadow: (_, strip) => ({ edge: C.grass, road: Math.abs(strip) === 2 ? C.grass : C.path, verge: C.grass }),
+  gravel: (step, strip) => ({ edge: 0xb3a582, road: (step + strip) % 2 ? 0xd6caad : 0xd3c7a9, verge: C.mustard }),
+}
+
 function land(scene: Scene): void {
-  const edges = [-70, -34, -17, -8, -3, -2.75, 2.75, 3, 8, 17, 34, 70]
-  const near = [0, 0, 0, C.mustard, C.ink, C.sand, C.ink, C.mustard]
+  const edges = [-70, -34, -17, -8, -3, -2.75, -1.55, -0.55, 0.55, 1.55, 2.75, 3, 8, 17, 34, 70]
   const position: number[] = []
   const color: number[] = []
   const point = (off: number, d: number) => [middle(d) + off, height(d) + (Math.abs(off) < 4 ? 0 : swell(off, d) - 0.05), -d]
-  const long = 2.5
-  for (let d = -30; d < LENGTH + 130; d += long)
+  const long = 1.25
+  for (let d = -30, step = 0; d < LENGTH + 130; d += long, step++)
     for (let i = 0; i < edges.length - 1; i++) {
       const [a, b, c, e] = [point(edges[i], d), point(edges[i + 1], d), point(edges[i + 1], d + long), point(edges[i], d + long)]
       position.push(...a, ...b, ...c, ...a, ...c, ...e)
-      const field = i < 3 || i > 7
+      const across = i - 7 // 0 is the middle of the road
+      const cover = COVER[surfaceAt(d + long / 2).kind](step, across)
       const row = Math.floor((d + 30) / 27) * 7 + i * 8
+      const flat = Math.abs(across) > 4 ? [C.orange, C.mustard, C.teal][row % 3] : Math.abs(across) === 4 ? cover.verge : Math.abs(across) === 3 ? cover.edge : cover.road
       for (let half = 0; half < 2; half++) {
-        const tint = new Color(field ? [C.orange, C.mustard, C.teal][row % 3] : near[i]).offsetHSL(0, 0, Math.sin(d * 3.1 + i * 7 + half) * 0.018)
+        const tint = new Color(flat).offsetHSL(0, 0, Math.sin(d * 3.1 + i * 7 + half) * 0.018)
         for (let k = 0; k < 3; k++) color.push(tint.r, tint.g, tint.b)
       }
     }
@@ -78,25 +90,36 @@ function land(scene: Scene): void {
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3))
   geometry.setAttribute('color', new Float32BufferAttribute(color, 3))
   geometry.computeVertexNormals()
-  scene.add(new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, flatShading: true })))
+  const ground = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, flatShading: true }))
+  ground.receiveShadow = true
+  scene.add(ground)
 }
 
 type Spot = [at: Vector3, size: number, turn: number]
-/** The same thing in many places: one draw call for each of its parts. */
-function many(scene: Scene, parts: [geometry: BufferGeometry, color: number, y: number][], spots: Spot[]): void {
+const STRETCH = 120 // metres: what is behind the bear or beyond the fog is not drawn
+/** The same thing in many places: one draw call for each of its parts on each stretch of the road. */
+function many(scene: Scene, parts: [geometry: BufferGeometry, color: number, y: number][], spots: Spot[], tall = false): void {
+  const stretches = new Map<number, Spot[]>()
+  for (const spot of spots) {
+    const n = Math.floor(-spot[0].z / STRETCH)
+    stretches.get(n)?.push(spot) ?? stretches.set(n, [spot])
+  }
   const o = new Object3D()
   for (const [geometry, color, y] of parts) {
     geometry.translate(0, y, 0)
-    const mesh = new InstancedMesh(geometry, paint(color), spots.length)
-    mesh.frustumCulled = false
-    spots.forEach(([at, size, turn], i) => {
-      o.position.copy(at)
-      o.scale.setScalar(size)
-      o.rotation.y = turn
-      o.updateMatrix()
-      mesh.setMatrixAt(i, o.matrix)
-    })
-    scene.add(mesh)
+    for (const near of stretches.values()) {
+      const mesh = new InstancedMesh(geometry, paint(color), near.length)
+      near.forEach(([at, size, turn], i) => {
+        o.position.copy(at)
+        o.scale.setScalar(size)
+        o.rotation.y = turn
+        o.updateMatrix()
+        mesh.setMatrixAt(i, o.matrix)
+      })
+      mesh.castShadow = tall
+      mesh.receiveShadow = true
+      scene.add(mesh)
+    }
   }
 }
 function spread(step: number, from: number, to: number, seed: number, turned = false): Spot[] {
@@ -109,10 +132,46 @@ function spread(step: number, from: number, to: number, seed: number, turned = f
   return spots
 }
 
+/** Small things that tell one ground from another: lines, pebbles, tufts and flowers. */
+function details(scene: Scene): void {
+  const on = (kind: Ground, step: number, from: number, to: number, seed: number): Spot[] => {
+    const spots: Spot[] = []
+    SURFACES.forEach((s, i) => {
+      if (s.kind !== kind) return
+      const end = SURFACES[i + 1]?.from ?? LENGTH + 40
+      for (let d = Math.max(-10, s.from), n = seed + i * 1000; d < end; d += step, n++) {
+        const off = (from + chance(n) * (to - from)) * (chance(n * 7) < 0.5 ? -1 : 1)
+        spots.push([beside(d + chance(n * 3) * step, off), 0.6 + chance(n * 11) * 0.8, chance(n * 13) * 6])
+      }
+    })
+    return spots
+  }
+  const dashes: Spot[] = []
+  SURFACES.forEach((s, i) => {
+    if (s.kind !== 'asphalt') return
+    for (let d = Math.max(-8, s.from + 2); d < (SURFACES[i + 1]?.from ?? LENGTH + 40) - 2; d += 4) dashes.push([beside(d, 0), 1, -Math.atan(middle(d + 0.5) - middle(d - 0.5))])
+  })
+  many(scene, [[box(0.15, 0.02, 1.5), C.paper, 0.02]], dashes)
+  // Cobbles: rows of flat stones in three colours.
+  const stones: [Spot[], Spot[], Spot[]] = [[], [], []]
+  SURFACES.forEach((s, i) => {
+    if (s.kind !== 'cobbles') return
+    for (let d = s.from + 0.25, row = 0; d < SURFACES[i + 1].from; d += 0.5, row++)
+      for (let k = 0; k < 9; k++) {
+        const off = -2.45 + k * 0.6 + (row % 2) * 0.1
+        stones[Math.floor(chance(row * 9 + k) * 3)].push([beside(d, off), 1, -Math.atan(middle(d + 0.5) - middle(d - 0.5))])
+      }
+  })
+  stones.forEach((spots, i) => many(scene, [[new CircleGeometry(0.33, 6).rotateX(-Math.PI / 2).scale(0.93, 1, 0.76), [0xbdb199, 0xaca08a, 0xcbc0aa][i], 0.03]], spots))
+  many(scene, [[pebble(0.07), C.stone, 0.03]], [...on('gravel', 0.35, 0.2, 2.9, 3000), ...on('dirt', 0.9, 1.6, 2.9, 5000)])
+  many(scene, [[new ConeGeometry(0.1, 0.4, 4), 0x6f9440, 0.16]], [...on('meadow', 0.18, 1.6, 7.5, 7000), ...on('dirt', 0.8, 2.9, 4, 8000)])
+  for (const [seed, color] of [[9000, C.red], [9500, C.paper], [9900, C.pink]]) many(scene, [[tube(0.015, 0.015, 0.3, 3), 0x6f9440, 0.15], [pebble(0.07), color, 0.32]], on('meadow', 1.4, 1.8, 7.5, seed))
+}
+
 function village(scene: Scene): void {
-  many(scene, [[new ConeGeometry(0.8, 4.6, 6), C.teal, 2.7], [tube(0.12, 0.15, 0.7, 5), C.dark, 0.3]], spread(11, 8, 26, 1, true))
-  many(scene, [[tube(0.035, 0.045, 1.5, 4), C.teal, 0.75], [tube(0.36, 0.3, 0.06, 9).rotateX(1.25), C.sun, 1.5], [tube(0.17, 0.17, 0.09, 7).rotateX(1.25), C.dark, 1.5]], spread(3.2, 3.5, 4.6, 50))
-  many(scene, [[box(4.4, 2.2, 3.6), C.paper, 1.1], [new ConeGeometry(3.9, 2, 4).rotateY(Math.PI / 4), C.red, 3.2], [box(0.9, 1.5, 3.7), C.teal, 0.75]], spread(37, 12, 22, 90))
+  many(scene, [[new ConeGeometry(0.8, 4.6, 6), C.teal, 2.7], [tube(0.12, 0.15, 0.7, 5), C.dark, 0.3]], spread(8, 8, 28, 1, true), true)
+  many(scene, [[tube(0.035, 0.045, 1.5, 4), C.teal, 0.75], [tube(0.36, 0.3, 0.06, 9).rotateX(1.25), C.sun, 1.5], [tube(0.17, 0.17, 0.09, 7).rotateX(1.25), C.dark, 1.5]], spread(2.3, 3.5, 5.2, 50), true)
+  many(scene, [[box(4.4, 2.2, 3.6), C.paper, 1.1], [new ConeGeometry(3.9, 2, 4).rotateY(Math.PI / 4), C.red, 3.2], [box(0.9, 1.5, 3.7), C.teal, 0.75]], spread(37, 12, 22, 90), true)
   const fair = new Group()
   fair.position.copy(beside(LENGTH + 4, 0))
   scene.add(fair)
@@ -142,11 +201,14 @@ function village(scene: Scene): void {
   }
 }
 
+/** A plain spot under a thing, for a phone that is too slow for real shadows. */
 function shadow(wide: number, long: number): Mesh {
   const mesh = new Mesh(new CircleGeometry(1, 14), new MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.28, depthWrite: false }))
   mesh.rotation.x = -Math.PI / 2
   mesh.scale.set(wide, long, 1)
   mesh.position.y = 0.03
+  mesh.name = 'spot'
+  mesh.visible = false
   return mesh
 }
 
@@ -160,11 +222,98 @@ const DOLLS: Record<ThingKind, () => Group> = {
   },
   puddle() {
     const g = new Group()
-    const water = new Mesh(new CircleGeometry(1.15, 9), new MeshBasicMaterial({ color: C.water }))
-    water.rotation.x = -Math.PI / 2
-    water.position.y = 0.05
-    water.scale.y = 0.75
-    g.add(water)
+    for (const [size, color, y] of [[1.25, 0x8a7a5c, 0.03], [1.12, C.water, 0.04], [0.6, 0x86cbc6, 0.05]]) {
+      const water = new Mesh(new CircleGeometry(size, 9), new MeshBasicMaterial({ color }))
+      water.rotation.x = -Math.PI / 2
+      water.position.set(size === 0.6 ? 0.25 : 0, y, size === 0.6 ? -0.15 : 0)
+      water.scale.y = 0.75
+      g.add(water)
+    }
+    return g
+  },
+  hole() {
+    const g = new Group()
+    for (const [size, color, y] of [[0.72, 0x7b5a36, 0.03], [0.56, 0x3a2b1d, 0.04]]) {
+      const pit = new Mesh(new CircleGeometry(size, 8), new MeshBasicMaterial({ color }))
+      pit.rotation.x = -Math.PI / 2
+      pit.position.y = y
+      g.add(pit)
+    }
+    for (let i = 0; i < 7; i++) add(ball(0.07 + chance(i) * 0.05), 0x8f6b42, g, [Math.cos(i * 0.9) * 0.72, 0.03, Math.sin(i * 0.9) * 0.7])
+    return g
+  },
+  stones() {
+    const g = new Group()
+    for (let i = 0; i < 9; i++) {
+      const size = 0.09 + chance(i + 40) * 0.1
+      add(ball(size), i % 3 ? C.stone : 0xb8ae99, g, [(chance(i * 3) - 0.5) * 1.6, size * 0.6, (chance(i * 5) - 0.5) * 1.3], [i, i * 2, 0])
+    }
+    return g
+  },
+  cow() {
+    const g = new Group()
+    add(box(1.35, 0.68, 0.6), C.paper, g, [0, 0.95, 0])
+    for (const [x, y, z, w, h] of [[-0.35, 1.1, 0.29, 0.45, 0.32], [0.25, 0.85, 0.29, 0.4, 0.3], [0.05, 1.12, -0.29, 0.5, 0.3]]) add(box(w, h, 0.05), C.bear, g, [x, y, z])
+    add(box(0.5, 0.05, 0.4), C.bear, g, [-0.3, 1.3, 0])
+    for (const x of [-0.52, 0.5]) for (const z of [-0.2, 0.2]) add(tube(0.08, 0.07, 0.62, 5), C.paper, g, [x, 0.31, z])
+    add(ball(0.14), C.pink, g, [-0.35, 0.58, 0])
+    link(g, C.paper, 0.03, [-0.68, 1.2, 0], [-0.8, 0.6, 0])
+    add(ball(0.07), C.bear, g, [-0.8, 0.56, 0])
+    const face = new Group()
+    face.name = 'head'
+    face.position.set(0.78, 1.25, 0)
+    g.add(face)
+    add(box(0.42, 0.34, 0.32), C.bear, face, [0.08, 0.05, 0])
+    add(box(0.16, 0.24, 0.34), C.pink, face, [0.34, -0.02, 0])
+    for (const z of [-0.14, 0.14]) {
+      link(face, C.sand, 0.03, [-0.02, 0.2, z], [0.02, 0.4, z * 1.7])
+      add(ball(0.08), C.bear, face, [-0.1, 0.12, z * 1.9])
+      add(ball(0.035), C.ink, face, [0.2, 0.12, z * 1.15])
+    }
+    g.add(shadow(0.95, 0.5))
+    return g
+  },
+  hedgehog() {
+    const g = new Group()
+    add(ball(0.22), C.dark, g, [0, 0.2, 0]).scale.set(1.25, 0.95, 1)
+    for (let i = 0; i < 22; i++) {
+      const round = i * 2.4
+      const up = 0.15 + (i / 22) * 1.35
+      const way = v(Math.cos(round) * Math.cos(up), Math.sin(up), Math.sin(round) * Math.cos(up))
+      const spike = add(new ConeGeometry(0.035, 0.17, 4), i % 2 ? C.wood : C.sand, g, [way.x * 0.3, 0.2 + way.y * 0.24, way.z * 0.24])
+      spike.quaternion.setFromUnitVectors(UP, way)
+    }
+    const face = new Group()
+    face.name = 'head'
+    g.add(face)
+    add(new ConeGeometry(0.1, 0.24, 6).rotateZ(-Math.PI / 2), C.snout, face, [0.34, 0.15, 0])
+    add(ball(0.035), C.ink, face, [0.46, 0.15, 0])
+    for (const z of [-0.06, 0.06]) add(ball(0.022), C.ink, face, [0.33, 0.21, z])
+    g.add(shadow(0.38, 0.3))
+    return g
+  },
+  dog() {
+    const g = new Group()
+    const body = new Group()
+    body.name = 'body'
+    g.add(body)
+    add(box(0.62, 0.27, 0.25), C.orange, body, [0, 0.44, 0])
+    add(box(0.2, 0.2, 0.26), C.paper, body, [0.26, 0.4, 0])
+    for (const x of [-0.24, 0.24]) for (const z of [-0.08, 0.08]) add(tube(0.045, 0.04, 0.32, 5), C.paper, body, [x, 0.16, z])
+    add(box(0.26, 0.24, 0.24), C.orange, body, [0.42, 0.7, 0])
+    add(box(0.16, 0.12, 0.14), C.paper, body, [0.6, 0.64, 0])
+    add(ball(0.035), C.ink, body, [0.69, 0.69, 0])
+    for (const z of [-0.12, 0.12]) {
+      add(new ConeGeometry(0.07, 0.17, 4), C.wood, body, [0.36, 0.88, z])
+      add(ball(0.025), C.ink, body, [0.55, 0.76, z * 0.6])
+    }
+    add(box(0.05, 0.05, 0.27), C.red, body, [0.33, 0.57, 0])
+    const tail = new Group()
+    tail.name = 'tail'
+    tail.position.set(-0.3, 0.54, 0)
+    body.add(tail)
+    link(tail, C.orange, 0.04, [0, 0, 0], [-0.2, 0.26, 0])
+    g.add(shadow(0.5, 0.26))
     return g
   },
   goose() {
@@ -182,16 +331,25 @@ const DOLLS: Record<ThingKind, () => Group> = {
 /** The beehive, the honey and the cake, from below up, each with its height. */
 function load(): [Group, number][] {
   const hive = new Group()
-  add(tube(0.17, 0.23, 0.16, 9), C.sun, hive, [0, 0.08, 0])
-  add(tube(0.08, 0.17, 0.13, 9), C.mustard, hive, [0, 0.22, 0])
+  for (const [i, [low, top]] of [[0.2, 0.23], [0.23, 0.22], [0.22, 0.17], [0.17, 0.07]].entries()) add(tube(top, low, 0.085, 10), i % 2 ? C.mustard : C.sun, hive, [0, 0.045 + i * 0.085, 0])
+  add(ball(0.06), C.dark, hive, [0, 0.08, 0.2]).scale.z = 0.4
+  add(ball(0.04), C.mustard, hive, [0, 0.36, 0])
   const honey = new Group()
-  add(tube(0.17, 0.12, 0.22, 8), C.teal, honey, [0, 0.11, 0])
-  add(tube(0.13, 0.13, 0.05, 8), C.paper, honey, [0, 0.24, 0])
+  add(tube(0.17, 0.15, 0.2, 9), C.honey, honey, [0, 0.1, 0])
+  add(tube(0.176, 0.166, 0.09, 9), C.paper, honey, [0, 0.1, 0])
+  add(ball(0.045), C.sun, honey, [0, 0.1, 0.165]).scale.z = 0.4
+  add(new ConeGeometry(0.21, 0.09, 9), C.red, honey, [0, 0.24, 0])
+  add(tube(0.15, 0.15, 0.025, 9), C.paper, honey, [0, 0.205, 0])
   const cake = new Group()
-  add(tube(0.2, 0.2, 0.11, 9), C.pink, cake, [0, 0.055, 0])
-  add(tube(0.13, 0.13, 0.08, 9), C.paper, cake, [0, 0.15, 0])
-  add(tube(0.015, 0.015, 0.1, 4), C.red, cake, [0, 0.24, 0])
-  return [[hive, 0.29], [honey, 0.27], [cake, 0.3]]
+  add(tube(0.24, 0.24, 0.02, 10), C.paper, cake, [0, 0.01, 0])
+  add(tube(0.2, 0.2, 0.1, 10), C.pink, cake, [0, 0.07, 0])
+  add(tube(0.205, 0.19, 0.03, 10), C.paper, cake, [0, 0.12, 0])
+  add(tube(0.12, 0.12, 0.08, 9), C.pink, cake, [0, 0.17, 0])
+  add(tube(0.125, 0.115, 0.025, 9), C.paper, cake, [0, 0.21, 0])
+  for (let i = 0; i < 6; i++) add(ball(0.028), C.red, cake, [Math.cos(i * 1.05) * 0.16, 0.15, Math.sin(i * 1.05) * 0.16])
+  add(tube(0.013, 0.013, 0.09, 4), C.teal, cake, [0, 0.265, 0])
+  add(ball(0.025), C.sun, cake, [0, 0.325, 0])
+  return [[hive, 0.37], [honey, 0.28], [cake, 0.34]]
 }
 
 interface Loose {
@@ -212,11 +370,18 @@ export class BearScene {
   private readonly torso = new Group()
   private readonly head = new Group()
   private readonly hat = new Group()
+  private readonly scarf = new Group()
+  private readonly flag: Mesh
+  private readonly bees: Group[] = []
   private readonly wheels: Group[]
   private readonly limbs
   private readonly stack = load()
   private readonly things: Object3D[]
   private readonly sun: Mesh
+  private readonly light = new DirectionalLight(0xffffff, 0.55 * Math.PI)
+  private fine = true // real shadows and a sharp picture, until the phone proves too slow
+  private pace = 16
+  private frames = 0
   private loose: Loose[] = []
   private before: Ride | null = null
   private last = 0
@@ -230,11 +395,15 @@ export class BearScene {
     scene.background = new Color(C.sky)
     scene.fog = new Fog(C.sky, 45, 125)
     scene.add(new HemisphereLight(0xffffff, 0xd9a066, 0.72 * Math.PI))
-    const light = new DirectionalLight(0xffffff, 0.55 * Math.PI)
-    light.position.set(-4, 7, 3)
-    scene.add(light)
+    const { light } = this
+    light.castShadow = this.renderer.shadowMap.enabled = true
+    light.shadow.mapSize.set(1024, 1024)
+    light.shadow.normalBias = 0.03
+    Object.assign(light.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 })
+    scene.add(light, light.target)
     land(scene)
     village(scene)
+    details(scene)
     this.sun = new Mesh(new CircleGeometry(15, 28), new MeshBasicMaterial({ color: C.red, fog: false }))
     scene.add(this.sun)
     this.things = THINGS.map(({ kind }) => DOLLS[kind]())
@@ -248,7 +417,7 @@ export class BearScene {
       const w = new Group()
       w.position.set(0, 0.41, z)
       add(rim, C.ink, w)
-      for (let i = 0; i < 3; i++) add(box(0.03, 0.7, 0.03), C.paper, w, [0, 0, 0], [(i * Math.PI) / 3, 0, 0])
+      for (let i = 0; i < 5; i++) add(box(0.018, 0.7, 0.018), C.paper, w, [0, 0, 0], [(i * Math.PI) / 5, 0, 0])
       add(tube(0.06, 0.06, 0.16, 6).rotateZ(Math.PI / 2), C.sun, w)
       parent.add(w)
       return w
@@ -260,9 +429,25 @@ export class BearScene {
     for (const [a, b] of frame) link(tilt, C.red, 0.04, a, b)
     link(bars, C.red, 0.04, [0, 0.41, -0.12], [0, 1.15, 0.08])
     link(bars, C.ink, 0.035, [-0.36, 1.2, 0.12], [0.36, 1.2, 0.12])
-    for (const x of [-0.36, 0.36]) add(ball(0.075), C.bear, bars, [x, 1.2, 0.12])
+    for (const x of [-0.36, 0.36]) add(ball(0.095), C.bear, bars, [x, 1.21, 0.12])
     add(ball(0.08), C.sun, bars, [0, 1.12, -0.06])
-    add(box(0.24, 0.08, 0.34), C.ink, tilt, [0, 1, 0.27])
+    add(box(0.24, 0.08, 0.34), C.dark, tilt, [0, 1, 0.27])
+    // Mudguards, the chain with its wheel, a lamp, and a flag to be seen by.
+    const guard = (parent: Object3D, z: number) => add(new TorusGeometry(0.45, 0.035, 4, 10, 2.5).rotateY(Math.PI / 2), C.teal, parent, [0, 0.41, z], [0.35, 0, 0])
+    guard(tilt, 0.65)
+    guard(bars, -0.12)
+    add(new TorusGeometry(0.11, 0.022, 4, 12).rotateY(Math.PI / 2), C.sun, tilt, [0.06, 0.4, 0.05])
+    for (const y of [-0.1, 0.1]) link(tilt, C.ink, 0.013, [0.06, 0.4 + y, 0.05], [0.06, 0.41 + y * 0.45, 0.65])
+    add(box(0.11, 0.09, 0.04), C.red, tilt, [0, 0.76, 1.1])
+    add(tube(0.07, 0.05, 0.1, 7).rotateX(Math.PI / 2), C.paper, bars, [0, 1.02, -0.12])
+    for (const x of [-0.44, 0.44]) add(tube(0.045, 0.045, 0.13, 6).rotateZ(Math.PI / 2), C.teal, bars, [x, 1.2, 0.12])
+    link(tilt, C.paper, 0.012, [0.33, 0.85, 1.05], [0.33, 2.05, 1.18])
+    const pennant = new BufferGeometry()
+    pennant.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 0, 0.24, 0, 0, 0.12, 0.42], 3))
+    pennant.computeVertexNormals()
+    this.flag = new Mesh(pennant, new MeshBasicMaterial({ color: C.red, side: DoubleSide }))
+    this.flag.position.set(0.33, 1.8, 1.16)
+    tilt.add(this.flag)
     add(box(0.62, 0.05, 0.55), C.dark, tilt, [0, 0.86, 0.82])
     for (const side of [-1, 1]) {
       add(box(0.04, 0.16, 0.55), C.dark, tilt, [side * 0.31, 0.94, 0.82])
@@ -271,28 +456,60 @@ export class BearScene {
 
     torso.position.set(0, 1.02, 0.2)
     tilt.add(torso)
-    add(ball(0.4), C.bear, torso, [0, 0.3, -0.06]).scale.set(0.92, 1.12, 0.85)
-    add(ball(0.415), C.red, torso, [0, 0.33, -0.01]).scale.set(0.93, 0.95, 0.82)
-    add(ball(0.09), C.bear, torso, [0, 0.02, 0.3])
-    head.position.set(0, 0.88, -0.14)
+    torso.scale.setScalar(1.1)
+    // A broad brown back with a hump and a round tail: from behind that is what makes a bear.
+    add(ball(0.41), C.bear, torso, [0, 0.32, -0.05]).scale.set(1, 1.08, 0.86)
+    add(ball(0.31), C.bear, torso, [0, 0.56, -0.02]).scale.set(1.12, 0.8, 0.95)
+    add(ball(0.1), C.dark, torso, [0, 0.12, 0.4])
+    for (const [x, y] of [[-0.14, 0.5], [0.05, 0.58], [0.16, 0.46], [-0.03, 0.4]]) add(new ConeGeometry(0.05, 0.12, 4), C.dark, torso, [x, y, 0.29], [2.5, 0, 0])
+    // Short trousers on braces, and a scarf.
+    add(ball(0.4), C.teal, torso, [0, 0.1, -0.03]).scale.set(1.04, 0.62, 0.92)
+    for (const side of [-1, 1]) {
+      link(torso, C.sun, 0.026, [side * 0.21, 0.2, 0.3], [side * -0.13, 0.64, 0.25])
+      add(ball(0.035), C.paper, torso, [side * 0.21, 0.22, 0.32])
+    }
+    add(new TorusGeometry(0.22, 0.07, 5, 10).rotateX(Math.PI / 2), C.red, torso, [0, 0.74, -0.08])
+    this.scarf.position.set(0.12, 0.74, 0.14)
+    torso.add(this.scarf)
+    add(box(0.12, 0.03, 0.34), C.red, this.scarf, [0, 0, 0.17])
+    add(box(0.12, 0.034, 0.05), C.paper, this.scarf, [0, 0, 0.29])
+    head.position.set(0, 0.97, -0.14)
     torso.add(head)
-    add(ball(0.27), C.bear, head)
-    for (const x of [-0.2, 0.2]) add(ball(0.09), C.bear, head, [x, 0.2, 0])
-    add(ball(0.14), C.nose, head, [0, -0.06, -0.23])
-    add(tube(0.4, 0.42, 0.035, 11), C.sun, hat)
-    add(tube(0.19, 0.24, 0.2, 9), C.sun, hat, [0, 0.11, 0])
-    add(tube(0.245, 0.25, 0.06, 9), C.red, hat, [0, 0.05, 0])
+    add(ball(0.3), C.bear, head).scale.set(1.05, 0.95, 1)
+    for (const x of [-0.24, 0.24]) {
+      add(ball(0.12), C.bear, head, [x, 0.22, 0]).scale.z = 0.6
+      add(ball(0.075), C.snout, head, [x, 0.22, -0.05]).scale.z = 0.5
+      add(ball(0.035), C.ink, head, [x * 0.5, 0.06, -0.27])
+      add(ball(0.13), C.bear, head, [x * 0.8, -0.08, -0.06])
+    }
+    add(ball(0.15), C.snout, head, [0, -0.07, -0.25])
+    add(ball(0.055), C.ink, head, [0, -0.02, -0.39])
+    // A straw hat too small for him, between the ears.
+    add(tube(0.2, 0.21, 0.025, 11), C.sun, hat)
+    add(tube(0.11, 0.13, 0.12, 9), C.sun, hat, [0, 0.07, 0])
+    add(tube(0.133, 0.137, 0.035, 9), C.red, hat, [0, 0.035, 0])
+    for (const color of [C.ink, C.sun, C.ink]) {
+      const bee = new Group()
+      add(ball(0.03), color === C.ink ? C.sun : C.honey, bee).scale.z = 1.5
+      add(box(0.09, 0.008, 0.035), C.paper, bee, [0, 0.03, 0])
+      tilt.add(bee)
+      this.bees.push(bee)
+    }
     this.limbs = [-1, 1].map((side) => ({
       side,
-      thigh: new Bar(tilt, C.bear, 0.115), shin: new Bar(tilt, C.bear, 0.095), foot: add(box(0.15, 0.09, 0.26), C.dark, tilt), crank: new Bar(tilt, C.ink, 0.025),
-      upper: new Bar(tilt, C.bear, 0.09), lower: new Bar(tilt, C.bear, 0.075),
+      thigh: new Bar(tilt, C.teal, 0.13), shin: new Bar(tilt, C.bear, 0.095), foot: add(box(0.17, 0.1, 0.3), C.bear, tilt), crank: new Bar(tilt, C.ink, 0.025),
+      upper: new Bar(tilt, C.bear, 0.115), lower: new Bar(tilt, C.bear, 0.095),
     }))
+    for (const l of this.limbs) {
+      add(box(0.18, 0.04, 0.2), C.sand, l.foot, [0, -0.07, 0])
+      for (const x of [-0.05, 0, 0.05]) add(ball(0.025), C.ink, l.foot, [x, 0, -0.16])
+    }
     this.dress()
   }
 
   resize(width: number, high: number): void {
     if (!width || !high) return
-    this.renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1))
+    this.renderer.setPixelRatio(Math.min(this.fine ? 2 : 1.25, devicePixelRatio || 1))
     this.renderer.setSize(width, high, false)
     this.camera.aspect = width / high
     this.camera.fov = width < high ? 62 : 50
@@ -307,6 +524,7 @@ export class BearScene {
       material.map?.dispose()
       material.dispose()
     })
+    this.light.dispose()
     this.renderer.dispose()
   }
 
@@ -315,8 +533,8 @@ export class BearScene {
     for (const { o } of this.loose) this.scene.remove(o)
     this.loose = []
     this.head.add(this.hat)
-    this.hat.position.set(0, 0.19, 0.02)
-    this.hat.rotation.set(0.12, 0, 0)
+    this.hat.position.set(0.03, 0.28, 0)
+    this.hat.rotation.set(0.1, 0, -0.18)
     for (const [o] of this.stack) this.tilt.add(o)
   }
 
@@ -336,10 +554,14 @@ export class BearScene {
     if (before.down > 0 && s.down <= 0) {
       this.loose = this.loose.filter(({ o }) => o !== this.hat)
       this.head.add(this.hat)
-      this.hat.position.set(0, 0.19, 0.02)
-      this.hat.rotation.set(0.12, 0, 0)
+      this.hat.position.set(0.03, 0.28, 0)
+      this.hat.rotation.set(0.1, 0, -0.18)
     }
-    for (const i of s.hit) if (THINGS[i].kind === 'goose' && !before.hit.includes(i)) this.throwOff(this.things[i], Math.sign(this.things[i].position.x - s.x) * 4, 6, s.v)
+    for (const i of s.hit) {
+      const { kind } = THINGS[i]
+      // Nobody is hurt: the goose flies up, the dog leaps aside, the hedgehog rolls away.
+      if (isAnimal(kind) && kind !== 'cow' && !before.hit.includes(i)) this.throwOff(this.things[i], (Math.sign(this.things[i].position.x - s.x) || 1) * 4, { goose: 6, dog: 4, hedgehog: 1.5 }[kind], s.v)
+    }
   }
 
   private fly(dt: number): void {
@@ -360,7 +582,21 @@ export class BearScene {
     })
   }
 
+  /** A phone that cannot keep up gets a plainer picture, for good: the ride itself matters more. */
+  private watchPace(took: number): void {
+    if (!this.fine || took > 250) return // a pause, not a slow frame
+    this.pace += (took - this.pace) * 0.03
+    if (++this.frames < 120 || this.pace < 25) return
+    this.fine = this.light.castShadow = false
+    this.scene.traverse((o) => {
+      if (o.name === 'spot') o.visible = true
+    })
+    const { clientWidth, clientHeight } = this.renderer.domElement
+    this.resize(clientWidth, clientHeight)
+  }
+
   draw(s: Ride, now: number, calm: boolean): void {
+    this.watchPace(now - this.last)
     const dt = Math.min(0.05, (now - this.last) / 1000)
     this.last = now
     this.follow(s)
@@ -368,6 +604,9 @@ export class BearScene {
     const { rig, tilt, bars, torso, head } = this
     const ground = height(s.d)
     // Down quickly, up again at the end of the rest.
+    // The sun goes along: shadows are counted only near the bear.
+    this.light.target.position.set(s.x, ground, -s.d - 7)
+    this.light.position.set(s.x - 10, ground + 18, -s.d + 1)
     const lying = s.down > 0 ? Math.min(1, (FALL_S - s.down) / 0.35, s.down / 0.4) : 0
     const roll = lying ? s.side * 1.5 * lying : s.w + s.bars * s.v * 0.045
     rig.position.set(s.x, ground, -s.d)
@@ -375,6 +614,17 @@ export class BearScene {
     tilt.rotation.z = -roll
     tilt.position.y = lying * 0.28
     bars.rotation.y = -s.bars * 0.6
+    // The road is felt.
+    if (!calm && !lying) tilt.position.y += surfaceAt(s.d).shake * 0.006 * Math.min(1, s.v / 4) * Math.abs(Math.sin(s.d * 5))
+    const flutter = calm ? 0 : Math.sin(now / 90) * Math.min(1, s.v / 5)
+    this.scarf.rotation.set(-1.1 + Math.min(0.9, s.v * 0.16) + flutter * 0.18, flutter * 0.25, 0)
+    this.flag.rotation.y = flutter * 0.4
+    this.bees.forEach((bee, i) => {
+      bee.visible = s.cargo > 0 && !lying
+      const round = now / (260 + i * 70) + i * 2.1
+      bee.position.set(Math.cos(round) * 0.42, 1.12 + Math.sin(now / 170 + i * 2) * 0.12, 0.85 + Math.sin(round) * 0.4)
+      bee.rotation.y = -round
+    })
     for (const w of this.wheels) w.rotation.x = -s.d / 0.41
     torso.rotation.set(-0.16 - s.push * 0.06, 0, roll * 0.45 - s.bars * 0.1 - s.body * 0.5)
     head.rotation.set(0.1, -s.bars * 0.5, roll * 0.35)
@@ -405,17 +655,33 @@ export class BearScene {
 
     this.things.forEach((g, i) => {
       const { kind, d } = THINGS[i]
-      if (kind === 'goose' && s.hit.includes(i)) {
+      if (isAnimal(kind) && kind !== 'cow' && s.hit.includes(i)) {
         g.visible = this.loose.some(({ o }) => o === g)
         return
       }
       g.visible = d > s.d - 8 && d < s.d + 110
       if (!g.visible) return
       const x = thingX(s, i)
-      if (kind === 'goose') {
-        g.rotation.set(0, x >= g.position.x ? 0 : Math.PI, Math.sin(now / 80) * 0.08)
-      }
+      const heard = s.heard[i]
+      const moved = x - g.position.x
       g.position.set(x, height(d), -d)
+      if (!isAnimal(kind)) return void (g.rotation.x = Math.atan(height(d + 0.5) - height(d - 0.5)))
+      // Turned the way it walks; a still one looks at the road.
+      const facing = Math.abs(moved) > 0.002 ? Math.sign(moved) : g.userData.facing ?? (x > middle(d) ? -1 : 1)
+      g.userData.facing = facing
+      g.rotation.set(0, facing > 0 ? 0 : Math.PI, 0)
+      const walks = Math.abs(moved) > 0.002 && !calm
+      if (kind === 'goose') g.rotation.z = walks ? Math.sin(now / 80) * 0.08 : 0
+      // The cow lifts its head from the grass when it hears the bell.
+      if (kind === 'cow') g.getObjectByName('head')!.position.y = heard ? 1.3 : 0.75 + (calm ? 0 : Math.sin(now / 400) * 0.05)
+      if (kind === 'hedgehog') g.getObjectByName('head')!.visible = !heard
+      if (kind === 'dog') {
+        const out = heard && s.t - heard[0] < 5.5
+        const body = g.getObjectByName('body')!
+        body.scale.y = out ? 1 : 0.7
+        body.position.y = out && !calm ? Math.abs(Math.sin(now / 110)) * 0.16 : 0
+        body.getObjectByName('tail')!.rotation.x = calm ? 0 : Math.sin(now / (out ? 50 : 200)) * 0.6
+      }
     })
 
     const tall = this.camera.aspect < 1

@@ -1,11 +1,12 @@
 /** The ride on the screen: the road above, the rider's own part below. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EASE_S, STEADY_V, type Ride } from '../../bear/ride'
-import { LENGTH } from '../../bear/road'
+import { LENGTH, surfaceAt, THINGS, type Animal } from '../../bear/road'
 import type { BearSnapshot } from '../../shared/bearProtocol'
 import { Controls, type Panel, type Rider } from './Controls'
 import type { OnlineBear } from './online'
 import { BearScene } from './scene'
+import { isMuted, setMuted, sound } from './sound'
 import { partName, T } from './text'
 
 const NAG_MS = 5000
@@ -21,9 +22,21 @@ class Voice {
     const { before } = this
     this.before = s
     if (!before) return this.say(T.go, 1400)
-    if (s.falls > before.falls && s.fell) return this.say(T.fell[s.fell], 1800)
+    if (s.falls > before.falls && s.fell) {
+      sound.fall()
+      return this.say(T.fell[s.fell], 1800)
+    }
+    for (const i of s.hit) if (!before.hit.includes(i)) THINGS[i].kind === 'puddle' ? sound.splash() : sound.bump()
     if (s.cargo < before.cargo) return this.say(T.lost[s.cargo], 1400)
-    if (Object.keys(s.shy).length > Object.keys(before.shy).length) return this.say(T.goose, 900)
+    // The nearest one answers.
+    const heard = Object.keys(s.heard).map(Number).find((i) => !before.heard[i])
+    if (heard !== undefined) {
+      const kind = THINGS[heard].kind as Animal
+      sound.animal(kind)
+      return this.say(T.answers[kind], 1000)
+    }
+    const ground = surfaceAt(s.d).kind
+    if (ground !== surfaceAt(before.d).kind) return this.say(T.ground[ground], 1300)
     const text = s.down > 0 || s.since < 3 ? null : s.limp > 0.6 && !alone ? T.both : s.quarrel > 0.6 ? T.apart : s.since > EASE_S * 0.6 && s.v < STEADY_V * 0.7 ? T.slow : null
     if (!text) return void (this.trouble = null)
     if (this.trouble?.text !== text) this.trouble = { text, since: now }
@@ -40,6 +53,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
   const stats = useRef<HTMLParagraphElement>(null)
   const [banner, setBanner] = useState('')
   const [flat, setFlat] = useState(false) // this device cannot draw in 3D
+  const [silent, setSilent] = useState(isMuted)
   const parts = room.players[room.you].parts
 
   useEffect(() => {
@@ -85,7 +99,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
   }, [session])
 
   const rider = useMemo<Rider>(
-    () => ({ hold: (part, pull) => session.hold(part, pull), turn: (by) => session.turn(by), bell: () => session.send({ t: 'bell' }) }),
+    () => ({ hold: (part, pull) => session.hold(part, pull), turn: (by) => session.turn(by), bell: () => (sound.bell(), session.send({ t: 'bell' })) }),
     [session],
   )
   const onPanel = useCallback((p: Panel | null) => void (panel.current = p), [])
@@ -99,6 +113,12 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
           </div>
           <p ref={stats} data-testid="bear-stats" />
         </div>
+        <button type="button" className="bear-mute" aria-label={silent ? T.unmute : T.mute} onClick={() => (setMuted(!silent), setSilent(!silent))}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor" />
+            <path d={silent ? 'M16 9l6 6M22 9l-6 6' : 'M16 8q4 4 0 8M19 5q6 7 0 14'} fill="none" stroke="currentColor" strokeWidth="2.4" />
+          </svg>
+        </button>
         {flat && <p className="bear-flat">{T.flat}</p>}
         <div className="bear-say" role="status">
           {banner && <span>{banner}</span>}

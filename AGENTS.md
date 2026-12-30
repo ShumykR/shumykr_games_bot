@@ -1,9 +1,9 @@
 # Guide for AI agents
 
 Conquest is a turn-based strategy game for two, played by link, by quick match or against an offline bot, in the
-browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to two
-games that live here too, Ukrainian only: the broken phone («Зламаний телефон», 2–8 players draw and guess) and submarines
-(«Тихий хід», two boats with crews of 1–4).
+browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to three
+games that live here too, Ukrainian only: the broken phone («Зламаний телефон», 2–8 players draw and guess), submarines
+(«Тихий хід», two boats with crews of 1–4) and the bear («Ведмідь на велосипеді», 1–5 players move one bear in 3D).
 Live: https://shumykr-games.headbash.workers.dev, bot [@shumykr_games_bot](https://t.me/shumykr_games_bot).
 
 **A push to `main` publishes to real players** once CI passes. Work on a branch, and do not push to `main`
@@ -17,7 +17,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
 | The broken phone: rules and why | [design](docs/superpowers/specs/2026-12-26-broken-phone-design.md) |
 | The bot that joins the games | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
-| The bear on a bicycle: rules and why, not open yet | [design](docs/superpowers/specs/2026-12-30-bear-design.md) |
+| The bear on a bicycle: rules and why | [design](docs/superpowers/specs/2026-12-30-bear-design.md) |
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
@@ -60,15 +60,15 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   its screens and editor, loaded only when opened.
   A chain is forwarded as one picture drawn by the player's app; in Telegram `server/album.ts` has the bot send it to
   that same player, and keeps nothing.
-- Games for a company (the phone, submarines) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
+- Games for a company (the phone, submarines, the bear) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
   and `PartyInvites` (several invitations per room; `PARTY_GAMES` holds each game's words, address and stored keys).
 - Submarines: `src/sub` is pure rules (both orders of a turn come together), `crew.ts` (who works which instrument), the tracing paper and
   the computer captain, which gets only `viewFor`. `SubRoomCore` keeps one shared order per boat and takes from each player only what is in
   their hands; the enemy's place is in no message before the end (tested). `src/web/sub` is loaded only when opened: `session.ts` is a match
   without a server, `online.ts` a room; `Match` shows both.
-- The bear (`/bear`, step 1 of its design, in no list yet): `src/bear` moves the ride in steps of `DT`, without chance, so that the server and
+- The bear (`/bear`; the next steps are in its design): `src/bear` moves the ride in steps of `DT`, without chance, so that the server and
   a phone count alike. `BearRoomDO` has a timer that runs only during a ride; `src/web/bear/online.ts` counts ahead of the server and slides to it;
-  `scene.ts` draws with three.js. Its files are kept out of the precache (`vite-plugins.ts`) until the game opens.
+  `scene.ts` draws with three.js. The game needs the network, so its heavy files are kept out of the precache (`vite-plugins.ts`).
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a
@@ -91,6 +91,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Submarines: roles by the size of the crew | `src/sub/crew.ts` and the design |
 | Submarines: rules, costs | `src/sub/rules.ts`, then `npm run simulate:sub`, the texts `RULES` and the design |
 | Submarines: any text | `src/web/sub/text.ts`, Ukrainian only |
+| The bear: the road, its surfaces, animals and what they do at the bell | `src/bear/road.ts` and `thingX` in `ride.ts`; their looks in `src/web/bear/scene.ts` |
+| The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 
 ## Adding a game

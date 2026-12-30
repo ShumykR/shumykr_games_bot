@@ -1,6 +1,7 @@
 /** Every word of the bear. Ukrainian only. */
 import type { Part } from '../../bear/parts'
 import type { FallKind } from '../../bear/ride'
+import type { Animal, Ground } from '../../bear/road'
 
 const PART: Record<Part, string> = { leftFoot: 'ліва нога', rightFoot: 'права нога', leftHand: 'ліва рука', rightHand: 'права рука', body: 'тулуб' }
 
@@ -21,6 +22,9 @@ export const T = {
   lobby: 'Хто за що',
   you: 'ви',
   inviteHint: 'Надішліть друзям посилання. Їхати можна від одного до п’яти.',
+  callFriend: 'Покликати друга',
+  mute: 'Вимкнути звук',
+  unmute: 'Увімкнути звук',
   inviteLink: 'Посилання на кімнату',
   copy: 'Копіювати',
   copied: 'Скопійовано',
@@ -34,13 +38,14 @@ export const T = {
   metres: (d: number, all: number) => `${d} м із ${all}`,
   ping: (ms: number) => `зв’язок ${ms} мс`,
   go: 'Рушаймо!',
-  fell: { bale: 'Копиця!', tipped: 'Бах!', bushes: 'У кущі!' } satisfies Record<FallKind, string>,
+  fell: { bale: 'Копиця!', cow: 'Корова!', tipped: 'Бах!', bushes: 'У кущі!' } satisfies Record<FallKind, string>,
   lost: ['Вулик!', 'Мед!', 'Торт!'],
   both: 'Крутіть удвох!',
   apart: 'Тягніть в один бік!',
   slow: 'Швидше, бо впадемо!',
   flat: 'Цей пристрій не показує 3D.',
-  goose: 'Ґа-ґа-ґа!',
+  answers: { goose: 'Ґа-ґа-ґа!', cow: 'Му-у-у?', hedgehog: 'Пф-ф!', dog: 'Гав! Гав!' } satisfies Record<Animal, string>,
+  ground: { asphalt: 'Асфальт', dirt: 'Ґрунтівка', cobbles: 'Бруківка', meadow: 'Дорога скінчилась!', gravel: 'Гравій' } satisfies Record<Ground, string>,
   bell: 'Дзвінок',
   arrived: 'Доїхали!',
   result: (cargo: number, falls: number, seconds: number) => `Довезли ${cargo} із 3. Падінь: ${falls}. Час: ${seconds} с.`,

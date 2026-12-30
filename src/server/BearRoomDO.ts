@@ -2,6 +2,8 @@
 import type { BearClientMsg } from '../shared/bearProtocol'
 import { parseBearMsg } from '../shared/bearValidate'
 import { BearRoomCore, TICK_MS, type BearRoomData } from './BearRoomCore'
+import { hubOf } from './env'
+import type { PartyReport } from './party'
 import { PartyRoomDO } from './PartyRoomDO'
 
 export class BearRoomDO extends PartyRoomDO<BearClientMsg, BearRoomCore> {
@@ -21,8 +23,9 @@ export class BearRoomDO extends PartyRoomDO<BearClientMsg, BearRoomCore> {
     return new Map([['room', room.toJSON()]])
   }
 
-  /** Friends are not called to this game yet. */
-  protected async tell(): Promise<void> {}
+  protected tell(report: PartyReport): Promise<unknown> {
+    return hubOf(this.env).partyReport('bear', report)
+  }
 
   protected quick(room: BearRoomCore, seat: number, msg: BearClientMsg, now: number): boolean {
     return room.hear(seat, msg, now)

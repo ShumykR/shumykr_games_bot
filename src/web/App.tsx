@@ -48,7 +48,7 @@ export function App() {
       return (
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
-            <BearApp code={route.code} />
+            <BearApp code={route.code} friend={route.friend} />
           </Suspense>
         </PhoneBoundary>
       )

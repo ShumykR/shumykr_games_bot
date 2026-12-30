@@ -1,4 +1,4 @@
-/** The bear on a bicycle. Loaded only when the player opens it. For now it is reached by its address only. */
+/** The bear on a bicycle. Loaded only when the player opens it. */
 import '@fontsource/dela-gothic-one/cyrillic-400.css'
 import '@fontsource/dela-gothic-one/latin-400.css'
 import '@fontsource/fira-sans-condensed/cyrillic-500.css'
@@ -10,19 +10,31 @@ import type { BearSnapshot } from '../../shared/bearProtocol'
 import { Avatar } from '../avatars'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
+import { allowWriting, inviteBear, useFriends } from '../friends'
+import { inviteNews, type Called } from '../phone/news'
+import { FriendRow } from '../screens/FriendRow'
 import { copyText } from '../screens/Lobby'
 import { browser, socketUrl } from '../session/platform'
 import { knowsRoom, read, rememberRoom, token, write } from '../storage'
-import { initData } from '../telegram'
+import { askToWrite, initData, inTelegram, loadBot, shareInTelegram, telegramInvite } from '../telegram'
 import { useOnline } from '../useOnline'
 import './bear.css'
 import { OnlineBear, type OnlineState } from './online'
 import { Riding } from './Riding'
+import { sound } from './sound'
 import { partName, T } from './text'
 
 const toGames = () => navigate('/games')
 /** Its own mark keeps a room apart from rooms of other games. */
 const seatMark = (code: string) => `b_${code}`
+
+async function newRoom(): Promise<string> {
+  const response = await fetch('/api/bear/rooms', { method: 'POST' })
+  if (!response.ok) throw new Error(`rooms: ${response.status}`)
+  const { code } = (await response.json()) as { code: string }
+  rememberRoom(seatMark(code))
+  return code
+}
 
 function Card({ title, text, testid, children }: { title: string; text: string; testid: string; children?: React.ReactNode }) {
   return (
@@ -51,11 +63,7 @@ function Start() {
     setBusy(true)
     setFailed(false)
     try {
-      const response = await fetch('/api/bear/rooms', { method: 'POST' })
-      if (!response.ok) throw new Error(`rooms: ${response.status}`)
-      const { code } = (await response.json()) as { code: string }
-      rememberRoom(seatMark(code))
-      navigate(`/bear/r/${code}`)
+      navigate(`/bear/r/${await newRoom()}`)
     } catch {
       setFailed(true)
       setBusy(false)
@@ -76,11 +84,16 @@ function Start() {
 }
 
 function Lobby({ room, onStart, onLeave }: { room: BearSnapshot; onStart: () => void; onLeave: () => void }) {
-  const link = `${location.origin}/bear/r/${room.code}`
+  const invitation = () => telegramInvite(room.code, undefined, 'b_')
+  const [link, setLink] = useState(() => invitation() ?? `${location.origin}/bear/r/${room.code}`)
+  useEffect(() => {
+    void loadBot().then(() => setLink((plain) => invitation() ?? plain))
+  }, [room.code])
   const field = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const copy = async () => setCopied(await copyText(link, field.current))
   const share = async () => {
+    if (inTelegram()) return shareInTelegram(link, T.shareText)
     if (!navigator.share) return copy()
     try {
       await navigator.share({ title: T.title, text: T.shareText, url: link })
@@ -88,6 +101,22 @@ function Lobby({ room, onStart, onLeave }: { room: BearSnapshot; onStart: () => 
       if ((e as Error).name !== 'AbortError') await copy()
     }
   }
+  const friends = useFriends()
+  const [called, setCalled] = useState(() => (history.state as { invited?: Called } | null)?.invited ?? null)
+  const [calling, setCalling] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const call = async (ref: string) => {
+    setCalling(true)
+    setFailed(false)
+    try {
+      const { nick, sent } = await inviteBear(ref, room.code)
+      setCalled({ nick, sent })
+    } catch {
+      setFailed(true)
+    }
+    setCalling(false)
+  }
+  const news = inviteNews(failed, called, room.declined)
   const { parts } = room.players[room.you]
   return (
     <main className="bear bear-start" data-testid="bear-lobby">
@@ -112,6 +141,12 @@ function Lobby({ room, onStart, onLeave }: { room: BearSnapshot; onStart: () => 
           {parts.some((p) => p.endsWith('Hand')) && T.how.hands}
           {parts.includes('body') && T.how.body}
         </p>
+        {news.length > 0 && (
+          <p className="bear-news" role="status" data-testid="bear-call-news">
+            {news.join('. ')}
+          </p>
+        )}
+        <FriendRow friends={friends} title={T.callFriend} busy={calling} onPick={(f) => void call(f.ref)} />
         <p className="bear-note">{T.inviteHint}</p>
         <div className="bear-link">
           <input ref={field} readOnly value={link} data-testid="bear-link" aria-label={T.inviteLink} onFocus={(e) => e.target.select()} />
@@ -142,6 +177,8 @@ function Connected({ code }: { code: string }) {
     next.watch(setState)
     next.start()
     setSession(next)
+    // So that friends can call this player next time.
+    askToWrite(() => void allowWriting())
     return () => next.stop()
   }, [code])
   const phase = state?.room?.phase
@@ -149,6 +186,7 @@ function Connected({ code }: { code: string }) {
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
     if (phase) write('bear.room', code)
+    if (phase === 'over') sound.arrived()
     if (fatal && fatal !== 'replaced') write('bear.room', null)
   }, [phase, fatal, code])
 
@@ -194,7 +232,11 @@ function Connected({ code }: { code: string }) {
 }
 
 function Room({ code }: { code: string }) {
-  const [joined, setJoined] = useState(() => knowsRoom(seatMark(code)))
+  const [joined, setJoined] = useState(() => {
+    // In Telegram the invitation was the message: its button is the one tap.
+    if (inTelegram()) rememberRoom(seatMark(code))
+    return knowsRoom(seatMark(code))
+  })
   const [profile] = useState(myProfile)
   if (joined) return <Connected code={code} />
   return (
@@ -223,6 +265,28 @@ function Room({ code }: { code: string }) {
   )
 }
 
-export default function BearApp({ code }: { code?: string }) {
-  return code ? <Room key={code} code={code} /> : <Start />
+/** The bot's menu leads here: a new room with the friend called into it. */
+function CallFriend({ friend }: { friend: string }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let gone = false
+    newRoom()
+      .then(async (code) => {
+        // Without the message the room is still good: the link works.
+        const invited = await inviteBear(friend, code).catch(() => null)
+        if (!gone) navigate(`/bear/r/${code}`, { replace: true, state: invited && { invited: { nick: invited.nick, sent: invited.sent } } })
+      })
+      .catch(() => {
+        if (!gone) setFailed(true)
+      })
+    return () => {
+      gone = true
+    }
+  }, [friend])
+  return failed ? <Card testid="bear-call-failed" title={T.title} text={T.createFailed} /> : <Connecting />
+}
+
+export default function BearApp({ code, friend }: { code?: string; friend?: string }) {
+  if (code) return <Room key={code} code={code} />
+  return friend ? <CallFriend key={friend} friend={friend} /> : <Start />
 }

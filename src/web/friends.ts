@@ -20,6 +20,9 @@ export const invitePhone = (friend: string, code: string) => ask<Invited>('/api/
 /** Calls a friend into a room of the submarines. */
 export const inviteSub = (friend: string, code: string) => ask<Invited>('/api/sub/invite', { friend, code })
 
+/** Calls a friend into a room of the bear. */
+export const inviteBear = (friend: string, code: string) => ask<Invited>('/api/bear/invite', { friend, code })
+
 /** The bot has just been allowed to write to this player. */
 export const allowWriting = () => ask('/api/friends', { canWrite: true }).catch(() => {})
 

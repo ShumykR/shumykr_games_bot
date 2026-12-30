@@ -45,6 +45,9 @@
 .bear-way i { display: block; height: 100%; width: 0; background: var(--b-red); }
 .bear-say { position: absolute; inset: calc(70px + var(--safe-top)) 0 auto; text-align: center; font: 400 24px/1.1 'Dela Gothic One', sans-serif; color: var(--b-paper); pointer-events: none; }
 .bear-say span { display: inline-block; background: var(--b-red); padding: 8px 14px 10px; transform: rotate(-2deg); }
+.bear .bear-mute { position: absolute; right: max(4px, var(--safe-right)); bottom: 4px; width: 44px; height: 44px; padding: 10px; background: none; }
+.bear-mute svg { width: 24px; height: 24px; display: block; }
+.bear-news { background: var(--b-sun); padding: 8px 10px; font-weight: 700; }
 .bear-flat { position: absolute; inset: 40% 16px auto; text-align: center; }
 .bear-crew { grid-row: 2; background: var(--b-ink); color: var(--b-paper); display: flex; gap: 5px; padding: 7px 8px 0; font-size: 13px; line-height: 1.1; }
 .bear-crew span { flex: 1; padding: 5px 4px; border: 2px solid #8b8170; text-align: center; }

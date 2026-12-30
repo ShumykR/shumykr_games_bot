@@ -1,0 +1,49 @@
+/** Sounds made on the spot: nothing to load. */
+import type { Animal } from '../../bear/road'
+import { read, write } from '../storage'
+
+let context: AudioContext | null = null
+let muted = read('bear.mute') === '1'
+
+export const isMuted = () => muted
+export function setMuted(value: boolean): void {
+  muted = value
+  write('bear.mute', value ? '1' : null)
+}
+
+function tone(from: number, to: number, seconds: number, volume: number, type: OscillatorType = 'sine', delay = 0): void {
+  if (muted) return
+  try {
+    context ??= new AudioContext()
+    void context.resume()
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    const at = context.currentTime + delay
+    oscillator.type = type
+    oscillator.frequency.setValueAtTime(from, at)
+    oscillator.frequency.exponentialRampToValueAtTime(to, at + seconds)
+    gain.gain.setValueAtTime(volume, at)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds)
+    oscillator.connect(gain).connect(context.destination)
+    oscillator.start(at)
+    oscillator.stop(at + seconds)
+  } catch {
+    // No sound is no trouble.
+  }
+}
+
+const VOICES: Record<Animal, () => void> = {
+  goose: () => [0, 0.16, 0.3].forEach((at) => tone(520, 380, 0.12, 0.07, 'sawtooth', at)),
+  cow: () => tone(170, 115, 1.1, 0.13, 'sawtooth', 0.6),
+  hedgehog: () => tone(1500, 500, 0.12, 0.04, 'triangle', 0.1),
+  dog: () => [0, 0.22].forEach((at) => tone(420, 190, 0.12, 0.12, 'square', at)),
+}
+
+export const sound = {
+  bell: () => [0, 0.13].forEach((at) => (tone(2100, 2080, 0.6, 0.08, 'sine', at), tone(3150, 3120, 0.35, 0.04, 'sine', at))),
+  animal: (kind: Animal) => VOICES[kind](),
+  bump: () => tone(140, 60, 0.16, 0.16, 'triangle'),
+  splash: () => tone(900, 250, 0.25, 0.05, 'triangle'),
+  fall: () => (tone(260, 50, 0.5, 0.18, 'triangle'), tone(120, 45, 0.3, 0.14, 'square', 0.15)),
+  arrived: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.3, 0.08, 'triangle', i * 0.13)),
+}

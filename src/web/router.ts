@@ -15,7 +15,7 @@ export type Route =
   | { name: 'play'; friend: string }
   | { name: 'phone'; code?: string; friend?: string }
   | { name: 'sub'; code?: string; friend?: string }
-  | { name: 'bear'; code?: string }
+  | { name: 'bear'; code?: string; friend?: string }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -26,11 +26,9 @@ export function parseRoute(pathname: string, search: string): Route {
   if (room) return { name: 'room', code: room[1].toUpperCase() }
   const friend = /^\/play\/([a-z0-9]{1,16})\/?$/.exec(pathname)
   if (friend) return { name: 'play', friend: friend[1] }
-  // The games for a company: /phone and /sub, their rooms and calls.
-  const party = /^\/(phone|sub)(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
-  if (party) return { name: party[1] as 'phone' | 'sub', ...(party[2] ? { code: party[2].toUpperCase() } : {}), ...(party[3] ? { friend: party[3] } : {}) }
-  const bear = /^\/bear(?:\/r\/([A-Za-z0-9]{1,16}))?\/?$/.exec(pathname)
-  if (bear) return { name: 'bear', ...(bear[1] ? { code: bear[1].toUpperCase() } : {}) }
+  // The games for a company: /phone, /sub and /bear, their rooms and calls.
+  const party = /^\/(phone|sub|bear)(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
+  if (party) return { name: party[1] as 'phone' | 'sub' | 'bear', ...(party[2] ? { code: party[2].toUpperCase() } : {}), ...(party[3] ? { friend: party[3] } : {}) }
   switch (pathname) {
     case '/new': {
       const mode = query.get('mode')
