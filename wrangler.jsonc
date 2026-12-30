@@ -18,13 +18,15 @@
       { "name": "QUEUE", "class_name": "QueueDO" },
       { "name": "HUB", "class_name": "HubDO" },
       { "name": "PHONE_ROOMS", "class_name": "PhoneRoomDO" },
-      { "name": "SUB_ROOMS", "class_name": "SubRoomDO" }
+      { "name": "SUB_ROOMS", "class_name": "SubRoomDO" },
+      { "name": "BEAR_ROOMS", "class_name": "BearRoomDO" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RoomDO", "QueueDO"] },
     { "tag": "v2", "new_sqlite_classes": ["HubDO"] },
     { "tag": "v3", "new_sqlite_classes": ["PhoneRoomDO"] },
-    { "tag": "v4", "new_sqlite_classes": ["SubRoomDO"] }
+    { "tag": "v4", "new_sqlite_classes": ["SubRoomDO"] },
+    { "tag": "v5", "new_sqlite_classes": ["BearRoomDO"] }
   ]
 }

@@ -1,0 +1,173 @@
+/**
+ * The ride: a handful of numbers moved in steps of one length, so that the server and a phone count alike.
+ * Pure, and without chance: even the shaking follows the clock of the ride.
+ */
+import { autopilot } from './autopilot'
+import { PARTS, type Part } from './parts'
+import { HALF, height, LENGTH, middle, REACH, THINGS } from './road'
+
+export const DT = 1 / 60
+/** A foot: how far the finger leads its pedal, in radians. A hand or the body: -1 (left) to 1. Null: let go. */
+export type Pull = number | null
+export type Pulls = Record<Part, Pull | 'auto'>
+
+export const CARGO = 3
+export const FALL_S = 2.2 // on the ground
+export const EASE_S = 9 // to gather speed after a start or a fall
+/** Below this speed a bear left alone tips over; above it the speed itself holds it. */
+export const STEADY_V = 3.4
+export const TURN_OUT = 3 // a turn throws the bear out by its speed
+export const LEAN = 6 // and the body leans in against it
+const JERK = 3
+const TIPPED = 0.9
+
+export type FallKind = 'bale' | 'tipped' | 'bushes'
+export interface Ride {
+  t: number
+  x: number; d: number; dir: number; v: number // across, along, heading, speed
+  w: number; dw: number // how far the bear has tipped, and how fast
+  bars: number; slowBars: number; body: number
+  crank: number; push: number
+  sway: number; dsway: number // the load on the rack
+  cargo: number; falls: number
+  since: number // seconds since the start or the last fall
+  down: number; fell: FallKind | null; side: number // on the ground for so long yet, why, and which way
+  wet: number
+  hit: number[] // things already run into
+  shy: Record<number, [at: number, x: number, side: number]> // geese that have run away: since when, from where, which way
+  pace: number; limp: number; quarrel: number // feet in step, a foot missing, hands apart: 0 to 1 (the last to 2)
+  done: boolean
+}
+
+export const newRide = (): Ride => ({
+  t: 0, x: 0, d: 2, dir: 0, v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, crank: 0.5, push: 0, sway: 0, dsway: 0, cargo: CARGO, falls: 0,
+  since: 0, down: 0, fell: null, side: 1, wet: 0, hit: [], shy: {}, pace: 0, limp: 0, quarrel: 0, done: false,
+})
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+/** Where a thing is now: geese walk across the road, or away from the bell. */
+export function thingX(s: Ride, i: number): number {
+  const { kind, d, off } = THINGS[i]
+  if (kind !== 'goose') return middle(d) + off
+  const shy = s.shy[i]
+  if (!shy) return middle(d) + 2.1 * Math.sin(s.t * 0.9 + i)
+  const home = middle(d) + shy[2] * 3.6
+  return home + (shy[1] - home) * Math.exp(-3.7 * (s.t - shy[0]))
+}
+
+/** The bell scares the geese close ahead. */
+export function ringBell(s: Ride): Ride {
+  const shy = { ...s.shy }
+  THINGS.forEach(({ kind, d }, i) => {
+    if (kind !== 'goose' || shy[i] || d < s.d || d > s.d + 16) return
+    const x = thingX(s, i)
+    shy[i] = [s.t, x, x < middle(d) ? -1 : 1]
+  })
+  return { ...s, shy }
+}
+
+/** How a slow bicycle tips and a fast one rights itself. */
+export function tipping(v: number, since: number): number {
+  const pull = clamp(1.3 * (STEADY_V - v), -4.5, 4.5)
+  return pull > 0 ? pull * clamp((since - 1) / (EASE_S - 1), 0, 1) : pull
+}
+
+function fall(s: Ride, why: FallKind): void {
+  s.fell = why
+  s.down = FALL_S
+  s.side = Math.sign(s.w) || 1
+  s.falls++
+  s.cargo = Math.max(0, s.cargo - 1)
+}
+
+/** Back on the bicycle, on the road, where it fell. */
+function getUp(s: Ride): void {
+  Object.assign(s, { x: middle(s.d), dir: Math.atan(middle(s.d + 0.5) - middle(s.d - 0.5)), v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, push: 0, sway: 0, dsway: 0, since: 0, down: 0, fell: null, wet: 0 })
+}
+
+/** Both feet drive all the way round, a little harder on the way down. */
+const force = (lead: Pull, down: number) => (lead === null ? 0 : lead > 0 ? Math.min(0.8, lead * 1.1) * (0.85 + 0.3 * Math.max(0, down)) : Math.max(-0.7, lead * 0.8))
+
+/** One step of DT. */
+export function step(before: Ride, pulls: Pulls): Ride {
+  const s: Ride = { ...before }
+  if (s.done) return s
+  s.t += DT
+  if (s.down > 0) {
+    s.down -= DT
+    s.v *= 0.94
+    if (s.down <= 0) getUp(s)
+    return s
+  }
+  s.since += DT
+  const p = {} as Record<Part, Pull>
+  for (const part of PARTS) {
+    const pull = pulls[part]
+    p[part] = pull === 'auto' ? autopilot(before, part) : pull
+  }
+
+  // Feet: the weaker one decides, and a lazy one is a dead weight.
+  const down = Math.sin(s.crank)
+  const left = force(p.leftFoot, down)
+  const right = force(p.rightFoot, -down)
+  const low = Math.min(left, right)
+  const top = Math.max(left, right)
+  s.pace = low > 0.08 ? 1 - Math.min(1, Math.abs(p.leftFoot! - p.rightFoot!) / 0.8) : 0
+  s.limp = top > 0.1 ? 1 - Math.max(0, low) / top : 0
+  const push = top <= 0 ? low : (0.42 * top + 0.58 * low) * (0.72 + 0.28 * s.pace)
+  const tug = -1.1 * (left - right) - 0.5 * down * Math.max(0, push)
+  s.push += (push - s.push) * 0.25
+
+  // Hands: together they turn the bars fully, one alone half way and unsteadily, and pulling apart shakes them.
+  const both = p.leftHand !== null && p.rightHand !== null
+  const one = p.leftHand ?? p.rightHand
+  s.quarrel = both ? Math.abs(p.leftHand! - p.rightHand!) : 0
+  const bars = both ? (p.leftHand! + p.rightHand!) / 2 : one === null ? 0 : 0.5 * one + 0.16 * Math.sin(s.t * 6.3) * Math.min(1, s.v / 4)
+  s.bars += (bars - s.bars) * (0.16 - 0.05 * Math.min(1, s.quarrel)) + Math.max(0, s.quarrel - 0.35) * 0.045 * Math.sin(s.t * 21)
+  s.slowBars += (s.bars - s.slowBars) * 0.04
+  s.body += ((p.body ?? 0) - s.body) * 0.12
+
+  const off = Math.abs(s.x - middle(s.d)) > HALF
+  const slope = height(s.d + 1) - height(s.d)
+  s.v = Math.max(0, s.v + (s.push * 3.3 - 0.1 * s.v - 0.034 * s.v * s.v - 0.3 * s.limp * s.v - slope * 5 - (off ? 0.66 * s.v : 0)) * DT)
+  s.crank += (s.v * 0.85 + Math.max(0, s.push) * 2.2) * DT
+  s.wet = Math.max(0, s.wet - DT)
+  s.dir = clamp(s.dir + (s.bars * (s.wet > 0 ? 0.35 : 1) * s.v * 0.2) / (1 + s.v * 0.05) * DT, -1.2, 1.2)
+  s.x += Math.sin(s.dir) * s.v * DT
+  s.d = Math.max(0, s.d + Math.cos(s.dir) * s.v * DT)
+
+  // A bear that stands still never stands quite straight.
+  const shiver = 0.35 * Math.sin(s.t * 1.9 + 0.6) * clamp(1 - s.v / STEADY_V, 0, 1)
+  const bumps = off ? 13 * Math.sin(s.t * 47) * Math.sin(s.t * 13) : 0
+  s.dw += (tipping(s.v, s.since) * s.w - JERK * (s.bars - s.slowBars) * Math.min(1, s.v / 3) - TURN_OUT * s.bars * s.v + LEAN * s.body - 2 * s.dw + tug + shiver + bumps) * DT
+  s.w += s.dw * DT
+  s.dsway += (-26 * s.sway - 2.2 * s.dsway - 1.7 * s.bars * s.v + 0.8 * s.body * s.v - 1.2 * s.dw + 2 * bumps) * DT
+  s.sway += s.dsway * DT
+  if (Math.abs(s.sway) > 0.62 && s.cargo) {
+    s.cargo--
+    s.sway *= 0.3
+    s.dsway = 0
+  }
+
+  THINGS.forEach(({ kind, d }, i) => {
+    if (Math.abs(d - s.d) > 3 || s.hit.includes(i)) return
+    const x = thingX(s, i)
+    if (Math.hypot(x - s.x, d - s.d - 0.4) >= REACH[kind]) return
+    s.hit = [...s.hit, i]
+    if (kind === 'bale') return fall(s, 'bale')
+    if (kind === 'puddle') {
+      s.wet = 0.9
+      s.dsway += 2
+      return
+    }
+    s.dw += (s.x < x ? -1 : 1) * 1.8
+    s.v *= 0.75
+  })
+  if (s.down <= 0) {
+    if (Math.abs(s.w) > TIPPED) fall(s, 'tipped')
+    else if (Math.abs(s.x - middle(s.d)) > 9) fall(s, 'bushes')
+  }
+  if (s.d > LENGTH) s.done = true
+  return s
+}

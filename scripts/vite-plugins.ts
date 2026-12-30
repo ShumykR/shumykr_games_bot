@@ -18,6 +18,8 @@ export function woff2Only(): Plugin {
 
 /** Link previews are not part of the app, and the worker cannot precache itself. */
 const NOT_PRECACHED = ['sw.js', 'og.png']
+/** The bear is not open to everyone yet, and its 3D is heavy: only those who open it load it. */
+const UNOPENED = /^assets\/(BearApp|dela-gothic-one|fira-sans-condensed)-/
 
 /** Writes dist/sw.js from src/web/sw.js with the list of built files and a version made of their contents. */
 export function serviceWorker(): Plugin {
@@ -34,7 +36,7 @@ export function serviceWorker(): Plugin {
       const files = readdirSync(out, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => relative(out, join(entry.parentPath, entry.name)).split(sep).join('/'))
-        .filter((file) => !NOT_PRECACHED.includes(file))
+        .filter((file) => !NOT_PRECACHED.includes(file) && !UNOPENED.test(file))
         .sort()
       const template = readFileSync(join(root, 'src/web/sw.js'), 'utf8')
       const hash = createHash('sha256').update(template)

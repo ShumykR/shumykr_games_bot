@@ -1,6 +1,7 @@
 /** A thin shell around the room of a game for a company: sockets, persistence and the alarm. */
 import { DurableObject } from 'cloudflare:workers'
 import type { Rng } from '../engine/types'
+import type { BearServerMsg } from '../shared/bearProtocol'
 import type { PhoneServerMsg } from '../shared/phoneProtocol'
 import type { OwnProfile, Profile } from '../shared/protocol'
 import type { SubServerMsg } from '../shared/subProtocol'
@@ -51,7 +52,7 @@ export async function createPartyRoom(rooms: { idFromName(name: string): Durable
 }
 
 export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends Core<ClientMsg>> extends DurableObject<Env> {
-  private room: Room | null = null
+  protected room: Room | null = null
   /** What storage holds, by key, so that only what changed is written. */
   private saved = new Map<string, string>()
   private reported = ''
@@ -62,6 +63,12 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
   protected abstract unpack(stored: Map<string, unknown>): Room | null
   protected abstract pack(room: Room): Map<string, unknown>
   protected abstract tell(report: PartyReport): Promise<unknown>
+  /** Takes a message that changes nothing worth storing or telling at once. */
+  protected quick(_room: Room, _seat: number, _msg: ClientMsg, _now: number): boolean {
+    return false
+  }
+  /** Called when the room has been loaded or changed. */
+  protected settled(_room: Room | null): void {}
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -71,6 +78,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
       this.room = this.unpack(stored)
       // Sockets survive hibernation but not a restart, so trust only the ones that exist.
       this.room?.toJSON().seats.forEach((s, seat) => this.room!.setOnline(seat, this.socketsOf(s.token).length > 0))
+      this.settled(this.room)
     })
   }
 
@@ -120,6 +128,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
     let out: Out<unknown>[]
     const seat = token === undefined ? null : room.seatOf(token)
     if (seat !== null) {
+      if (this.quick(room, seat, msg, now)) return
       out = room.handle(seat, msg, now, cryptoRng)
     } else {
       if (!hello) return send(ws, { t: 'error', code: 'bad_message' })
@@ -150,6 +159,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
     if (!expired) return this.commit(out, true)
     for (const ws of this.ctx.getWebSockets()) this.refuse(ws, 'not_found')
     this.room = null
+    this.settled(null)
     this.saved.clear()
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
@@ -178,12 +188,17 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
   }
 
   /** Persists and delivers. The output gate holds the messages until the write is durable. */
-  private async commit(out: Out<unknown>[], rearm = false): Promise<void> {
+  protected async commit(out: Out<unknown>[], rearm = false): Promise<void> {
     const saved = this.save(rearm)
-    const seats = this.room!.toJSON().seats
-    for (const { to, msg } of out) for (const ws of this.socketsOf(seats[to].token)) send(ws, msg as PhoneServerMsg | SubServerMsg)
+    this.deliver(out)
+    this.settled(this.room)
     await saved
     this.tellHub()
+  }
+
+  protected deliver(out: Out<unknown>[]): void {
+    const seats = this.room!.toJSON().seats
+    for (const { to, msg } of out) for (const ws of this.socketsOf(seats[to].token)) send(ws, msg as PhoneServerMsg | SubServerMsg | BearServerMsg)
   }
 
   /** The match does not wait for the hub, nor depend on it. */

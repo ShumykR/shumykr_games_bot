@@ -14,6 +14,7 @@ import { showBack, tintBars } from './telegram'
 
 /** Games of their own weight: their code comes only when they are opened. */
 const PhoneApp = lazy(() => import('./phone/PhoneApp'))
+const BearApp = lazy(() => import('./bear/BearApp'))
 const SubApp = lazy(() => import('./sub/SubApp'))
 
 export function App() {
@@ -40,6 +41,14 @@ export function App() {
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
             <SubApp code={route.code} friend={route.friend} />
+          </Suspense>
+        </PhoneBoundary>
+      )
+    case 'bear':
+      return (
+        <PhoneBoundary>
+          <Suspense fallback={<PhoneLoading />}>
+            <BearApp code={route.code} />
           </Suspense>
         </PhoneBoundary>
       )

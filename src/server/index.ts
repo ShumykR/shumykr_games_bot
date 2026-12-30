@@ -11,6 +11,7 @@ import type { PartyId } from './PartyInvites'
 import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
+export { BearRoomDO } from './BearRoomDO'
 export { HubDO } from './HubDO'
 export { PhoneRoomDO } from './PhoneRoomDO'
 export { QueueDO } from './QueueDO'
@@ -22,7 +23,9 @@ const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
 /** The games for a company: their rooms, sockets and calls have the same addresses. */
 const PARTY_CALL = /^\/api\/(phone|sub)\/(rooms|invite)$/
-const PARTY_SOCKET = /^\/api\/(phone|sub)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
+const PARTY_SOCKET = /^\/api\/(phone|sub|bear)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
+
+const partyRooms = (env: Env, game: string) => (game === 'phone' ? env.PHONE_ROOMS : game === 'sub' ? env.SUB_ROOMS : env.BEAR_ROOMS)
 
 const status = (code: number, text: string) => new Response(text, { status: code })
 
@@ -60,7 +63,8 @@ export default {
     }
 
     const party = request.method === 'POST' ? PARTY_CALL.exec(url.pathname) : null
-    if (party?.[2] === 'rooms') return Response.json({ code: await createPartyRoom(party[1] === 'phone' ? env.PHONE_ROOMS : env.SUB_ROOMS) })
+    if (party?.[2] === 'rooms') return Response.json({ code: await createPartyRoom(partyRooms(env, party[1])) })
+    if (url.pathname === '/api/bear/rooms' && request.method === 'POST') return Response.json({ code: await createPartyRoom(env.BEAR_ROOMS) })
 
     if (url.pathname === '/api/phone/album' && request.method === 'POST') return sendAlbum(request, env)
 
@@ -81,7 +85,7 @@ export default {
     const company = PARTY_SOCKET.exec(url.pathname)
     if (company) {
       if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return status(426, 'expected a websocket')
-      const rooms = company[1] === 'phone' ? env.PHONE_ROOMS : env.SUB_ROOMS
+      const rooms = partyRooms(env, company[1])
       return rooms.get(rooms.idFromName(company[2].toUpperCase()) as never).fetch(request)
     }
 

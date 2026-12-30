@@ -1246,6 +1246,39 @@ async function submarineCalls(start, hook) {
   step('submarines in Telegram: the menu of the bot, a call, a refusal, one-tap entry, back button')
 }
 
+/** Two phones and one bear: the first step of the game, reached only by its address. */
+async function bear() {
+  const a = await phone('Bear A')
+  const b = await phone('Bear B')
+  await a.page.goto('/bear')
+  await a.page.getByTestId('bear-create').click()
+  await screen(a.page, 'bear-lobby')
+  await b.page.goto(await a.page.getByTestId('bear-link').inputValue())
+  await b.page.getByTestId('bear-join').click()
+  await screen(b.page, 'bear-lobby')
+  assert.match(await b.page.getByTestId('bear-lobby').innerText(), /ліва половина[\s\S]*права половина/)
+  await shot(a.page, '60-bear-lobby')
+  await a.page.getByTestId('bear-begin').click()
+  await screen(a.page, 'bear-ride')
+  await screen(b.page, 'bear-ride')
+  const metres = async ({ page }) => Number(/^\d+/.exec(await page.getByTestId('bear-stats').innerText())?.[0] ?? 0)
+  await a.page.keyboard.down('KeyW')
+  await a.page.waitForTimeout(3000)
+  assert.ok((await metres(a)) < 6, 'one foot does not get far')
+  await b.page.keyboard.down('KeyW')
+  await until('the bear rides', async () => (await metres(a)) >= 14)
+  const [here, there] = await Promise.all([metres(a), metres(b)])
+  assert.ok(Math.abs(here - there) <= 3, `both phones show the same place: ${here} and ${there}`)
+  await shot(b.page, '61-bear-ride')
+  // A phone that comes back finds the ride going on.
+  await b.page.reload()
+  await screen(b.page, 'bear-ride')
+  await until('the rider is back on the road', async () => (await metres(b)) >= 14)
+  await a.context.close()
+  await b.context.close()
+  step('the bear: two phones ride together, one comes back')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -1265,9 +1298,10 @@ async function sizes() {
 try {
   await startWrangler()
   step('server up')
-  browser = await chromium.launch()
+  // The bear is drawn in 3D, here without a graphics card.
+  browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1 and PART=2 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

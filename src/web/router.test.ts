@@ -54,3 +54,8 @@ it('submarines have an address of their own', () => {
   expect(parseRoute('/sub/r/abc234', '')).toEqual({ name: 'sub', code: 'ABC234' })
   expect(parseRoute('/sub/play/ref7', '')).toEqual({ name: 'sub', friend: 'ref7' })
 })
+
+it('the bear has an address of its own', () => {
+  expect(parseRoute('/bear', '')).toEqual({ name: 'bear' })
+  expect(parseRoute('/bear/r/ab12cd', '')).toEqual({ name: 'bear', code: 'AB12CD' })
+})

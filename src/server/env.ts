@@ -1,3 +1,4 @@
+import type { BearRoomDO } from './BearRoomDO'
 import type { HubDO } from './HubDO'
 import type { PhoneRoomDO } from './PhoneRoomDO'
 import type { QueueDO } from './QueueDO'
@@ -10,6 +11,7 @@ export interface Env {
   HUB: DurableObjectNamespace<HubDO>
   PHONE_ROOMS: DurableObjectNamespace<PhoneRoomDO>
   SUB_ROOMS: DurableObjectNamespace<SubRoomDO>
+  BEAR_ROOMS: DurableObjectNamespace<BearRoomDO>
   ASSETS: Fetcher
   /** Secret. Without it the game works, only not as a Telegram Mini App. */
   TELEGRAM_BOT_TOKEN?: string

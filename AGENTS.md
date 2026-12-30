@@ -17,6 +17,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
 | The broken phone: rules and why | [design](docs/superpowers/specs/2026-12-26-broken-phone-design.md) |
 | The bot that joins the games | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
+| The bear on a bicycle: rules and why, not open yet | [design](docs/superpowers/specs/2026-12-30-bear-design.md) |
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
@@ -65,6 +66,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   the computer captain, which gets only `viewFor`. `SubRoomCore` keeps one shared order per boat and takes from each player only what is in
   their hands; the enemy's place is in no message before the end (tested). `src/web/sub` is loaded only when opened: `session.ts` is a match
   without a server, `online.ts` a room; `Match` shows both.
+- The bear (`/bear`, step 1 of its design, in no list yet): `src/bear` moves the ride in steps of `DT`, without chance, so that the server and
+  a phone count alike. `BearRoomDO` has a timer that runs only during a ride; `src/web/bear/online.ts` counts ahead of the server and slides to it;
+  `scene.ts` draws with three.js. Its files are kept out of the precache (`vite-plugins.ts`) until the game opens.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a
@@ -126,7 +130,7 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
   never reach another player.
 - `src/engine` and `src/bot` import nothing from web, server, DOM or Node. Randomness only through `Rng`.
 - Rooms outlive deployments. New fields in `RoomData` or `GameState` must be optional, and an installed app may
-  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v4`.
+  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v5`.
 - Head Bash (`ShumykR/head-bash`) is a separate game with its own server; its API contract is `docs/integration` there. Both know the
   same key: `HBA_API_KEY` here, `BOT_API_KEY` there. Its `server/wrangler.toml` names the bot.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and
