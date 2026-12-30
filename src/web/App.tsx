@@ -10,7 +10,7 @@ import { Queue } from './screens/Queue'
 import { Room } from './screens/Room'
 import { Rules } from './screens/Rules'
 import { PhoneBoundary, PhoneLoading } from './phone/Boundary'
-import { showBack } from './telegram'
+import { showBack, tintBars } from './telegram'
 
 /** Games of their own weight: their code comes only when they are opened. */
 const PhoneApp = lazy(() => import('./phone/PhoneApp'))
@@ -18,7 +18,10 @@ const SubApp = lazy(() => import('./sub/SubApp'))
 
 export function App() {
   const { route, key } = useRoute()
-  useEffect(() => showBack(route.name !== 'games'), [route.name])
+  useEffect(() => {
+    showBack(route.name !== 'games')
+    tintBars(route.name === 'games')
+  }, [route.name])
   switch (route.name) {
     case 'new':
       return <MapPicker key={key} mode={route.mode} />

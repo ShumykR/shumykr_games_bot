@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <rect width="400" height="400" fill="#ffd84d"/>
+  <g stroke="#2e2a2b" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <g transform="rotate(7 276 128)">
+      <path d="M182 30H372V222H182Z" fill="#fff8ec"/>
+      <!-- A cat, drawn by somebody in a hurry. -->
+      <path d="M232 118 236 74 260 96Q280 90 298 97L322 72 325 120Q334 170 278 172 224 170 232 118Z" stroke-width="7"/>
+      <path d="M256 122v6M300 120v7M270 142l8 6 9-7M214 136l-22-6M214 150l-20 6M342 134l20-8M342 150l20 4" stroke-width="7"/>
+      <path d="M250 190q30 14 62 0" stroke="#e5322d" stroke-width="8"/>
+    </g>
+    <path d="M96 366q40 30 62-2t54 4 56-4 52-8 34-52" stroke-width="9"/>
+    <path d="M70 128c-30 10-50 38-46 72 12 108 100 194 212 202 34 4 62-18 70-48l6-28-82-42-30 36c-48-20-88-58-108-108l36-30-42-80Z" transform="translate(-6 -18)" fill="#e5322d"/>
+  </g>
+</svg>

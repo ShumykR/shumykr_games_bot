@@ -3,7 +3,10 @@ export interface Game {
   id: string
   name: string
   emoji: string
-  icon: string
+  /** The square picture on the screen of all games, in the look of the game itself. */
+  cover: string
+  pixels?: true // pixel art: enlarged without blur
+  players: [number, number]
   about: { uk: string; en: string }
   /** `path`: a game of this app. `url`: a game of its own, and `app`: the short name of its Mini App in @BotFather. */
   home: { path: string } | { url: string; app: string }
@@ -15,7 +18,8 @@ export const CONQUEST: Game & { home: { path: string } } = {
   id: 'conquest',
   name: 'Conquest',
   emoji: '🗺️',
-  icon: '/icons/icon.svg',
+  cover: '/covers/conquest.svg',
+  players: [2, 2],
   about: { uk: 'Покрокова стратегія: захоплюйте мапу кубиками й картками', en: 'Turn-based strategy: conquer the map with dice and cards' },
   home: { path: '/conquest' },
   call: { kind: 'page', friend: '/play/', stranger: '/new?mode=friend' },
@@ -25,7 +29,9 @@ export const HEAD_BASH: Game & { home: { url: string; app: string } } = {
   id: 'head-bash',
   name: 'Head Bash',
   emoji: '🚗',
-  icon: '/icons/head-bash.png',
+  cover: '/icons/head-bash.png',
+  pixels: true,
+  players: [2, 2],
   about: { uk: 'Авто-сумо: вдарте суперника в голову', en: 'Car sumo: hit your opponent on the head' },
   home: { url: 'https://shumykr.github.io/head-bash/', app: 'arena' },
   call: { kind: 'button', friend: 'hb:', stranger: 'hbnew' },
@@ -35,7 +41,8 @@ export const PHONE: Game & { home: { path: string } } = {
   id: 'phone',
   name: 'Зламаний телефон',
   emoji: '📞',
-  icon: '/icons/phone.svg',
+  cover: '/covers/phone.svg',
+  players: [2, 8],
   about: { uk: 'Малюйте фрази друзів і вгадуйте, що вийшло', en: 'Draw and guess with friends (in Ukrainian)' },
   home: { path: '/phone' },
   call: { kind: 'page', friend: '/phone/play/', stranger: '/phone' },
@@ -45,7 +52,8 @@ export const SUB: Game & { home: { path: string } } = {
   id: 'sub',
   name: 'Тихий хід',
   emoji: '⚓',
-  icon: '/icons/sub.svg',
+  cover: '/covers/sub.webp',
+  players: [2, 8],
   about: { uk: 'Два підводні човни полюють один на одного наосліп', en: 'Two submarines hunt each other blind (in Ukrainian)' },
   home: { path: '/sub' },
   call: { kind: 'page', friend: '/sub/play/', stranger: '/sub' },

@@ -208,7 +208,7 @@ async function friendMatch() {
   const b = await phone('B')
   await a.page.goto('/')
   await screen(a.page, 'home')
-  await a.page.getByRole('button', { name: 'Ігри на двох' }).click()
+  await a.page.getByRole('button', { name: 'Усі ігри' }).click()
   assert.equal(await a.page.locator('[data-game=head-bash]').getAttribute('href'), 'https://shumykr.github.io/head-bash/')
   await a.page.locator('[data-game=conquest]').click()
   await screen(a.page, 'home')
@@ -1256,6 +1256,8 @@ async function sizes() {
     await g.page.goto('/games')
     await screen(g.page, 'games')
     await shot(g.page, `games-${name}`)
+    await g.page.emulateMedia({ colorScheme: 'dark' })
+    await shot(g.page, `games-dark-${name}`)
     await g.context.close()
   }
 }

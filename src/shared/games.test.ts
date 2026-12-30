@@ -4,7 +4,7 @@ import { GAMES } from './games'
 
 describe('the games', () => {
   it('have pictures of their own, so nothing is loaded from other sites', () => {
-    for (const { icon } of GAMES) expect(existsSync(`public${icon}`), icon).toBe(true)
+    for (const { cover } of GAMES) expect(existsSync(`public${cover}`), cover).toBe(true)
   })
 
   it('have buttons that Telegram accepts and that do not mix up', () => {

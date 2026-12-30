@@ -94,7 +94,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 Agree a short design with the owner first. `HubCore` and `ArenaCore` are for two players; a game for more has
 an entry in `PARTY_GAMES` and a room on `PartyCore` and `PartyRoomDO`. `People` (friends, blocks, permission to write) is shared: do not make a second one.
 
-**Always:** an entry in `src/shared/games.ts` and a picture in `public/icons`. The bot's menu, the screen `/games` and the bot's
+**Always:** an entry in `src/shared/games.ts` and a square cover in `public/covers`, in the look of the game. The screen `/games` itself is neutral
+(the colours of the player's Telegram, `games.css`): keep it so. The bot's menu, the screen `/games` and the bot's
 description follow from it. Add the game to the e2e, `README.md` and the bot's design. One invitation per friend at a time: a new one
 in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `makePartyInvite`), so the new game joins that rule.
 

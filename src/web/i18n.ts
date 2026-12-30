@@ -84,7 +84,8 @@ const uk = {
   closed: 'Зв’язок втрачено',
   mapLabel: 'Ігрова мапа',
   title: 'Conquest',
-  games: 'Ігри на двох',
+  games: 'Усі ігри',
+  gamesTitle: 'У що граємо?',
   playFriend: 'Грати з другом',
   quickMatch: 'Швидка гра',
   playBot: 'Проти бота',
@@ -305,7 +306,8 @@ const en: Record<keyof typeof uk, string> = {
   closed: 'Connection lost',
   mapLabel: 'Game map',
   title: 'Conquest',
-  games: 'Games for two',
+  games: 'All games',
+  gamesTitle: 'What shall we play?',
   playFriend: 'Play with a friend',
   quickMatch: 'Quick match',
   playBot: 'Play the bot',
@@ -472,6 +474,8 @@ export const territoriesText = (n: number) => {
 }
 
 /** Names for generated nicks, in the order of the avatars. */
+export const playersText = (from: number, to: number) => (from === to ? `${from} ${lang === 'en' ? 'players' : 'гравці'}` : `${from}–${to} ${lang === 'en' ? 'players' : 'гравців'}`)
+
 export const avatarNames = () =>
   (lang === 'en'
     ? 'Cat Frog Robot Fox Owl Panda Knight Alien Penguin Bear Octopus Ghost'

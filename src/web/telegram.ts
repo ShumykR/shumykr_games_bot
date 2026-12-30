@@ -117,6 +117,18 @@ export function guardClosing(on: boolean): void {
   else app.disableClosingConfirmation()
 }
 
+/** The bars of Telegram around the page: those of its own theme on the list of games, dark in a game. */
+export function tintBars(neutral: boolean): void {
+  if (!app) return
+  try {
+    if (app.isVersionAtLeast('6.9')) app.setHeaderColor(neutral ? 'bg_color' : INK)
+    if (app.isVersionAtLeast('6.1')) app.setBackgroundColor(neutral ? 'bg_color' : INK)
+    if (app.isVersionAtLeast('7.10')) app.setBottomBarColor(neutral ? 'bg_color' : INK)
+  } catch {
+    // Only colours.
+  }
+}
+
 /** Telegram's back button, which is also the one of an Android phone: without it that closes the game. */
 export function showBack(on: boolean): void {
   if (!app?.isVersionAtLeast('6.1')) return
@@ -157,13 +169,8 @@ export async function startTelegram(onBack: () => void): Promise<void> {
   try {
     app.ready()
     app.expand()
-    if (app.isVersionAtLeast('6.9')) app.setHeaderColor(INK)
-    if (app.isVersionAtLeast('6.1')) {
-      app.setBackgroundColor(INK)
-      app.BackButton.onClick(onBack)
-    }
+    if (app.isVersionAtLeast('6.1')) app.BackButton.onClick(onBack)
     if (app.isVersionAtLeast('7.7')) app.disableVerticalSwipes()
-    if (app.isVersionAtLeast('7.10')) app.setBottomBarColor(INK)
     // On a computer a window is better than the whole screen.
     if (app.isVersionAtLeast('8.0') && /^(android|ios)/.test(app.platform)) app.requestFullscreen()
   } catch {
