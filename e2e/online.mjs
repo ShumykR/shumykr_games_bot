@@ -583,7 +583,10 @@ async function phoneCalls(start, hook) {
     await screen(a.page, 'phone-start')
     await a.page.locator('.screen-footer .primary').click()
     await screen(a.page, 'phone-lobby')
-    return (await a.page.getByTestId('invite-link').inputValue()).match(/startapp=p_([A-Z0-9]{6})$/)[1]
+    // The plain link comes first; the one into Telegram, once the bot's name is known.
+    let code
+    await until('the invitation leads into Telegram', async () => (code = /startapp=p_([A-Z0-9]{6})$/.exec(await a.page.getByTestId('invite-link').inputValue())?.[1]))
+    return code
   }
   const code = await create()
   const b = await telegramPhone('PTB', { id: 22, first_name: 'Юрко' }, `p_${code}`)
