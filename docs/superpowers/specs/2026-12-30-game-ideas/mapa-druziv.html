@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Мапа друзів</title>
+<meta name="claude:search" content="A playable draft of a party game about how friends see each other. Everyone secretly places a gold star for themself and for each friend on a sky with two kind axes, such as owl or lark and mountains or sea. Then the stars fly together to show where a person sees themself and where the others see them. Pass one phone around or try it with made-up friends. Lapis sky and gold leaf like a painted ceiling, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Forum&family=Philosopher:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--sky:#1f3488;--deep:#142463;--gold:#f0c65a;--ivory:#fbf3df;--brick:#c4532f;--big:Forum,Georgia,serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}[hidden]{display:none!important}
+body{color-scheme:dark;background:var(--deep);color:var(--ivory);font:400 17px/1.32 Philosopher,Georgia,serif;user-select:none;-webkit-user-select:none}
+#app{height:100%;width:min(100%,calc(100dvh*.66));min-width:min(100%,340px);margin:auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--sky);overflow:hidden}
+header{padding:10px 16px 8px;background:var(--deep);border-bottom:3px solid var(--gold);min-height:76px}h2{font:400 28px/1 var(--big);margin:0 0 4px}header p{margin:0}
+main{position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+footer{padding:10px 14px 14px;background:var(--deep);border-top:3px solid var(--gold);display:flex;gap:10px;min-height:75px}
+button{font:inherit;font-weight:700;color:#fff;background:var(--brick);border:0;border-radius:2px;min-height:48px;padding:6px 16px;cursor:pointer;flex:1}button.q{background:none;box-shadow:inset 0 0 0 2px var(--gold);color:var(--gold);flex:0 1 auto}button:disabled{background:#3a4a8f;color:#c9cfe8}button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+dialog{position:fixed;inset:0;margin:auto;border:0;background:var(--ivory);color:#1a2659;padding:26px 24px;width:min(350px,calc(100% - 28px));max-height:calc(100% - 20px);overflow:auto;border-top:9px solid var(--gold);border-bottom:9px solid var(--gold)}dialog[open]{display:grid;gap:13px}dialog::backdrop{background:#0d1845b0}h1{font:400 44px/1 var(--big);margin:0}dialog p{margin:0}dialog small{display:block;font-weight:400}dialog button.q{color:#1a2659;box-shadow:inset 0 0 0 2px #1a2659}
+input{font:inherit;font-size:18px;color:#1a2659;background:#fff;border:2px solid #1a2659;border-radius:2px;min-height:46px;padding:4px 12px;width:100%}.in{display:grid;gap:8px}
+</style></head><body><div id="app"><header><h2 id="t"></h2><p id="s" aria-live="polite"></p></header><main><canvas id="c" aria-label="Небо з двома осями"></canvas></main><footer id="f"></footer></div><dialog id="d"></dialog>
+<script>
+{
+const $ = i => document.getElementById(i), R = Math.random, cv = $('c'), g = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)').matches
+const AXES = [['Сова', 'Жайворонок', 'Гори', 'Море'], ['Запізниться', 'Прийде завчасно', 'Врятує всіх', 'Перший утече'], ['Тихий вечір', 'Гучна вечірка', 'План на рік', 'Якось буде'], ['Дасть пораду', 'Просто обійме', 'Загубить ключі', 'Знайде чужі'], ['Співає в душі', 'Співає на сцені', 'Готує вдома', 'Замовляє піцу'], ['Кіт', 'Пес', 'Перший у танці', 'Тримає куртки']]
+const DEMO = [['Олена', 'завжди має план Б і прокидається о шостій'], ['Марко', 'приходить останнім, зате з гітарою'], ['Тарас', 'мовчить пів вечора, а тоді всіх смішить']]
+const TRUE = { Олена: [[.8, .3], [.85, .7], [-.4, .85], [-.7, -.8], [-.6, .7], [-.5, -.5]], Марко: [[-.8, -.5], [-.9, -.2], [.8, -.8], [.5, .7], [.9, -.6], [.6, .8]], Тарас: [[-.3, .6], [.1, .5], [-.6, -.3], [.4, -.4], [-.3, -.2], [-.7, -.4]] }
+const PTS = [8, 4, 6, 5, 7, 10], TINT = [['#f7d679', '#c9942f'], ['#fff3d8', '#cdb98d'], ['#f3a886', '#c25a35'], ['#a9dccb', '#5b9f8c'], ['#e6b7d3', '#a8698f'], ['#c5d4f7', '#8095cf']]
+let names = [], demo = true, votes = [], ax = [], round = 0, who = 0, mode = 'menu', pos = [], drag = null, show = null, W = 1, H = 1, dpr = 1, sky, T = 0, whose = false, fin = null, queue = []
+const pad = 30, SH = () => H - (mode === 'place' ? 78 : 0), X = x => W / 2 + x * (W / 2 - pad), Y = y => SH() / 2 - y * (SH() / 2 - 42), cl = v => Math.max(-1, Math.min(1, v))
+const fly = (a, b, k) => a + (b - a) * (1 - (1 - Math.max(0, Math.min(1, k))) ** 3)
+// Gold leaf: every ray has a lit half and a shaded half
+function star(x, y, r, i, a = 1, q = g) { const n = PTS[i % 6], [l, d] = TINT[i % 6]; q.save(); q.globalAlpha *= a; q.translate(x, y); q.rotate(still ? 0 : Math.sin(T * .7 + i * 2) * .05); for (let k = 0; k < n; k++) { const A = k * 6.2832 / n - 1.5708, h = 3.1416 / n, z = r * (n < 6 ? .42 : .55), long = n > 7 && k % 2 ? r * .74 : r, tip = [Math.cos(A) * long, Math.sin(A) * long]; for (const s of [-1, 1]) { q.fillStyle = s < 0 ? l : d; q.beginPath(); q.moveTo(0, 0); q.lineTo(...tip); q.lineTo(Math.cos(A + s * h) * z, Math.sin(A + s * h) * z); q.closePath(); q.fill() } } q.restore() }
+function paint() {
+  sky = document.createElement('canvas'); sky.width = W * dpr; sky.height = H * dpr; const q = sky.getContext('2d'); q.scale(dpr, dpr); q.fillStyle = '#1f3488'; q.fillRect(0, 0, W, H); let n = 11; const r = () => (n = n * 16807 % 2147483647) / 2147483647
+  for (let i = 0; i < 420; i++) { q.globalAlpha = .05 + r() * .07; q.fillStyle = r() > .5 ? '#3f5cc0' : '#122058'; const x = r() * W, y = r() * H; q.beginPath(); q.ellipse(x, y, 8 + r() * 44, 5 + r() * 18, r() * 3, 0, 7); q.fill() }
+  q.globalAlpha = .28; q.strokeStyle = '#f0c65a'; q.lineWidth = .8; for (const k of [.32, .62, .92]) { q.beginPath(); q.ellipse(W / 2, H / 2, W * k * .62, H * k * .56, 0, 0, 7); q.stroke() }
+  q.globalAlpha = .75; for (let j = 0; j < 14; j++) for (let i = 0; i < 9; i++) { const x = (i + (j % 2 ? .5 : 0) + .25) * W / 8.500 + r() * 5, y = (j + .5) * H / 13.500 + r() * 5, s = 1.6 + r() * 1.3; q.fillStyle = r() > .3 ? '#e0b54c' : '#f8dd94'; q.beginPath(); for (let k = 0; k < 8; k++) { const a = k * .785, z = k % 2 ? s * .45 : s * 1.5; q[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * z, y + Math.sin(a) * z) } q.fill() } q.globalAlpha = 1
+}
+const text = (t, x, y, a = 'center', s = 17, c = '#fbf3df') => { g.font = `700 ${s}px Philosopher,Georgia,serif`; g.textAlign = a; g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = '#1f3488'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y) }
+const thread = (a, b, o = .7, w = 1.6) => { g.save(); g.globalAlpha = o; g.strokeStyle = '#f8dd94'; g.lineWidth = w; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.restore() }
+function tree(ps) { const inn = [0], out = ps.map((_, i) => i).slice(1), e = []; while (out.length) { let m = [1e9]; for (const a of inn) for (const b of out) { const d = Math.hypot(ps[a][0] - ps[b][0], ps[a][1] - ps[b][1]); if (d < m[0]) m = [d, a, b] } e.push([m[1], m[2]]); inn.push(m[2]); out.splice(out.indexOf(m[2]), 1) } return e }
+function axes(a) { if (!a) return; const h = SH(); g.strokeStyle = '#f0c65a'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(12, h / 2); g.lineTo(W - 12, h / 2); g.moveTo(W / 2, 36); g.lineTo(W / 2, h - 36); g.stroke(); text(a[2], W / 2, 25, 'center', 18, '#f8dd94'); text(a[3], W / 2, h - 13, 'center', 18, '#f8dd94'); text(a[0], 12, h / 2 - 9, 'left', 18, '#f8dd94'); text(a[1], W - 12, h / 2 - 9, 'right', 18, '#f8dd94') }
+const label = (i, me) => i === me ? 'Я' : names[i]
+function draw() {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); if (sky) g.drawImage(sky, 0, 0, W, H); const a = ax[round]
+  if (mode === 'place') {
+    axes(a); g.fillStyle = '#142463'; g.fillRect(0, H - 78, W, 78); const on = pos.map((p, i) => p && [X(p[0]), Y(p[1]), i]).filter(Boolean); if (on.length > 1) for (const [i, j] of tree(on)) thread(on[i], on[j], .5)
+    names.forEach((n, i) => { const p = home(i), d = drag?.i === i, x = d ? drag.x : p[0], y = d ? drag.y : p[1]; star(x, y, d ? 25 : pos[i] ? 18 : 19, i); text(label(i, who), x, y + (y > SH() ? 34 : y > SH() - 60 ? -23 : 34), 'center', 16) }) }
+  if (mode === 'show' && show) {
+    axes(a); const t = still ? 9 : T - show.t, p = show.p, vs = names.map((_, v) => v).filter(v => v !== p), m = show.mean, M = [X(m[0]), Y(m[1])], me = votes[round][p][p]
+    vs.forEach((v, k) => { const q = votes[round][v][p], z = fly(0, 1, t * 1.1 - k * .22), x = fly(W / 2, X(q[0]), t * 1.1 - k * .22), y = fly(H / 2, Y(q[1]), t * 1.1 - k * .22); if (t > 1.6) thread([x, y], [fly(x, M[0], t - 1.6), fly(y, M[1], t - 1.6)], .8); star(x, y, 13, whose ? v : 1, z); if (whose) text(names[v], x, y + 27, 'center', 15) })
+    if (t > 2.4) { g.save(); g.globalAlpha = Math.min(1, t - 2.4); g.strokeStyle = '#fbf3df'; g.lineWidth = 2; g.setLineDash([4, 4]); g.beginPath(); g.arc(...M, 15, 0, 7); g.stroke(); g.setLineDash([]); g.restore(); if (!whose) text('друзі', M[0], M[1] + (M[1] > H - 70 || me[1] < m[1] && M[1] > 70 ? -23 : 33), 'center', 16) }
+    if (t > 3) { const k = (t - 3) * 1.2, x = X(me[0]), y = fly(-30, Y(me[1]), k); if (k > .8) { g.save(); g.setLineDash([2, 6]); thread([x, y], M, .9, 2.500); g.restore() } star(x, y, 25, 0); if (k > .6) text(names[p], x, y + (y > H - 70 ? -32 : 42), 'center', 18) } }
+  if (mode === 'end' && fin) { const ps = fin.map((p, i) => { const a = i / fin.length * 6.2832 - 1.57, s = still ? 1 : fly(0, 1, (T - show.t) * .5); return [fly(W / 2 + Math.cos(a) * W, X(p[0] * .9), s), fly(H / 2 + Math.sin(a) * H, Y(p[1] * .82), s), i] }); for (let i = 0; i < ps.length; i++) for (let j = 0; j < i; j++) { const c = near[i + ',' + j]; if (c > .35) thread(ps[i], ps[j], c * .9, c * 4) } for (const [i, j] of tree(ps)) thread(ps[i], ps[j], .8); for (const [x, y, i] of ps) { star(x, y, 24, i); text(names[i], x, y + (y > H - 60 ? -31 : 41), 'center', 18) } }
+}
+let near = {}
+const slot = i => [W * (i + .5) / names.length, H - 49], home = i => pos[i] ? [X(pos[i][0]), Y(pos[i][1])] : slot(i)
+const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+cv.onpointerdown = e => { if (mode !== 'place') return; const [x, y] = pt(e), n = names.map((_, i) => { const h = home(i); return [Math.hypot(h[0] - x, h[1] - y), i] }).sort((a, b) => a[0] - b[0])[0]; if (n[0] < 46) { cv.setPointerCapture(e.pointerId); drag = { i: n[1], x, y } } }
+cv.onpointermove = e => { if (drag) [drag.x, drag.y] = pt(e) }
+cv.onpointerup = e => { if (!drag) return; const { i, x, y } = drag; drag = null; pos[i] = y > SH() ? null : [cl((x - W / 2) / (W / 2 - pad)), cl((SH() / 2 - y) / (SH() / 2 - 42))]; chime(420 + i * 90); foot() }; cv.onpointercancel = () => { drag = null }
+let ac; const chime = f => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const n = ac.currentTime; for (const [k, v] of [[1, .1], [3, .03]]) { const o = ac.createOscillator(), q = ac.createGain(); o.frequency.value = f * k; q.gain.setValueAtTime(v, n); q.gain.exponentialRampToValueAtTime(.0001, n + .9); o.connect(q).connect(ac.destination); o.start(); o.stop(n + .9) } } catch {} }
+// ---------- Flow
+const head = (t, s) => { $('t').textContent = t; $('s').textContent = s }, btns = l => { $('f').replaceChildren(...l.map(([t, f, c = '', off]) => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.disabled = !!off; b.onclick = f; return b })) }
+const card = (h, on) => { $('d').innerHTML = h; if (!$('d').open) $('d').showModal(); for (const k in on) $('d').querySelector('#' + k).onclick = on[k] }; $('d').oncancel = e => e.preventDefault()
+const esc = s => s.replace(/[<>&"]/g, c => '&#' + c.charCodeAt() + ';')
+function menu() { mode = 'menu'; ax = []; round = 0; head('Мапа друзів', 'Де ви бачите себе, а де вас бачать інші?'); btns([]); card('<h1>Мапа друзів</h1><p>Таємно поставте на небі зорю за себе й за кожного друга. Потім усі зорі зійдуться, і стане видно, хто як кого бачить.</p><button id="a">Своя компанія<small>Від 3 до 6, один телефон по колу</small></button><button class="q" id="b">Спробувати самому<small>З трьома вигаданими друзями</small></button>', { a: people, b: () => { demo = true; names = ['Ви', ...DEMO.map(d => d[0])]; start() } }) }
+function people() { card(`<h1>Хто грає?</h1><div class="in">${[1, 2, 3, 4, 5, 6].map(i => `<input maxlength="10" autocomplete="off" aria-label="Ім’я ${i}" placeholder="${i < 4 ? 'Ім’я ' + i : 'Ще хтось, якщо є'}">`).join('')}</div><p id="e" hidden>Потрібно щонайменше троє з різними іменами.</p><button id="a">Почати</button>`, { a: () => { const n = [...new Set([...$('d').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean))]; if (n.length < 3) { $('d').querySelector('#e').hidden = false; return } demo = false; names = n; start() } }) }
+function start() { ax = AXES.map(a => [R(), a]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(v => v[1]); round = 0; votes = [[], [], []]; who = 0; pass() }
+function pass() {
+  pos = names.map(() => null); mode = 'place'; const a = ax[round]; head(demo ? `Небо ${round + 1} із 3` : names[who], 'Поставте на небо себе й друзів.'); foot()
+  if (demo) { if (!round) card(`<h1>Ваші друзі</h1>${DEMO.map(d => `<p><b>${d[0]}</b> ${d[1]}.</p>`).join('')}<p>Вони вигадані, тож і вас ставитимуть навмання поблизу вашої зорі. З живими друзями буде цікавіше.</p><button id="a">До неба</button>`, { a: () => $('d').close() }); else $('d').close() }
+  else card(`<h1>${esc(names[who])}</h1><p>Візьміть телефон так, щоб інші не бачили. Небо ${round + 1} із 3:</p><p><b>${a[0]}</b> або <b>${a[1].toLowerCase()}</b>,<br><b>${a[2].toLowerCase()}</b> або <b>${a[3].toLowerCase()}</b>.</p><button id="a">Телефон у мене</button>`, { a: () => $('d').close() })
+}
+function foot() { const n = pos.filter(p => !p).length; btns([[n ? `Лишилося зір: ${n}` : 'Готово, сховати небо', done, '', n]]) }
+function done() {
+  if (pos.some(p => !p)) return; votes[round][who] = pos.map(p => [...p]); const nz = s => (R() + R() - 1) * s
+  if (demo) { const k = AXES.indexOf(ax[round]); for (let v = 1; v < 4; v++) votes[round][v] = names.map((n, t) => t ? TRUE[n][k].map(c => cl(c + nz(v === t ? .35 : .6))) : pos[0].map(c => cl(c + nz(.9)))) } else if (++who < names.length) return pass()
+  who = 0; queue = names.map((_, i) => i); reveal()
+}
+function reveal() {
+  if (!queue.length) { round++; return round < 3 ? pass() : end() } $('d').open && $('d').close(); const p = queue.shift(), vs = names.map((_, v) => v).filter(v => v !== p), mean = [0, 1].map(k => vs.reduce((s, v) => s + votes[round][v][p][k], 0) / vs.length), me = votes[round][p][p], d = Math.hypot(me[0] - mean[0], me[1] - mean[1]); whose = false; mode = 'show'; show = { p, mean, t: T }; const s = show
+  head(demo && !p ? 'А де ви?' : names[p], 'Так бачать друзі…'); const ui = () => btns([[whose ? 'Без імен' : 'Чиї зорі?', () => { whose = !whose; ui() }, 'q'], ['Далі', reveal]]); ui(); vs.forEach((_, k) => setTimeout(() => show === s && chime(500 + k * 120), 250 + k * 200))
+  setTimeout(() => { if (show !== s) return; chime(330); $('s').textContent = d < .35 ? 'Збіглося! Друзі бачать так само.' : d < .8 ? 'Майже поруч. Є про що поговорити.' : 'Ого! Друзі бачать зовсім інакше.' }, still ? 200 : 3700)
+}
+function end() {
+  const n = names.length, D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), avg = f => [0, 1, 2].reduce((s, r) => s + f(votes[r]), 0) / 3; fin = names.map((_, i) => [0, 1].map(k => cl(avg(v => v[i][i][k]) * 1.25)))
+  const know = names.map((_, v) => avg(V => names.reduce((s, _, t) => s + (t === v ? 0 : D(V[v][t], V[t][t])), 0) / (n - 1))), myst = names.map((_, t) => avg(V => names.reduce((s, _, v) => s + (t === v ? 0 : D(V[v][t], V[t][t])), 0) / (n - 1))); near = {}; let pair = [9]; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { const d = avg(V => D(V[i][i], V[j][j])); near[i + ',' + j] = Math.max(0, 1 - d / 1.6); if (d < pair[0]) pair = [d, i, j] }
+  mode = 'end'; show = { t: T }; const a = names[know.indexOf(Math.min(...know))], b = names[myst.indexOf(Math.max(...myst))]; head('Ваше сузір’я', 'Товстіша нитка – схожіші душі.'); btns([['Хто кого знає', () => card(`<h1>Три зорі</h1><p><b>${esc(a)}</b><br>найкраще вгадує, як друзі бачать себе.</p><p><b>${esc(b)}</b><br>загадка компанії: себе й збоку видно по-різному.</p><p><b>${esc(names[pair[2]])} і ${esc(names[pair[1]])}</b><br>світять найближче.</p><button id="a">Нове небо</button><button class="q" id="b">Меню</button>`, { a: start, b: menu })]])
+}
+const ro = new ResizeObserver(() => { const r = cv.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr; paint() }); ro.observe(cv)
+menu(); let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); T += Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; draw() })(last)
+}
+</script></body></html>

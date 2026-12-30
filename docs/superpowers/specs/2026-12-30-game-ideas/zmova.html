@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Змова</title>
+<meta name="claude:search" content="A playable draft of a negotiation and betrayal game shown as a stained-glass window. Four houses share fifteen lands of glass. Each round the player makes peace or joint-attack pacts, draws secret arrows, then every order opens at once and promises are kept or broken; a betrayal cracks the glass. Simultaneous orders as in Diplomacy, six short rounds against the computer, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Kurale&family=Vollkorn:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--stone:#2b2623;--dark:#191513;--light:#efe4d2;--mute:#bfb0a0;--ruby:#b3202f;--big:Kurale,Georgia,serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}[hidden]{display:none!important}
+body{color-scheme:dark;background:var(--dark);color:var(--light);font:500 16px/1.3 Vollkorn,Georgia,serif;font-variant-numeric:lining-nums;user-select:none;-webkit-user-select:none}
+#app{height:100%;width:min(100%,calc(100dvh*.6));min-width:min(100%,340px);margin:auto;display:grid;grid-template-rows:auto auto minmax(0,1fr);background:var(--stone);overflow:hidden}
+header{display:grid;grid-template-columns:1fr repeat(4,auto);gap:10px;align-items:center;padding:7px 12px;background:var(--dark);min-height:42px}h2{font:400 21px/1 var(--big);margin:0}.hs{display:flex;align-items:center;gap:4px;font-weight:700}.hs svg,.g{width:17px;height:17px;vertical-align:-3px}.hs.me{border-bottom:2px solid var(--light)}
+#w{position:relative;touch-action:none}#w canvas{display:block;width:100%;aspect-ratio:340/366}
+#p{padding:10px 14px 12px;display:grid;gap:8px;align-content:start;overflow:auto;background:var(--stone);border-top:2px solid var(--dark)}#p p{margin:0}#p.end{align-content:space-between}
+button{font:inherit;font-weight:700;color:var(--light);background:#463d37;border:0;border-radius:2px;min-height:46px;padding:4px 12px;cursor:pointer}button:focus-visible{outline:3px solid var(--light);outline-offset:-3px}button:disabled{opacity:.45}.go{background:var(--ruby);font:400 21px/1 var(--big);min-height:52px;width:100%}.yes{background:#2f6b4c}
+.ask{display:grid;grid-template-columns:1fr auto auto;gap:7px;align-items:center;line-height:1.2}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 40%;text-align:left;line-height:1.15}.lie{color:#ff9d92}.mut{color:var(--mute);font-size:15px}
+dialog{position:fixed;inset:0;margin:auto;border:0;background:var(--light);color:#2b2020;padding:24px 22px;width:min(360px,calc(100% - 28px));max-height:calc(100% - 20px);overflow:auto;border-radius:2px}dialog[open]{display:grid;gap:12px}dialog::backdrop{background:#0d0a09a0}h1{font:400 46px/1 var(--big);margin:0}dialog p{margin:0}dialog .go{color:#fff}
+</style></head><body><div id="app"><header id="h"></header><div id="w"><canvas id="c" aria-label="Вікно з п’ятнадцяти земель"></canvas></div><div id="p" aria-live="polite"></div></div><dialog id="d"></dialog>
+<script>
+{
+// ---------- The window: 15 lands of glass, cut from one arch
+const LAND = [['Сонце', 170, 48], ['Місяць', 92, 98], ['Птах', 248, 98], ['Вежа', 170, 120], ['Колос', 44, 168], ['Ключ', 118, 182], ['Дзвін', 222, 182], ['Дуб', 296, 168], ['Риба', 46, 244], ['Серце', 170, 236], ['Квітка', 294, 244], ['Гора', 104, 270], ['Корона', 236, 270], ['Човен', 60, 330], ['Зоря', 280, 330]]
+const ACC = ['Сонце', 'Місяць', 'Птаха', 'Вежу', 'Колос', 'Ключ', 'Дзвін', 'Дуб', 'Рибу', 'Серце', 'Квітку', 'Гору', 'Корону', 'Човен', 'Зорю']
+const ARCH = (() => { const p = [[8, 362], [8, 170]]; for (let i = 1; i <= 8; i++) { const a = i / 8 * 1.05; p.push([8 + 324 * (1 - Math.cos(a)), 170 - Math.sin(a) * 186]) } const m = p.slice(2).reverse().map(([x, y]) => [340 - x, y]); return [...p, ...m.slice(p.at(-1)[0] > 168 ? 1 : 0), [332, 170], [332, 362]] })()
+function cells() {
+  let s = LAND.map(l => [l[1], l[2]]), out
+  for (let it = 0; it < 3; it++) { out = s.map((a, i) => { let poly = ARCH.map(p => ({ p, e: -1 })); s.forEach((b, j) => { if (i === j) return; const nx = b[0] - a[0], ny = b[1] - a[1], c = (b[0] ** 2 - a[0] ** 2 + b[1] ** 2 - a[1] ** 2) / 2, f = p => p[0] * nx + p[1] * ny - c, q = []; for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], u = f(A.p), v = f(B.p), cut = () => { const t = u / (u - v); return [A.p[0] + (B.p[0] - A.p[0]) * t, A.p[1] + (B.p[1] - A.p[1]) * t] }; if (u <= 0) { q.push(A); if (v > 0) q.push({ p: cut(), e: j }) } else if (v <= 0) q.push({ p: cut(), e: A.e }) } poly = q }); return poly }); if (it < 2) s = out.map((c, i) => { let A = 0, x = 0, y = 0; c.forEach(({ p }, k) => { const n = c[(k + 1) % c.length].p, w = p[0] * n[1] - n[0] * p[1]; A += w; x += (p[0] + n[0]) * w; y += (p[1] + n[1]) * w }); return [x / 3 / A, y / 3 / A] }) }
+  return out.map((c, i) => ({ c: s[i], poly: c.map(v => v.p), adj: [...new Set(c.filter((v, k) => v.e >= 0 && Math.hypot(v.p[0] - c[(k + 1) % c.length].p[0], v.p[1] - c[(k + 1) % c.length].p[1]) > 12).map(v => v.e))] }))
+}
+const CELL = cells(), ADJ = CELL.map(c => c.adj)
+// ---------- Rules: everyone's orders are opened at once
+const ROUNDS = 6, MAXO = 3, CAP = 7, HOME = [[13, 8], [1, 4], [2, 7], [14, 10]]
+const newGame = (seat = [0, 1, 2, 3]) => { const L = LAND.map(() => ({ o: -1, n: 2 })); seat.forEach((k, i) => HOME[k].forEach(x => { L[x] = { o: i, n: k % 3 ? 3 : 4 } })); return { L, r: 1, trust: Array.from({ length: 4 }, () => [.6, .6, .6, .6]), lies: [0, 0, 0, 0] } }
+const own = (g, h) => g.L.map((l, i) => l.o === h ? i : -1).filter(i => i >= 0), count = (g, h) => own(g, h).length
+const best = (g, h) => own(g, h).sort((a, b) => g.L[b].n - g.L[a].n)[0]
+const reach = (g, h, x) => ADJ[x].filter(i => g.L[i].o === h && g.L[i].n > 1)
+const force = (g, h, x) => reach(g, h, x).reduce((s, i) => s + g.L[i].n - 1, 0)
+const meet = (g, a, b) => own(g, a).some(i => ADJ[i].some(j => g.L[j].o === b))
+const breaks = (g, p, h, orders) => p.t === 'peace' ? orders.some(o => g.L[o.to].o === (p.a === h ? p.b : p.a)) : !orders.some(o => o.to === p.x) || orders.some(o => o.to !== p.x && g.L[o.to].o === (p.a === h ? p.b : p.a))
+function resolve(g, pacts, orders) {
+  const G = structuredClone(g), log = [], lies = [], kept = [], come = LAND.map(() => [])
+  orders.forEach((os, h) => os.forEach(o => { const k = g.L[o.from].n - 1; if (g.L[o.from].o !== h || k < 1) return; G.L[o.from].n = 1; come[o.to].push({ h, k, from: o.from }) }))
+  for (const p of pacts) { let clean = true; for (const h of [p.a, p.b]) if (breaks(g, p, h, orders[h])) { clean = false; lies.push({ p, by: h, to: h === p.a ? p.b : p.a }) } if (clean) kept.push(p) }
+  come.forEach((c, x) => { for (const a of c) if (a.h === g.L[x].o) G.L[x].n += a.k })
+  come.forEach((c, x) => {
+    const sides = []; for (const a of c) { if (a.h === g.L[x].o) continue; const j = pacts.find(p => p.t === 'joint' && p.x === x && (p.a === a.h || p.b === a.h) && c.some(q => q.h === (p.a === a.h ? p.b : p.a))), key = j ? 'j' + pacts.indexOf(j) : a.h; let s = sides.find(s => s.key === key); if (!s) sides.push(s = { key, f: 0, by: {} }); s.f += a.k; s.by[a.h] = (s.by[a.h] || 0) + a.k }
+    if (!sides.length) return; sides.sort((a, b) => b.f - a.f); const d = G.L[x].n, w = sides[0], second = Math.max(d, sides[1]?.f || 0), was = g.L[x].o
+    if (w.f > second) { const hs = Object.keys(w.by).map(Number).sort((a, b) => w.by[b] - w.by[a] || count(g, a) - count(g, b) || (a + x + g.r) % 4 - (b + x + g.r) % 4), left = Math.max(1, w.f - second); G.L[x] = { o: hs[0], n: left }; if (hs[1] != null) { const b = best(G, hs[1]); if (b != null) G.L[b].n += 2 } log.push({ x, win: hs[0], with: hs[1], was, f: w.f, d: second }) }
+    else { G.L[x].n = Math.max(1, d - w.f); log.push({ x, win: -2, was, by: Object.keys(w.by).map(Number), f: w.f, d }) }
+  })
+  for (const l of lies) { G.lies[l.by]++; for (let h = 0; h < 4; h++) if (h !== l.by) G.trust[h][l.by] = Math.max(0, G.trust[h][l.by] - (h === l.to ? .42 : .14)) }
+  for (const p of kept) for (const [a, b] of [[p.a, p.b], [p.b, p.a]]) { G.trust[a][b] = Math.min(1, G.trust[a][b] + .13); const q = best(G, a); if (q != null) G.L[q].n++ }
+  for (const l of G.L) { if (l.o >= 0) l.n++; l.n = Math.min(CAP, l.n) } G.r++
+  return { G, log, lies, kept }
+}
+// ---------- Computer houses. guile: how readily a good chance outweighs a promise
+const GUILE = [.3, .08, .5, .28]
+function wish(g, h, rnd) { // one offer to another house
+  const list = []; for (let b = 0; b < 4; b++) if (b !== h && count(g, b) && g.trust[h][b] > .2) { if (meet(g, h, b)) list.push([.6 + count(g, b) * .12 + rnd() * .7, { t: 'peace', a: h, b }]); for (let x = 0; x < 15; x++) { if (g.L[x].o === h || g.L[x].o === b) continue; const f = force(g, h, x), k = force(g, b, x); if (f && k && f + k > g.L[x].n + 1 && f <= g.L[x].n + 1) list.push([.9 + (g.L[x].o >= 0 ? count(g, g.L[x].o) * .15 : 0) + rnd() * .7, { t: 'joint', a: h, b, x }]) } }
+  return list.sort((a, b) => b[0] - a[0])[0]?.[1]
+}
+const agrees = (g, h, p, pacts, rnd) => { const o = p.a === h ? p.b : p.a; if (pacts.some(q => q.t === 'joint' && (q.a === h || q.b === h)) && p.t === 'joint') return false; if (p.t === 'joint' && !force(g, h, p.x)) return false; const lead = count(g, o) - 5; return g.trust[h][o] + rnd() * .5 - Math.max(0, lead) * .12 > .52 }
+function command(g, h, pacts, rnd) {
+  const mine = pacts.filter(p => p.a === h || p.b === h), out = [], used = new Set(), other = p => p.a === h ? p.b : p.a, lie = new Set(mine.filter(p => rnd() < GUILE[h] * (g.r >= ROUNDS ? 1.7 : 1) * (1.3 - g.trust[h][other(p)])))
+  const j = mine.find(p => p.t === 'joint' && !lie.has(p)); if (j) { const f = reach(g, h, j.x).sort((a, b) => g.L[b].n - g.L[a].n)[0]; if (f != null) { out.push({ from: f, to: j.x }); used.add(f) } }
+  const danger = i => ADJ[i].reduce((s, k) => s + (g.L[k].o >= 0 && g.L[k].o !== h && !mine.some(p => p.t === 'peace' && other(p) === g.L[k].o) ? (g.L[k].n - 1) * .5 : 0), 0)
+  const goals = []; for (let x = 0; x < 15; x++) { const o = g.L[x].o; if (o === h || out.some(q => q.to === x)) continue; const pact = mine.find(p => (p.t === 'peace' || p.t === 'joint') && other(p) === o); if (pact && !lie.has(pact)) continue; goals.push([(o >= 0 ? 1.5 + count(g, o) * .3 : 1) + (pact ? 1.2 : 0) + rnd() * 1.2, x]) } goals.sort((a, b) => b[0] - a[0])
+  for (const [, x] of goals) { const fs = reach(g, h, x).filter(i => !used.has(i)).sort((a, b) => g.L[b].n - danger(b) * .4 - g.L[a].n + danger(a) * .4), need = g.L[x].n + (g.L[x].o >= 0 ? 1 : 0); let sum = 0; const take = []; for (const f of fs) { if (out.length + take.length >= MAXO) break; take.push(f); sum += g.L[f].n - 1; if (sum > need) break } if (sum > need) for (const f of take) { out.push({ from: f, to: x }); used.add(f) } if (out.length >= MAXO) break }
+  return out
+}
+function gossip(g, rnd, human) { const pacts = [], ask = []; for (const h of [0, 1, 2, 3].map(v => [rnd(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1])) { if (h === human || !count(g, h)) continue; const p = wish(g, h, rnd); if (!p || pacts.some(q => [q.a, q.b].sort().join() === [p.a, p.b].sort().join())) continue; if (p.b === human) ask.push(p); else if (agrees(g, p.b, p, pacts, rnd)) pacts.push(p) } return { pacts, ask } }
+
+const $ = i => document.getElementById(i), R = Math.random, cv = $('c'), g = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)').matches, W = 340, H = 366
+const HOUSE = [{ n: 'Ви', to: 'вам', w: 'вас', c: ['#2f62c9', '#5c93ee'] }, { n: 'Марта', to: 'Марті', w: 'Мартою', a: 'Марту', c: ['#1f8a4c', '#55c07c'] }, { n: 'Гнат', to: 'Гнату', w: 'Гнатом', a: 'Гната', c: ['#b3202f', '#ea5a55'] }, { n: 'Софія', to: 'Софії', w: 'Софією', a: 'Софію', c: ['#c98a12', '#f6c64a'] }], GREY = ['#a8a59a', '#d6d2c4']
+const SIGN = [(q, s) => { q.moveTo(0, -s); q.lineTo(s, 0); q.lineTo(0, s); q.lineTo(-s, 0); q.closePath() }, (q, s) => q.arc(0, 0, s * .85, 0, 7), (q, s) => { q.moveTo(0, -s); q.lineTo(s, s * .8); q.lineTo(-s, s * .8); q.closePath() }, (q, s) => q.rect(-s * .8, -s * .8, s * 1.6, s * 1.6)]
+const badge = h => `<svg class="g" viewBox="-10 -10 20 20" aria-hidden="true"><path d="${['M0-9L9 0 0 9-9 0Z', 'M-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0', 'M0-9L9 7H-9Z', 'M-7-7H7V7H-7Z'][h]}" fill="${HOUSE[h].c[1]}"/></svg>`
+// Emblems in a 24-unit box
+const EMB = ['M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0M0-11V-8M0 8V11M-11 0H-8M8 0H11M-8-8L-6-6M6 6L8 8M-8 8L-6 6M6-6L8-8', 'M4-10A10 10 0 1 0 4 10A12 12 0 0 1 4-10Z', 'M-11 2Q-4-2-2 4Q2-8 11-9Q8-2 10 0Q4 8-3 7L-8 10L-6 5Z', 'M-6 10V-4H-8V-10H-4V-7H-2V-10H2V-7H4V-10H8V-4H6V10ZM-2 10V4H2V10', 'M0 11V-10M0-10L4-6L0-3L-4-6ZM0-2Q7-5 7 1Q3 3 0 2M0-2Q-7-5-7 1Q-3 3 0 2M0 4Q7 1 7 7Q3 8 0 7M0 4Q-7 1-7 7Q-3 8 0 7', 'M-9-3a4 4 0 1 0 8 0a4 4 0 1 0-8 0M-1-3H10V3M6-3V2', 'M-9 7Q-5 4-5-2Q-4-9 0-9Q4-9 5-2Q5 4 9 7ZM-2 10H2M0-9V-11', 'M0 11V2M0 2Q-10 4-9-3Q-10-10-3-9Q0-13 4-9Q11-9 9-3Q10 4 0 2Z', 'M-10 0Q-2-9 6 0Q-2 9-10 0ZM6 0L11-6V6ZM-6-1V0', 'M0 9Q-11 0-9-6Q-5-11 0-5Q5-11 9-6Q11 0 0 9Z', 'M0-2Q-6-12 0-11Q6-12 0-2Q11-6 9 0Q11 5 0 0Q5 10 0 10Q-5 10 0 0Q-11 5-9 0Q-11-6 0-2', 'M-11 8L-3-8L2 2L5-3L11 8ZM-6-2L-3-1L-1-3', 'M-9 7L-10-6L-4 0L0-9L4 0L10-6L9 7Z', 'M-10 3H10Q8 10 4 10H-5Q-9 9-10 3ZM0 3V-11L8-1H0', 'M0-11L3-3L11-3L5 2L7 10L0 5L-7 10L-5 2L-11-3L-3-3Z'].map(d => new Path2D(d))
+let G, seat, pacts = [], ask = [], offers = 0, orders = [[], [], [], []], phase = 'menu', sel = -1, drag = null, anim = null, cracks = LAND.map(() => []), T = 0, K = 1, dpr = 1, shards = [], flash = null, run = 0
+const poly = (p, k = 1, c = [0, 0]) => { const q = new Path2D(); p.forEach((v, i) => q[i ? 'lineTo' : 'moveTo'](c[0] + (v[0] - c[0]) * k, c[1] + (v[1] - c[1]) * k)); q.closePath(); return q }
+const PATH = CELL.map(c => poly(c.poly)), INNER = CELL.map(c => poly(c.poly, .62, c.c))
+let grain; { grain = document.createElement('canvas'); grain.width = W * 2; grain.height = H * 2; const q = grain.getContext('2d'); let n = 7; const r = () => (n = n * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 2600; i++) { q.fillStyle = r() > .5 ? '#fff' : '#000'; q.globalAlpha = r() * .07; q.beginPath(); q.ellipse(r() * 680, r() * 732, 2 + r() * 26, 1 + r() * 4, r() * 3, 0, 7); q.fill() } q.globalAlpha = .16; for (let i = 0; i < 260; i++) { q.strokeStyle = '#fff'; q.beginPath(); q.arc(r() * 680, r() * 732, 1 + r() * 3, 0, 7); q.stroke() } }
+const tone = (c, k) => 'rgb(' + [1, 3, 5].map(i => Math.max(0, Math.min(255, parseInt(c.substr(i, 2), 16) * k | 0))).join() + ')'
+function crack(x) { const c = CELL[x].c, list = [], b = R() * 6; for (let i = 0; i < 5; i++) { let a = b + i * 1.26 + R() * .5, p = [c[0], c[1]]; const l = [p]; for (let k = 0; k < 6; k++) { a += (R() - .5) * .9; p = [p[0] + Math.cos(a) * 9, p[1] + Math.sin(a) * 9]; l.push(p) } list.push(l) } cracks[x].push(...list); for (let i = 0; i < 16; i++) shards.push({ x: c[0] + (R() - .5) * 40, y: c[1] + (R() - .5) * 40, vx: (R() - .5) * 60, vy: -30 - R() * 50, a: R() * 6, w: R() * 8 - 4, s: 3 + R() * 6, l: 1.5, c: G.L[x].o < 0 ? GREY[1] : HOUSE[G.L[x].o].c[1] }) }
+function arrow(a, b, c, k = 1, dash) { const A = CELL[a].c, B = CELL[b].c, dx = B[0] - A[0], dy = B[1] - A[1], n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n, x0 = A[0] + ux * 14, y0 = A[1] + uy * 14, L = (n - 30) * k, x = x0 + ux * L, y = y0 + uy * L; const p = new Path2D(); const w = 5; p.moveTo(x0 - uy * 2, y0 + ux * 2); p.lineTo(x - uy * w, y + ux * w); p.lineTo(x - uy * 12, y + ux * 12); p.lineTo(x + ux * 14, y + uy * 14); p.lineTo(x + uy * 12, y - ux * 12); p.lineTo(x + uy * w, y - ux * w); p.lineTo(x0 + uy * 2, y0 - ux * 2); p.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#14100e'; g.lineWidth = 5; g.stroke(p); g.fillStyle = c; g.fill(p); g.strokeStyle = '#fff8'; g.lineWidth = 1; g.stroke(p) }
+function draw() {
+  g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0); g.fillStyle = '#191513'; g.fillRect(0, 0, W, H); const st = anim?.g || G; if (!st) return
+  const sun = still ? 170 : 170 + Math.sin(T * .22) * 150
+  LAND.forEach((l, i) => {
+    const s = st.L[i], [a, b] = s.o < 0 ? GREY : HOUSE[s.o].c, c = CELL[i].c, P = CELL[i].poly; g.save(); g.clip(PATH[i])
+    P.forEach((p, k) => { const n = P[(k + 1) % P.length], q = new Path2D(); q.moveTo(...c); q.lineTo(...p); q.lineTo(...n); q.closePath(); g.fillStyle = tone(a, .82 + ((k * 37 + i * 13) % 7) / 16); g.fill(q) })
+    const r = g.createRadialGradient(sun, 20, 10, sun, 90, 300); r.addColorStop(0, 'rgba(255,248,220,.45)'); r.addColorStop(.5, 'rgba(255,248,220,.08)'); r.addColorStop(1, 'rgba(10,5,20,.28)'); g.fillStyle = r; g.fillRect(0, 0, W, H)
+    g.fillStyle = b; g.fill(INNER[i]); g.restore()
+    g.strokeStyle = '#1b1614'; g.lineWidth = 2; g.stroke(INNER[i]); g.beginPath(); P.forEach(p => { g.moveTo(c[0] + (p[0] - c[0]) * .62, c[1] + (p[1] - c[1]) * .62); g.lineTo(...p) }); g.stroke()
+  })
+  g.save(); g.clip(poly(ARCH)); g.drawImage(grain, 0, 0, W, H); g.restore()
+  g.lineJoin = 'round'; for (const p of PATH) { g.strokeStyle = '#1b1614'; g.lineWidth = 6; g.stroke(p); g.strokeStyle = '#6d625a'; g.lineWidth = 1.1; g.stroke(p) } g.strokeStyle = '#1b1614'; g.lineWidth = 9; g.stroke(poly(ARCH))
+  cracks.forEach((c, i) => { if (!c.length) return; g.save(); g.clip(PATH[i]); for (const l of c) { for (const [col, w, o] of [['#fff', 2.6, 0], ['#1b1614', 1.3, .8]]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); l.forEach((p, k) => g[k ? 'lineTo' : 'moveTo'](p[0] + o, p[1] + o)); g.stroke() } } g.restore() })
+  const hot = sel >= 0 && phase === 'order' ? ADJ[sel] : null
+  LAND.forEach((l, i) => { const s = st.L[i], c = CELL[i].c; if (hot && !hot.includes(i) && i !== sel) { g.fillStyle = 'rgba(15,10,10,.45)'; g.fill(PATH[i]) } if (i === sel) { g.strokeStyle = '#fff'; g.lineWidth = 3.500; g.stroke(PATH[i]) }
+    g.save(); g.translate(c[0] - (s.o < 0 ? 10 : 11), c[1]); g.scale(.92, .92); g.strokeStyle = g.fillStyle = 'rgba(27,18,16,.86)'; g.lineWidth = 2; g.lineCap = 'round'; g.stroke(EMB[i]); g.globalAlpha = .16; g.fill(EMB[i]); g.restore()
+    g.font = '24px Kurale,Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#17100e'; g.fillText(s.n, c[0] + 12, c[1] + 3); if (s.o >= 0) { g.save(); g.translate(c[0] + 12, c[1] + 13); g.beginPath(); SIGN[s.o](g, 5.500); g.fill(); g.restore() } })
+  if (phase === 'order') { for (const o of orders[0]) arrow(o.from, o.to, HOUSE[0].c[1]); if (drag && drag.from >= 0) { const A = CELL[drag.from].c; g.strokeStyle = '#fff'; g.lineWidth = 4; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(...A); g.lineTo(drag.x, drag.y); g.stroke(); g.setLineDash([]) } }
+  if (anim?.arrows) for (const o of anim.arrows) if (o.k > 0) arrow(o.from, o.to, HOUSE[o.h].c[1], Math.min(1, o.k))
+  if (flash) { g.save(); g.globalAlpha = flash.l; g.strokeStyle = '#fff'; g.lineWidth = 8 * flash.l + 2; g.stroke(PATH[flash.x]); g.fillStyle = '#fff'; g.globalAlpha = flash.l * .5; g.fill(PATH[flash.x]); g.restore() }
+  for (const s of shards) { g.save(); g.translate(s.x, s.y); g.rotate(s.a); g.globalAlpha = Math.min(1, s.l); g.fillStyle = s.c; g.strokeStyle = '#1b1614'; g.beginPath(); g.moveTo(-s.s, s.s * .6); g.lineTo(s.s, s.s * .3); g.lineTo(0, -s.s); g.closePath(); g.fill(); g.stroke(); g.restore() }
+}
+function head() { $('h').innerHTML = `<h2>${phase === 'menu' ? '' : 'Коло ' + Math.min(ROUNDS, G.r - (phase === 'news')) + ' із ' + ROUNDS}</h2>` + HOUSE.map((h, i) => `<span class="hs ${i ? '' : 'me'}" title="${h.n}">${badge(i)}${count(anim?.g || G, i)}</span>`).join('') }
+const who = h => badge(h) + ' ' + HOUSE[h].n, partner = p => p.a ? p.a : p.b, desc = p => p.t === 'peace' ? 'мир на це коло' : 'разом на ' + ACC[p.x]
+const mine = () => pacts.filter(p => !p.a || !p.b)
+const panel = (h, end) => { $('p').innerHTML = h; $('p').className = end ? 'end' : ''; $('p').scrollTop = 0 }
+// ---------- Talk
+function talk() { phase = 'talk'; sel = -1; anim = null; orders = [[], [], [], []]; const t = gossip(G, R, 0); pacts = t.pacts; ask = t.ask; offers = 2; if (!count(G, 0)) return ended(); talkUI(); head() }
+function talkUI(msg = '') {
+  const m = mine(); let h = ask.slice(0, 1).map(p => `<div class="ask"><span>${who(p.a)}: «${p.t === 'peace' ? 'Не чіпаймо одне одного' : 'Нападімо разом на ' + ACC[p.x]}?»</span><button class="yes" data-y>Так</button><button data-n>Ні</button></div>`).join('')
+  if (sel >= 0 && !ask.length) { const o = G.L[sel].o, bs = []; if (o > 0 && !m.some(p => partner(p) === o)) bs.push(`<button data-p="${o}">Мир із ${HOUSE[o].w}</button>`); if (o && force(G, 0, sel)) for (let b = 1; b < 4; b++) if (b !== o && force(G, b, sel) && !m.some(p => partner(p) === b)) bs.push(`<button data-j="${b}">Разом із ${HOUSE[b].w}</button>`); h += `<p><b>${LAND[sel][0]}</b>${o < 0 ? ', нічия' : o ? ', тримає ' + HOUSE[o].n : ', ваша'}</p>` + (offers && bs.length ? `<div class="row">${bs.slice(0, 3).join('')}</div>` : `<p class="mut">${offers ? 'Тут домовлятися немає з ким.' : 'Більше пропозицій у цьому колі немає.'}</p>`) }
+  else if (!ask.length) h += `<p class="mut">${msg || (offers ? 'Торкніться чужої чи нічиєї землі, щоб щось запропонувати.' : 'Пора віддавати накази.')}</p>`
+  if (msg && sel >= 0) h += `<p class="mut">${msg}</p>`
+  h += m.map(p => `<p>Слово: ${who(partner(p))}, ${desc(p)}</p>`).join('') + (ask.length ? '' : '<button class="go" data-go>До таємних наказів</button>'); panel(h)
+}
+const offer = p => { offers--; const b = p.b, yes = agrees(G, b, p, pacts, R); if (yes) pacts.push(p); sel = -1; talkUI(`${HOUSE[b].n}: «${yes ? ['Гаразд. Даю слово.', 'Домовилися.', 'Хай так.'][R() * 3 | 0] : G.trust[b][0] < .4 ? 'Після того, що було? Ні.' : count(G, 0) > 5 ? 'Ви й так завеликі. Ні.' : 'Не цього разу.'}»`) }
+$('p').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if ('y' in d) { const p = ask.shift(); if (!pacts.some(q => q === p)) pacts.push(p); ask = ask.filter(q => q.a !== p.a); talkUI() } else if ('n' in d) { ask.shift(); talkUI() } else if (d.p) offer({ t: 'peace', a: 0, b: +d.p }); else if (d.j) offer({ t: 'joint', a: 0, b: +d.j, x: sel }); else if ('go' in d) { phase = 'order'; sel = -1; orderUI() } else if ('seal' in d) reveal(); else if ('next' in d) G.r > ROUNDS || !count(G, 0) ? ended() : talk(); else if ('undo' in d) { orders[0].pop(); sel = -1; orderUI() } }
+// ---------- Orders
+function orderUI(msg) {
+  const os = orders[0], bad = mine().filter(p => p.t === 'peace' && breaks(G, p, 0, os)), wait = mine().filter(p => p.t === 'joint' && breaks(G, p, 0, os)); let h = `<p>${msg || (os.length ? `Наказів: ${os.length} із ${MAXO}.` : 'Тягніть стрілку зі своєї землі на сусідню. Один воїн лишається вдома.')}</p>`
+  h += bad.map(p => `<p class="lie">Це зрадить ${HOUSE[partner(p)].a}. Ніхто ще не знає.</p>`).join('') + wait.map(p => `<p class="${os.length ? 'lie' : ''}">Обіцяли: ${HOUSE[partner(p)].n}, ${desc(p)}.${os.some(o => o.to === p.x) ? ' А б’єте в спину.' : ''}</p>`).join('')
+  h += `<div class="row">${os.length ? '<button data-undo style="flex:0 0 auto">Скасувати</button>' : ''}<button class="go" data-seal style="flex:1;text-align:center">${os.length ? 'Запечатати' : 'Стояти на місці'}</button></div>`; panel(h)
+}
+const hit = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / K, y = (e.clientY - r.top) / K; let i = -1; PATH.forEach((p, k) => { if (g.isPointInPath(p, x * 1, y * 1)) i = k }); return { x, y, i } }
+const at = e => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); const h = hit(e); g.restore(); return h }
+function add(f, t) { const os = orders[0], i = os.findIndex(o => o.from === f); if (i >= 0) os.splice(i, 1); if (os.length >= MAXO) return orderUI('Лише три накази за коло. Скасуйте один.'); os.push({ from: f, to: t }); sel = -1; const n = os.filter(o => o.to === t).reduce((s, o) => s + G.L[o.from].n - 1, 0); orderUI(G.L[t].o === 0 ? `Підкріплення: ${LAND[t][0]}, ${n}.` : `На ${ACC[t]}: ${n} проти ${G.L[t].n}. Треба більше, ніж там.`) }
+cv.onpointerdown = e => { const h = at(e); if (phase === 'talk' && !ask.length) { sel = h.i; talkUI(); return } if (phase !== 'order') return; cv.setPointerCapture(e.pointerId); if (sel >= 0 && ADJ[sel].includes(h.i)) { add(sel, h.i); return } if (h.i >= 0 && G.L[h.i].o === 0) { if (G.L[h.i].n < 2) return orderUI('Тут лише один воїн, він лишається вдома.'); sel = h.i; drag = { from: h.i, x: h.x, y: h.y } } else sel = -1 }
+cv.onpointermove = e => { if (drag) { const h = at(e); drag.x = h.x; drag.y = h.y } }
+cv.onpointerup = e => { if (!drag) return; const f = drag.from, h = at(e); drag = null; if (h.i !== f && ADJ[f].includes(h.i)) add(f, h.i); else if (h.i !== f) sel = -1 }; cv.onpointercancel = () => { drag = null }
+// ---------- Everything opens at once
+const wait = ms => new Promise(r => setTimeout(r, still ? ms * .5 : ms))
+let ac; const bell = (f, d, v, t = 'sine') => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const n = ac.currentTime; for (const [k, a] of t === 'sine' ? [[1, 1], [2.76, .4], [5.4, .2]] : [[1, 1]]) { const o = ac.createOscillator(), q = ac.createGain(); o.type = t; o.frequency.value = f * k; q.gain.setValueAtTime(v * a, n); q.gain.exponentialRampToValueAtTime(.0001, n + d / k ** .5); o.connect(q).connect(ac.destination); o.start(); o.stop(n + d) } } catch {} }
+async function reveal() {
+  const me = ++run; phase = 'reveal'; sel = -1; for (let h = 1; h < 4; h++) orders[h] = command(G, h, pacts, R); const r = resolve(G, pacts, orders), all = orders.flatMap((os, h) => os.map(o => ({ ...o, h, k: 0 }))); anim = { g: structuredClone(G), arrows: all }; panel('<p style="font:400 26px/1.1 var(--big)">Печатки зламано!</p><p class="mut">Усі накази відкриваються разом.</p>'); bell(220, 2, .2)
+  await wait(1300); if (me !== run) return; const news = []
+  for (const l of r.lies) { const x = l.p.t === 'joint' ? l.p.x : orders[l.by].map(o => o.to).find(t => G.L[t].o === l.to) ?? best(G, l.to); if (x != null) crack(x); bell(1900, .5, .12, 'triangle'); bell(2600, .3, .08, 'square'); navigator.vibrate?.(60); const t = l.by ? `${HOUSE[l.by].n} порушує слово, дане ${HOUSE[l.to].to}` : `Ви порушили слово, дане ${HOUSE[l.to].to}`; news.push(`<p class="lie">${badge(l.by)} ${t}.</p>`); panel(`<p style="font:400 26px/1.1 var(--big)">Зрада!</p><p class="lie">${t}: ${desc(l.p)}.</p>`); await wait(1500); if (me !== run) return }
+  for (const f of r.log) { flash = { x: f.x, l: 1 }; anim.g.L[f.x] = { ...r.G.L[f.x] }; anim.arrows = anim.arrows.filter(a => a.to !== f.x); head(); bell(f.win === -2 ? 150 : 392, .7, .12); await wait(f.win === 0 || f.was === 0 ? 750 : 420); if (me !== run) return }
+  const got = r.log.filter(f => f.win === 0).map(f => ACC[f.x]), lost = r.log.filter(f => f.was === 0 && f.win > 0).map(f => ACC[f.x]), fail = r.log.filter(f => f.win === -2 && f.by.includes(0)).map(f => ACC[f.x]); const kept = r.kept.filter(p => !p.a || !p.b), secret = r.kept.filter(p => p.a && p.b)
+  let h = ''; if (got.length) h += `<p>Ви взяли: ${got.join(', ')}.</p>`; if (lost.length) h += `<p>Втратили: ${lost.join(', ')}.</p>`; if (fail.length) h += `<p>Не вистачило сил на ${fail.join(', ')}.</p>`; h += news.join('') + kept.map(p => `<p>${who(partner(p))} дотримує слова. Вам обом +1.</p>`).join('') + (secret.length ? `<p class="mut">Таємно домовилися: ${secret.map(p => HOUSE[p.a].n + ' і ' + HOUSE[p.b].n).join('; ')}.</p>` : ''); if (!h) h = '<p>Тихе коло. Усі стояли на місці.</p>'
+  G = r.G; anim = null; phase = 'news'; head(); panel(`<button class="go" data-next>${G.r > ROUNDS || !count(G, 0) ? 'Підсумок' : 'Далі: нарощено по воїну'}</button>` + h)
+}
+function ended() { phase = 'end'; const c = [0, 1, 2, 3].map(h => count(G, h)), top = Math.max(...c), win = c[0] === top, o = [0, 1, 2, 3].sort((a, b) => c[b] - c[a]); show(`<h1>${win ? c.filter(v => v === top).length > 1 ? 'Нічия вгорі' : 'Вікно ваше' : c[0] ? 'Не цього разу' : 'Вас розбито'}</h1>${o.map(h => `<p>${badge(h)} <b>${HOUSE[h].n}</b>: земель ${c[h]}, зрад ${G.lies[h]}</p>`).join('')}<p>${G.lies[0] ? 'Тріщини на склі лишаються: їх бачать усі.' : 'Ви жодного разу не порушили слова.'}</p><button class="go" id="n">Ще партію</button>`) }
+const show = h => { $('d').innerHTML = h; if (!$('d').open) $('d').showModal(); $('n').onclick = begin }; $('d').oncancel = e => e.preventDefault()
+function begin() { run++; $('d').close(); G = newGame([0, 1, 2, 3].map(v => [R(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1])); cracks = LAND.map(() => []); shards = []; talk() }
+const ro = new ResizeObserver(() => { const w = $('w').clientWidth; K = w / W; dpr = Math.min(2, devicePixelRatio || 1); cv.width = w * dpr; cv.height = w * H / W * dpr }); ro.observe($('w'))
+G = newGame(); G.L.forEach((l, i) => { if (l.o < 0 && i % 3) l.o = i % 4 }); head()
+show('<h1>Змова</h1><p>Чотири доми ділять одне вікно. За шість кіл візьміть найбільше земель.</p><p><b>1.</b> Домовтеся: мир або спільний напад.<br><b>2.</b> Таємно віддайте до трьох наказів.<br><b>3.</b> Усі накази відкриються разом.</p><p>Тримати слово вигідно: обом по воїну. Зраджувати теж буває вигідно, але вам менше віритимуть.</p><button class="go" id="n">Скласти вікно</button>')
+let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; T += dt; if (anim?.arrows) for (const a of anim.arrows) a.k += dt * 1.6; if (flash && (flash.l -= dt * 1.8) <= 0) flash = null; for (const s of shards) { s.vy += 190 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.a += s.w * dt; s.l -= dt } shards = shards.filter(s => s.l > 0); draw() })(last)
+}
+</script></body></html>
