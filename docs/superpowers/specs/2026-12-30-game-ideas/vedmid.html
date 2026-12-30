@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Ведмідь на велосипеді</title>
+<meta name="claude:search" content="A playable draft of a physics game: a bear rides a bicycle over hills with honey and a cake on the rack. The player presses the left and right pedals in turn and keeps the balance, alone or with computer friends who each have one paw. Drawn like an old printed matchbox label in yellow, red and teal. Side-scrolling balance bike game, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Fira+Sans+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--sun:#f6bf2f;--red:#dc3a26;--teal:#13706d;--ink:#22211f;--paper:#fff3d3;--big:'Dela Gothic One','Arial Black',sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:light;background:var(--sun);color:var(--ink);font:500 17px/1.35 'Fira Sans Condensed','Arial Narrow',sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto;user-select:none;-webkit-user-select:none;touch-action:none}
+main{position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}button:focus-visible,.lean:focus-visible{outline:4px solid var(--sun);outline-offset:-6px}
+.hud{position:absolute;inset:12px 12px auto;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.way{height:16px;background:var(--paper);border:3px solid var(--ink);position:relative}.way i{position:absolute;inset:0 auto 0 0;background:var(--red);width:0}
+.way b{position:absolute;right:0;top:20px;font-size:15px;font-weight:700}.way em{position:absolute;left:0;top:20px;font-style:normal;font-weight:700;font-size:15px}
+#mute{width:44px;height:44px;background:var(--paper);border:3px solid var(--ink);display:grid;place-items:center}#mute svg{width:22px}#mute.off path+path{display:none}
+#say{position:absolute;left:0;right:0;top:78px;text-align:center;font:400 25px/1.1 var(--big);color:var(--paper);pointer-events:none}#say span{background:var(--red);padding:8px 14px 10px;display:inline-block;transform:rotate(-2deg);max-width:92%}#say:empty{display:none}
+.pads{background:var(--ink);color:var(--paper);display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:10px;padding:10px 12px 14px;justify-self:center;width:100%;z-index:2}
+.pads>div{max-width:none}.pad{height:112px;background:var(--teal);display:grid;place-items:center;align-content:center;gap:5px;font-weight:700;font-size:15px;position:relative;box-shadow:inset 0 0 0 3px var(--paper),0 6px 0 #0a4744}
+.pad svg{width:44px;fill:var(--paper)}.pad.go{background:var(--sun);color:var(--ink)}.pad.go svg{fill:var(--ink)}.pad.on{transform:translateY(5px);box-shadow:inset 0 0 0 3px var(--paper),0 1px 0 #0a4744}.pad.no{background:var(--red);color:var(--paper)}.pad.no svg{fill:var(--paper)}
+.lean{height:112px;position:relative;box-shadow:inset 0 0 0 3px var(--paper);background:repeating-linear-gradient(90deg,transparent 0 11px,#fff3d322 11px 13px);font-weight:700;font-size:15px;cursor:grab;touch-action:none}
+.lean i{position:absolute;top:14px;left:50%;width:58px;height:58px;margin-left:-29px;border-radius:50%;background:var(--red);box-shadow:inset 0 0 0 4px var(--paper)}
+.lean u{position:absolute;top:8px;bottom:36px;left:50%;width:3px;margin-left:-1.5px;background:var(--paper);opacity:.5}
+.lean span{position:absolute;bottom:9px;left:12px}.lean span+span{left:auto;right:12px}
+.bot{opacity:.62}.who{position:absolute;top:-24px;left:0;background:var(--paper);color:var(--ink);font-size:14px;font-weight:700;padding:2px 8px;white-space:nowrap}.me .who{background:var(--red);color:var(--paper)}.wrap{position:relative;display:grid}
+dialog{position:fixed;inset:0;margin:auto;border:0;padding:0;background:none;color:inherit;width:min(400px,calc(100% - 28px));max-height:calc(100% - 24px);overflow:auto}
+dialog::backdrop{background:#22211f55}
+.card{background:var(--paper);border:4px solid var(--ink);box-shadow:inset 0 0 0 5px var(--paper),inset 0 0 0 8px var(--red);padding:26px 24px 24px;display:grid;gap:14px}
+h1,h2{font:400 38px/1.02 var(--big);margin:0;text-wrap:balance}h2{font-size:34px}p{margin:0}
+.go1,.go2{min-height:58px;padding:10px 16px;font-weight:700;font-size:19px;text-align:start;background:var(--red);color:var(--paper)}.go2{background:var(--teal)}.go1 small,.go2 small{display:block;font-size:15px;font-weight:500}
+ul{list-style:none;margin:0;padding:0;border-top:3px solid var(--ink)}li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--ink)}li b{text-align:end}
+.note{font-size:14px}
+@media(min-width:760px){.pads{grid-template-columns:150px 150px 330px;justify-content:center}}
+@media(max-height:560px){.pad,.lean{height:84px}.lean i{width:40px;height:40px;margin-left:-20px;top:10px}}
+</style></head><body>
+<main><canvas id="c" aria-label="Ведмідь їде на велосипеді"></canvas>
+<div class="hud"><div class="way"><i id="bar"></i><em id="m">0 м</em><b id="load"></b></div><button id="mute" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button></div>
+<div id="say" aria-live="polite"></div></main>
+<div class="pads"><div class="wrap" id="wl"><span class="who"></span><button class="pad" id="pl"><svg viewBox="0 0 40 36"><ellipse cx="7" cy="14" rx="4.500" ry="6"/><ellipse cx="15.500" cy="7" rx="4.500" ry="6.500"/><ellipse cx="25" cy="7" rx="4.500" ry="6.500"/><ellipse cx="33.500" cy="14" rx="4.500" ry="6"/><path d="M20 15c7 0 13 8 12 14-1 7-8 6-12 5-4 1-11 2-12-5-1-6 5-14 12-14z"/></svg>Ліва</button></div>
+<div class="wrap" id="wr"><span class="who"></span><button class="pad" id="pr"><svg viewBox="0 0 40 36"><ellipse cx="7" cy="14" rx="4.500" ry="6"/><ellipse cx="15.500" cy="7" rx="4.500" ry="6.500"/><ellipse cx="25" cy="7" rx="4.500" ry="6.500"/><ellipse cx="33.500" cy="14" rx="4.500" ry="6"/><path d="M20 15c7 0 13 8 12 14-1 7-8 6-12 5-4 1-11 2-12-5-1-6 5-14 12-14z"/></svg>Права</button></div>
+<div class="wrap" id="wb"><span class="who"></span><div class="lean" id="ln" tabindex="0" role="slider" aria-label="Рівновага" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><u></u><i id="kn"></i><span>Назад</span><span>Вперед</span></div></div></div>
+<dialog id="start"><div class="card"><h1>Ведмідь на велосипеді</h1><p>Довезіть мед, вулик і торт на ярмарок. Педаль тисніть, коли вона <b>жовта</b>. Повзунком нахиляйте ведмедя, щоб не перекинувся.</p>
+<button class="go1" data-mode="all">Керувати всім<small>Самому або удвох на одному телефоні</small></button><button class="go2" data-mode="one">Одна лапа, решта в друзів<small>Друзів грає комп’ютер, ролі міняються</small></button><p class="note">Чернетка. На комп’ютері: A і D – педалі, ← і → – рівновага.</p></div></dialog>
+<dialog id="end"><div class="card"><h2 id="et"></h2><p id="ep"></p><ul id="es"></ul><button class="go1" id="again"></button><button class="go2" id="anew">Спочатку</button></div></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.20.0/matter.min.js"></script>
+<script>
+{
+// Physics of the ride. No drawing here, so it can be run without a browser.
+let PUSH = 1.25, LEAN = 2.2, WHEELIE = 1
+const FIN = 13200, WR = 34, G = 7
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+const span = (a, b, f, x) => smooth(a, a + f, x) * (1 - smooth(b - f, b, x))
+// Height of the road; up is negative.
+function road(x) {
+  let y = 0
+  y -= 17 * span(700, 3400, 500, x) * (1 - Math.cos((x - 700) / 105))
+  y -= 3.2 * span(3400, 5000, 150, x) * Math.sin(x / 9.5) + 14 * span(3400, 5000, 300, x) * (1 - Math.cos((x - 3400) / 130))
+  y -= 78 * Math.sin(Math.PI * smooth(5150, 6250, x))
+  y -= 46 * span(6500, 9100, 600, x) * (1 - Math.cos((x - 6500) / 118))
+  y -= 50 * span(10100, 12400, 500, x) * (1 - Math.cos((x - 10100) / 112)) + 1 * span(10100, 12400, 200, x) * Math.sin(x / 14)
+  return y
+}
+function makeRide(M, startX = 260, load = ['hive', 'pot', 'cake']) {
+  const { Engine, Bodies, Body, Composite, Constraint, Vertices } = M
+  const engine = Engine.create({ positionIterations: 10, velocityIterations: 8, constraintIterations: 6 })
+  const W = engine.world, ground = []
+  for (let x = -400; x < FIN + 1400; x += 20) {
+    const a = road(x), b = road(x + 20), len = Math.hypot(20, b - a), an = Math.atan2(b - a, 20)
+    ground.push(Bodies.rectangle(x + 10 - Math.sin(an) * 20, (a + b) / 2 + Math.cos(an) * 20, len + 2, 40, { isStatic: true, angle: an, friction: 1, label: 'ground', collisionFilter: { group: 0, category: 4, mask: 0xffffffff } }))
+  }
+  Composite.add(W, ground)
+  Composite.add(W, Bodies.rectangle(-60, -300, 40, 900, { isStatic: true }))
+  const y0 = Math.min(road(startX), road(startX + 130), road(startX + 65)) - WR
+  const flt = { group: -1, category: 1, mask: 0xffffffff }
+  const wheel = x => Bodies.circle(x, y0, WR, { friction: 1.4, frictionStatic: 3, density: .0011, collisionFilter: flt, restitution: .05, label: 'wheel', frictionAir: .002 }, 60)
+  const rear = wheel(startX), front = wheel(startX + 130)
+  const part = (x, y, w, h, o = {}) => Bodies.rectangle(startX + x, y0 + y, w, h, { density: .0008, friction: .9, frictionStatic: 2, ...o })
+  const head = Bodies.circle(startX + 62, y0 - 150, 24, { density: .0016, label: 'head' })
+  const frame = Body.create({ parts: [part(65, -14, 110, 14, { density: .0012 }), part(44, -88, 48, 84, { density: .0017, label: 'bear' }), head, part(-32, -52, 78, 8, { label: 'rack' }), part(-70, -78, 6, 54), part(6, -78, 6, 54)], collisionFilter: flt, friction: .9, frictionAir: .002 })
+  frame.collisionFilter = flt; frame.parts.forEach(p => { p.collisionFilter = flt })
+  const at = { x: startX, y: y0 }, fr = (wx) => Constraint.create({ bodyA: frame, pointA: { x: wx - frame.position.x, y: y0 - frame.position.y }, bodyB: wx === at.x ? rear : front, length: 0, stiffness: .5, damping: .02 })
+  Composite.add(W, [rear, front, frame, fr(startX), fr(startX + 130)])
+  const size = { hive: [56, 40], pot: [40, 34], cake: [46, 26] }
+  let top = -56
+  const cargo = load.map(k => { const [w, h] = size[k]; const b = Bodies.rectangle(startX - 32, y0 + top - h / 2, w, h, { density: .0005, friction: .95, frictionStatic: 8, restitution: 0, chamfer: { radius: 5 }, label: k }); top -= h; b.kind = k; b.lost = false; b.w = w; b.h = h; return b })
+  Composite.add(W, cargo)
+  const junk = []
+  const box = (x, y, s, kind) => { const b = kind === 'melon' ? Bodies.circle(x, road(x) - s / 2 - y, s / 2, { density: .00022, friction: .6 }) : Bodies.rectangle(x, road(x) - s / 2 - y, s, s, { density: .00016, friction: .5 }); b.kind = kind; b.s = s; junk.push(b) }
+  for (const x of [2150, 2210, 4300, 7950]) box(x, 0, 26, 'melon')
+  for (const [i, j] of [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [0, 2]]) box(9500 + i * 32 + j * 16, j * 31, 30, 'crate')
+  Composite.add(W, junk)
+  const s = { o: { x: frame.position.x - startX, y: frame.position.y - y0 }, engine, rear, front, frame, cargo, junk, crank: .5, t: 0, dead: false, done: false, good: { l: 0, r: 0 }, bad: { l: 0, r: 0 }, lean: 0, load: 0, v: 0, air: 0 }
+  M.Events.on(engine, 'collisionStart', e => {
+    for (const p of e.pairs) { const a = p.bodyA, b = p.bodyB
+      if ((a.label === 'head' && b.label === 'ground') || (b.label === 'head' && a.label === 'ground')) s.dead = true
+      for (const [j, o] of [[a, b], [b, a]]) if (j.kind && j.s && !j.hit && (o === rear || o === front || o.parent === frame)) { j.hit = 1; s.bump = (s.bump || 0) + 1; Body.setVelocity(j, { x: 5 + Math.random() * 4, y: -4 - Math.random() * 4 }) }
+      if ((a === rear || a === front || b === rear || b === front)) s.air = 0 }
+  })
+  // l and r: is the paw on the pedal; lean: -1 back, 1 forward.
+  s.step = ({ l, r, lean }) => {
+    s.t += 1 / 60; s.lean += (lean - s.lean) * .25
+    const down = Math.sin(s.crank)             // > 0: the left pedal is on its way down
+    let push = 0
+    for (const [on, d, k] of [[l, down, 'l'], [r, -down, 'r']]) if (on) { if (d > -.12) { push += PUSH * Math.max(.45, d); s.good[k]++ } else { push += PUSH * d * .7; s.bad[k]++ } }
+    const w = rear.angularVelocity
+    push = s.push = (s.push || 0) + (push - (s.push || 0)) * .3
+    if (!s.dead) {
+      rear.torque += push * Math.max(0, 1 - w / .2) - w * .12
+      frame.torque -= Math.max(0, push) * WHEELIE
+      frame.torque += s.lean * LEAN
+      frame.torque -= frame.angularVelocity * 5
+    }
+    // Pedals turn with the wheel; from a standstill a push always starts them.
+    s.crank += Math.max(-.02, w) * .62 + (push > 0 ? .022 : 0)
+    // A rope holds the cargo to the rack a little; it does not save it from a bad fall.
+    for (const c of cargo) if (!c.lost) { const a = frame.angle, f = c.mass * .0018; c.force.x -= Math.sin(a) * f; c.force.y += Math.cos(a) * f }
+    // What the bike has hit flies off and no longer blocks the road.
+    for (const b of junk) if (b.hit && ++b.hit === 12) for (const p of b.parts) p.collisionFilter = { group: 0, category: 2, mask: 4 }
+    Engine.update(engine, 1000 / 60)
+    s.v = frame.velocity.x
+    for (const c of cargo) if (!c.lost && (c.position.y > road(c.position.x) - 26 || Math.abs(c.position.x - frame.position.x) > 230)) { c.lost = true; s.justLost = c }
+    if (Math.abs(((frame.angle + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) > 1.75) s.dead = true
+    if (frame.position.x > FIN) s.done = true
+  }
+  return s
+}
+// A friend played by the computer. skill 0..1
+function botPaw(k, skill = .7) { let nap = 0, on = false, wait = 0
+  return s => { const d = Math.sin(s.crank) * (k === 'l' ? 1 : -1); if (nap > 0) { nap--; return false } if (Math.random() < .0022 * (1 - skill)) nap = 40; const want = d > .05 && s.v < 4.6; if (want !== on && ++wait > 3 + (1 - skill) * 8) { on = want; wait = 0 } return on } }
+function botLean(skill = .7) { let noise = 0; return s => { noise += (Math.random() - .5) * .12 * (1 - skill); noise *= .97; const x = s.frame.position.x, slope = Math.atan2(road(x + 90) - road(x - 60), 150); return Math.max(-1, Math.min(1, (slope * .7 - s.frame.angle) * 3 - s.frame.angularVelocity * 22 + noise)) } }
+
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d')
+const P = { sun: '#f6bf2f', red: '#dc3a26', teal: '#13706d', ink: '#22211f', paper: '#fff3d3', bear: '#5b301c', dark: '#3c1f13', pink: '#f2a48f', org: '#ee8434' }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
+let W = 0, H = 0, z = 1, dpr = 1, ride, mode = 'all', role = 'l', running = false, clock = 0, trips = 0, sum, bots = {}, camY = 0, shake = 0, dust = [], pop = null, hat = null, roleT = 0, sayT = 0, deadT = 0, t0 = 0
+const inp = { l: false, r: false, lean: 0 }, act = { l: false, r: false, lean: 0 }, keys = {}
+function size() { const r = cv.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; z = Math.max(.62, Math.min(1.15, Math.min(W / 520, H / 430))) }
+const ro = new ResizeObserver(size); ro.observe(cv)
+// Print texture: ink that did not take, and halftone dots.
+const tile = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d')); return g.createPattern(c, 'repeat') }
+const grain = tile(220, c => { for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(255,243,211,${Math.random() * .55})`; const s = Math.random() * 1.7; c.fillRect(Math.random() * 220, Math.random() * 220, s, s) } for (let i = 0; i < 260; i++) { c.fillStyle = 'rgba(34,33,31,.16)'; c.fillRect(Math.random() * 220, Math.random() * 220, 1.3, 1.3) } })
+const dots = col => tile(9, c => { c.fillStyle = col; for (const [x, y] of [[2.2, 2.2], [6.700, 6.700]]) { c.beginPath(); c.arc(x, y, 1.55, 0, 7); c.fill() } })
+const dotInk = dots('rgba(34,33,31,.3)'), dotRed = dots('rgba(220,58,38,.75)')
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('')
+const path = (pts, close) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath() }
+// Colour first, a little off; then the black line, as in a cheap two-pass print.
+function shape(d, fill, line = 3, off = 2) { const p = new Path2D(d); g.save(); g.translate(off, off * .8); g.fillStyle = fill; g.fill(p); g.restore(); if (line) { g.lineWidth = line; g.strokeStyle = P.ink; g.lineJoin = g.lineCap = 'round'; g.stroke(p) } }
+const line = (pts, c, w) => { path(pts); g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.stroke() }
+const ball = (x, y, r, c, l = 3) => shape(`M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`, c, l)
+const hash = n => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s) }
+
+function sky(cx) {
+  const p = Math.min(1, cx / FIN), top = p < .5 ? mix('#f6bf2f', '#9fd2bf', smooth(.25, .5, p)) : mix('#9fd2bf', '#f08a63', smooth(.6, .9, p))
+  g.fillStyle = top; g.fillRect(0, 0, W, H)
+  const sx = W * .72, sy = H * .27, R = Math.min(W, H) * .17, turn = calm ? 0 : clock * .05
+  g.fillStyle = P.paper; g.globalAlpha = .42
+  for (let i = 0; i < 14; i++) { const a = turn + i * Math.PI / 7; g.beginPath(); g.moveTo(sx, sy); g.arc(sx, sy, W + H, a, a + Math.PI / 14); g.fill() }
+  g.globalAlpha = 1; ball(sx, sy, R, P.red, 0); g.fillStyle = dotInk; g.beginPath(); g.arc(sx + 2, sy + 2, R, .5, 2.6); g.fill()
+  for (let i = 0; i < 5; i++) { const x = ((i * 310 - cx * .06 - (calm ? 0 : clock * 6)) % 1500 + 1500) % 1500 - 200, y = 90 + hash(i) * H * .2; shape(`M${x} ${y}q4 -20 26 -16q10 -20 34 -10q22 -8 28 12q20 0 18 14Z`, P.paper, 2.5) }
+}
+function hills(cx, k, base, amp, wave, col, fn, step, dotc) {
+  const f = x => base - amp * (Math.sin(x / wave) + .45 * Math.sin(x / wave * 2.3 + 1)) 
+  g.beginPath(); g.moveTo(-5, H + 5); for (let x = -5; x <= W + 12; x += 12) g.lineTo(x, f(x + cx * k)); g.lineTo(W + 12, H + 5); g.closePath(); g.fillStyle = col; g.fill(); if (dotc) { g.fillStyle = dotc; g.fill() } g.strokeStyle = P.ink; g.lineWidth = 2.5; g.stroke()
+  for (let n = Math.floor((cx * k - 120) / step); n * step < cx * k + W + 120; n++) { const wx = n * step + hash(n + k * 9) * step * .5; fn(wx - cx * k, f(wx), n) }
+}
+function hut(x, y, n) {
+  if (hash(n * 3) < .45) { const h = 60 + hash(n) * 34; shape(`M${x - 10} ${y + 6}Q${x - 15} ${y - h * .5} ${x} ${y - h}Q${x + 15} ${y - h * .5} ${x + 10} ${y + 6}Z`, P.teal, 2.5); return }
+  shape(`M${x - 34} ${y + 10}V${y - 26}H${x + 34}V${y + 10}Z`, P.paper, 2.5); shape(`M${x - 44} ${y - 22}L${x - 26} ${y - 52}H${x + 26}L${x + 44} ${y - 22}Z`, P.org, 2.5)
+  shape(`M${x - 20} ${y - 18}h14v14h-14Z`, P.teal, 2, 1); shape(`M${x + 8} ${y + 9}v-27h15v27Z`, P.red, 2, 1); shape(`M${x + 10} ${y - 52}v-12h9v12Z`, P.red, 2, 1)
+}
+function flower(x, y, n) {
+  const h = 50 + hash(n) * 40, w = calm ? 0 : Math.sin(clock * 2 + n) * 3
+  line([[x, y + 20], [x + w * .5, y - h * .5], [x + w, y - h]], P.ink, 6); line([[x, y + 20], [x + w * .5, y - h * .5], [x + w, y - h]], P.teal, 3)
+  shape(`M${x} ${y - h * .35}q14 -16 26 -4q-10 14 -26 4Z`, P.teal, 2, 1)
+  let d = ''; for (let i = 0; i < 11; i++) { const a = i * .571, c = Math.cos(a), s = Math.sin(a), X = x + w, Y = y - h; d += `M${X + c * 7 - s * 5} ${Y + s * 7 + c * 5}L${X + c * 20} ${Y + s * 20}L${X + c * 7 + s * 5} ${Y + s * 7 - c * 5}Z` } shape(d, P.sun, 2, 1); ball(x + w, y - h, 9, P.bear, 2)
+}
+function ground(x0, x1) {
+  const pts = []; for (let x = Math.floor(x0 / 10) * 10; x <= x1 + 10; x += 10) pts.push([x, road(x)])
+  const A = 5240, B = 6160
+  const fill = (a, b, col, dot) => { const q = pts.filter(p => p[0] >= a && p[0] <= b); if (q.length < 2) return; path([...q, [q.at(-1)[0], 900], [q[0][0], 900]], true); g.fillStyle = col; g.fill(); if (dot) { g.fillStyle = dot; g.fill() } }
+  fill(-1e4, A, P.org, dotRed); fill(B, 1e5, P.org, dotRed)
+  if (x1 > A && x0 < B) {
+    g.fillStyle = P.teal; g.fillRect(A, 34, B - A, 900)
+    for (let i = 0; i < 26; i++) { const x = A + 20 + (i * 137 % (B - A - 70)), y = 52 + i * 11, s = calm ? 0 : Math.sin(clock * 1.5 + i) * 8; line([[x + s, y], [x + 14 + s, y - 4], [x + 30 + s, y], [x + 46 + s, y - 4]], P.paper, 2.500) }
+    for (let x = A + 60; x < B; x += 160) { shape(`M${x - 13} ${road(x) + 6}h26l8 ${110 - road(x)}h-42Z`, P.red, 3); }
+    for (let x = A; x < B; x += 16) line([[x, road(x) + 7], [x, road(x) + 24]], P.ink, 3)
+    line(pts.filter(p => p[0] >= A - 10 && p[0] <= B + 10).map(([x, y]) => [x, y + 25]), P.ink, 5)
+    for (const o of [A, B]) line([[o, road(o)], [o, 900]], P.ink, 4)
+  }
+  g.save(); g.translate(2, 4); line(pts, P.paper, 13); g.restore(); line(pts, P.ink, 4)
+  for (let n = Math.floor(x0 / 34); n * 34 < x1; n++) { const x = n * 34 + hash(n) * 20; if (x > A - 20 && x < B) continue; if (x > 3400 && x < 5000) { const y = road(x); shape(`M${x - 11} ${y + 9}q11 -10 22 0q-11 9 -22 0Z`, P.paper, 2, 1) } else if (hash(n + 5) > .5) { const y = road(x); line([[x, y], [x - 4, y - 11]], P.ink, 2.500); line([[x, y], [x + 5, y - 13]], P.ink, 2.500) } }
+  for (let m = Math.max(1, Math.ceil(x0 / 2000)); m * 2000 < x1 && m * 2000 < FIN; m++) { const x = m * 2000, y = road(x) - 4; line([[x, y], [x, y - 74]], P.ink, 6); shape(`M${x - 30} ${y - 104}h52l14 15l-14 15h-52Z`, P.paper, 3); g.fillStyle = P.ink; g.font = "18px 'Dela Gothic One',sans-serif"; g.textAlign = 'center'; g.fillText(m * 40, x - 2, y - 82) }
+  if (x1 > FIN - 200) fair()
+}
+function fair() {
+  const y = road(FIN)
+  for (const [x, c] of [[FIN + 260, P.red], [FIN + 520, P.teal]]) { shape(`M${x - 90} ${y}V${y - 110}H${x + 90}V${y}Z`, P.paper, 4); for (let i = 0; i < 3; i++) shape(`M${x - 90 + i * 72} ${y}V${y - 110}h36V${y}Z`, c, 0); shape(`M${x - 112} ${y - 104}Q${x} ${y - 150} ${x} ${y - 214}Q${x} ${y - 150} ${x + 112} ${y - 104}Z`, c, 4); shape(`M${x} ${y - 214}v-34l34 10l-34 12`, P.sun, 3); shape(`M${x - 26} ${y}q0 -72 26 -86q26 14 26 86Z`, P.ink, 0) }
+  for (const x of [FIN - 110, FIN + 110]) { line([[x, y], [x, y - 250]], P.ink, 13); line([[x, y], [x, y - 250]], P.red, 7) }
+  shape(`M${FIN - 130} ${y - 262}h260v52h-260Z`, P.red, 4); g.fillStyle = P.paper; g.font = "30px 'Dela Gothic One',sans-serif"; g.textAlign = 'center'; g.fillText('ЯРМАРОК', FIN, y - 225)
+  for (let i = 0; i < 9; i++) shape(`M${FIN - 118 + i * 27} ${y - 206}h20l-10 22Z`, [P.sun, P.teal, P.paper][i % 3], 2, 1)
+}
+function wheelDraw(b, big) {
+  g.save(); g.translate(b.position.x, b.position.y); ball(0, 0, WR - 3, 'rgba(255,243,211,.55)', 0); g.beginPath(); g.arc(0, 0, WR - 3, 0, 7); g.strokeStyle = P.ink; g.lineWidth = 8; g.stroke(); g.beginPath(); g.arc(0, 0, WR - 8, 0, 7); g.strokeStyle = P.red; g.lineWidth = 2.5; g.stroke()
+  g.rotate(b.angle); for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); line([[0, 0], [WR - 9, 0]], P.ink, 1.8) } ball(0, 0, 5, P.sun, 2.500); shape(`M${WR - 20} -4h9v8h-9Z`, P.sun, 1.5, 0); g.restore()
+}
+// Two-bone limb: from a to b, bending to the side of k.
+function limb(ax, ay, bx, by, l1, l2, k) { const dx = bx - ax, dy = by - ay, d = Math.min(l1 + l2 - .5, Math.hypot(dx, dy)), a = Math.atan2(dy, dx), c = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))); return [ax + Math.cos(a + k * c) * l1, ay + Math.sin(a + k * c) * l1] }
+function leg(ph, col) { const px = 62 + Math.cos(ph) * 17, py = 0 + Math.sin(ph) * 17, k = limb(42, -50, px, py - 9, 35, 33, -1); line([[42, -50], k, [px - 2, py - 11]], P.ink, 23); line([[42, -50], k, [px - 2, py - 11]], col, 17); shape(`M${px - 13} ${py - 3}q-2 -13 11 -13q18 0 20 13Z`, col, 3, 1); return [px, py] }
+function bear() {
+  const s = ride, f = s.frame, up = s.dead && !s.done
+  g.save(); g.translate(f.position.x, f.position.y); g.rotate(f.angle); g.translate(-s.o.x, -s.o.y)
+  const L = s.crank - Math.PI / 2, R = L + Math.PI, ln = s.lean
+  leg(R, P.dark)
+  // Rack and basket
+  line([[0, 0], [-30, -48]], P.ink, 6); line([[30, -48], [-74, -48]], P.ink, 7); line([[-70, -48], [-73, -104]], P.ink, 5); line([[6, -48], [9, -104]], P.ink, 5)
+  // Frame
+  const bike = [[0, 0], [62, 0], [104, -46], [36, -42], [0, 0]]; for (const [c, w] of [[P.ink, 13], [P.red, 7]]) { line(bike, c, w); line([[62, 0], [32, -52]], c, w); line([[130, 0], [101, -62]], c, w) }
+  line([[101, -62], [97, -74], [112, -80]], P.ink, 7); shape('M16 -56q18 -9 34 0q-14 9 -34 0Z', P.ink, 0); ball(118, -60, 8, P.sun, 3)
+  ball(62, 0, 11, P.sun, 3); line([[62, 0], [62 + Math.cos(L) * 17, Math.sin(L) * 17]], P.ink, 5)
+  const tx = 56 + ln * 15, ty = -118 + Math.abs(ln) * 4, bob = calm ? 0 : Math.sin(s.crank * 2) * 1.6, hy = ty - 32 + bob, hx = tx + 8 + ln * 7
+  // Far arm
+  let e = limb(tx + 4, ty + 10, 110, -78, 34, 32, 1); line([[tx + 4, ty + 10], e, [110, -78]], P.ink, 17); line([[tx + 4, ty + 10], e, [110, -78]], P.dark, 11)
+  // Body with a waistcoat
+  shape(`M22 -44Q2 -74 ${tx - 28} ${ty + 6}Q${tx - 14} ${ty - 18} ${tx + 12} ${ty - 8}Q${tx + 34} ${ty + 18} 70 -52Q48 -34 22 -44Z`, P.bear)
+  shape(`M18 -52Q6 -78 ${tx - 26} ${ty + 8}L${tx + 2} ${ty - 2}Q${tx + 10} -84 54 -44Q34 -38 18 -52Z`, P.red, 2.500); g.fillStyle = dotInk; g.fill(new Path2D(`M18 -52Q6 -78 ${tx - 26} ${ty + 8}L${tx - 12} ${ty + 4}Q0 -80 34 -42Z`)); ball(tx + 3, ty + 24, 2.800, P.sun, 1.5); ball(56, -66, 2.800, P.sun, 1.5)
+  leg(L, P.bear)
+  e = limb(tx - 4, ty + 10, 106, -76, 36, 34, 1); line([[tx - 4, ty + 10], e, [106, -76]], P.ink, 21); line([[tx - 4, ty + 10], e, [106, -76]], P.bear, 15); ball(107, -77, 9, P.bear, 3)
+  // Head
+  const fear = up ? 1 : Math.min(1, Math.max(0, Math.abs(f.angle) * 1.5 - .35 + s.air * 0)); g.save(); g.translate(hx, hy); g.rotate(-f.angle * .45 + ln * .1)
+  ball(-19, -19, 9, P.bear); ball(-19, -19, 4, P.pink, 0); ball(12, -22, 9, P.bear); ball(12, -22, 4, P.pink, 0); ball(0, 0, 27, P.bear)
+  shape('M6 -4q24 -4 30 8q0 14 -20 14q-16 -2 -10 -22Z', '#d79a63', 2.500); shape('M27 -2q9 -3 11 4q-5 7 -11 -4Z', P.ink, 0)
+  if (fear > .35) shape(`M14 11q8 -4 14 0q0 ${6 + fear * 9} -7 ${6 + fear * 9}q-7 0 -7 ${-6 - fear * 9}Z`, P.red, 2.500, 0); else line([[14, 11], [20, 14], [28, 11]], P.ink, 2.500)
+  const er = 4.500 + fear * 3; ball(3, -8, er, P.paper, 2); ball(17, -9, er, P.paper, 2); ball(4 + fear, -8, 2.2, P.ink, 0); ball(18.500 + fear, -9, 2.2, P.ink, 0); line([[-3, -17 - fear * 4], [6, -18]], P.ink, 3); line([[14, -19], [23, -17 - fear * 4]], P.ink, 3)
+  if (!hat) straw(-3, -22); g.restore(); g.restore()
+}
+function straw(x, y) { shape(`M${x - 34} ${y + 2}q34 -14 70 -2q-34 12 -70 2Z`, P.sun, 3); shape(`M${x - 17} ${y - 2}q0 -24 18 -24q20 0 20 22q-20 7 -38 2Z`, P.sun, 3); shape(`M${x - 17} ${y - 4}q18 7 38 0l-1 -7q-18 6 -36 0Z`, P.red, 2, 0) }
+const art = {
+  hive(c) { shape('M-27 20Q-32 -8 -14 -17Q0 -26 14 -17Q32 -8 27 20Z', P.sun, 3); for (const [y, w] of [[-9, 21], [1, 26], [11, 28]]) line([[-w, y], [0, y + 3], [w, y]], P.ink, 2); shape('M-6 19q0 -13 6 -13q6 0 6 13Z', P.ink, 0) },
+  pot() { shape('M-12 -17H12L10 -11Q24 0 15 17H-15Q-24 0 -10 -11Z', P.red, 3); shape('M-15 -19H15V-12H-15Z', P.paper, 2.500, 1); g.fillStyle = P.paper; g.font = "13px 'Dela Gothic One',sans-serif"; g.textAlign = 'center'; g.fillText('МЕД', 0, 9) },
+  cake() { shape('M-23 13V-1H23V13Z', P.pink, 3); shape('M-15 -1V-11H15V-1Z', P.paper, 3); shape('M-23 0q4 8 8 0q4 8 8 0q4 8 8 0q4 8 8 0q4 8 7 0q4 7 7 0V-2H-23Z', P.paper, 2, 0); line([[0, -11], [0, -21]], P.red, 4); ball(0, -25, 3, P.sun, 1.5) },
+  melon(b) { ball(0, 0, b.s / 2, P.teal, 3); for (const x of [-6, 0, 6]) line([[x, -9], [x * 1.4, 0], [x, 9]], P.paper, 1.6) },
+  crate(b) { const h = b.s / 2; shape(`M${-h} ${-h}h${b.s}v${b.s}h${-b.s}Z`, P.paper, 3); line([[-h, -h], [h, h]], P.ink, 2.500); line([[-h, h], [h, -h]], P.ink, 2.500) },
+}
+const thing = b => { g.save(); g.translate(b.position.x, b.position.y); g.rotate(b.angle); art[b.kind](b); g.restore() }
+function draw() {
+  const f = ride.frame, lead = Math.min(120, Math.max(-20, ride.v * 22)), cx = f.position.x + lead - W * .46 / z, gy = road(f.position.x + 60)
+  camY += (gy - camY) * (camY ? .06 : 1); const sh = calm ? 0 : shake * (Math.random() - .5) * 16
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); sky(cx)
+  hills(cx, .12, H * .6, 26, 120, '#ef9a4e', () => {}, 400, dotInk); hills(cx, .28, H * .69 - camY * .1, 20, 170, '#d9b13a', hut, 150); hills(cx, .5, H * .8 - camY * .2, 13, 130, '#2b8a7c', flower, 74, dotInk)
+  g.save(); g.translate(sh, sh * .7); g.translate(0, H * .8); g.scale(z, z); g.translate(-cx, -camY)
+  ground(cx - 40, cx + W / z + 60)
+  for (const b of ride.junk) thing(b)
+  bear.call(null); wheelDraw(ride.rear); wheelDraw(ride.front); for (const c of ride.cargo) thing(c)
+  const hv = ride.cargo.find(c => c.kind === 'hive'); if (hv) for (let i = 0; i < (hv.lost ? 9 : 3); i++) { const t = clock * (hv.lost ? 6 : 3) + i * 2, r = hv.lost ? 60 : 32, x = hv.position.x + Math.cos(t) * r, y = hv.position.y - 24 + Math.sin(t * 1.7) * r * .5; ball(x, y - 3, 3, P.paper, 1); ball(x, y, 3.500, P.sun, 1.6) }
+  if (hat) { g.save(); g.translate(hat.x, hat.y); g.rotate(hat.a); straw(0, 0); g.restore() }
+  for (const d of dust) { g.globalAlpha = Math.max(0, d.l); ball(d.x, d.y, d.r, d.c, 2); g.globalAlpha = 1 }
+  if (pop) { const k = Math.min(1, pop.t * 7), n = 13; g.save(); g.translate(pop.x, pop.y); g.scale(k, k); g.rotate(-.12); let d = ''; for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, r = i % 2 ? 62 : 104; d += (i ? 'L' : 'M') + Math.cos(a) * r * 1.15 + ' ' + Math.sin(a) * r } shape(d + 'Z', P.red, 4, 4); g.fillStyle = P.paper; g.font = "44px 'Dela Gothic One',sans-serif"; g.textAlign = 'center'; g.fillText(pop.s, 0, 16); g.restore() }
+  g.restore(); g.fillStyle = grain; g.fillRect(0, 0, W, H)
+}
+// Sound, made on the spot
+let ac, quiet = false; const snd = (f, t, v = .12, type = 'triangle', to) => { if (quiet || !ac) return; const o = ac.createOscillator(), a = ac.createGain(), n = ac.currentTime; o.type = type; o.frequency.setValueAtTime(f, n); if (to) o.frequency.exponentialRampToValueAtTime(to, n + t); a.gain.setValueAtTime(v, n); a.gain.exponentialRampToValueAtTime(.001, n + t); o.connect(a).connect(ac.destination); o.start(); o.stop(n + t) }
+$('mute').onclick = () => { quiet = !quiet; $('mute').classList.toggle('off', quiet) }
+const say = (t, s = 1.8) => { $('say').innerHTML = ''; const e = document.createElement('span'); e.textContent = t; $('say').append(e); sayT = s }
+const NAME = { l: 'Олена', r: 'Марко', b: 'Тарас' }, ROLE = { l: 'ліва педаль', r: 'права педаль', b: 'рівновага' }, WRAP = { l: 'wl', r: 'wr', b: 'wb' }
+function roles() { for (const k of ['l', 'r', 'b']) { const w = $(WRAP[k]), mine = mode === 'all' || role === k; w.className = 'wrap ' + (mode === 'one' ? mine ? 'me' : 'bot' : ''); const n = w.firstElementChild; n.hidden = mode === 'all'; n.textContent = mine ? 'Ви' : NAME[k] } }
+function begin(m, x = 260, load) {
+  if (m) mode = m
+  if (!load) { trips = 0; t0 = 0; sum = { l: [0, 0], r: [0, 0] }; role = 'l' }
+  ride = makeRide(Matter, x, load); hat = pop = null; dust = []; deadT = 0; roleT = 16; camY = 0; inp.l = inp.r = false; inp.lean = 0; bots = { l: botPaw('l', .55), r: botPaw('r', .55), b: botLean(.45) }; roles(); running = true; say(mode === 'one' ? 'Ви – ' + ROLE[role] : 'Рушаймо!')
+}
+function tally() { for (const k of ['l', 'r']) { sum[k][0] += ride.good[k]; sum[k][1] += ride.bad[k] } }
+function finish() {
+  running = false; tally(); const m = Math.max(0, Math.floor((ride.frame.position.x - 310) / 50)), kept = ride.cargo.filter(c => !c.lost), won = ride.done, pc = k => sum[k][0] + sum[k][1] ? Math.round(100 * sum[k][0] / (sum[k][0] + sum[k][1])) : 0
+  $('et').textContent = won ? kept.length === 3 ? 'Усе ціле!' : kept.length ? 'Доїхали!' : 'Доїхали порожні' : m + ' ' + (m % 10 === 1 && m % 100 !== 11 ? 'метр' : m % 10 > 1 && m % 10 < 5 && (m % 100 < 12 || m % 100 > 14) ? 'метри' : 'метрів') + '!'
+  const L = pc('l'), R = pc('r'), who = k => mode === 'one' ? { l: 'Олена', r: 'Марко' }[k] : null
+  $('ep').textContent = won ? 'Ведмідь кланяється, ярмарок плескає.' : Math.abs(L - R) > 12 ? (L < R ? 'Ліва' : 'Права') + ' лапа тиснула невлад. Тому й лежимо.' : 'Педалі не винні. Питання до рівноваги.'
+  const un = { hive: 'вулик', pot: 'мед', cake: 'торт' }; const rows = [['Вантаж', kept.length ? kept.map(c => un[c.kind]).join(', ') : 'розсипався'], ['Ліва педаль у такт', L + '%'], ['Права педаль у такт', R + '%'], ['Час', Math.round(t0) + ' с'], ['Падінь', trips]]
+  $('es').innerHTML = rows.map(([a, b]) => `<li>${a}<b>${b}</b></li>`).join('')
+  $('again').hidden = won; $('again').textContent = 'Встати й їхати далі'; $('end').showModal()
+}
+$('again').onclick = () => { const x = ride.frame.position.x; let best = 260, sc = 9; for (let q = Math.max(260, x - 420); q <= Math.max(260, x - 60); q += 20) { const v = Math.abs(road(q + 130) - road(q)); if (v < sc) { sc = v; best = q } } const keep = ride.cargo.filter(c => !c.lost).map(c => c.kind); $('end').close(); begin(null, best, keep) }
+$('anew').onclick = () => { $('end').close(); $('start').showModal() }
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); $('start').close(); begin(b.dataset.mode) }
+for (const d of [$('start'), $('end')]) d.oncancel = e => e.preventDefault()
+// Controls
+for (const k of ['l', 'r']) { const b = $('p' + k), set = v => e => { e.preventDefault(); if (v) try { b.setPointerCapture(e.pointerId) } catch {} inp[k] = v }; b.onpointerdown = set(true); b.onpointerup = b.onpointercancel = b.onlostpointercapture = set(false); b.oncontextmenu = e => e.preventDefault() }
+{ const n = $('ln'); let id = null; const at = e => { const r = n.getBoundingClientRect(); inp.lean = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2 - 30))) }; n.onpointerdown = e => { id = e.pointerId; try { n.setPointerCapture(id) } catch {} at(e) }; n.onpointermove = e => { if (e.pointerId === id) at(e) }; n.onpointerup = n.onpointercancel = () => { id = null; inp.lean = 0 }; n.oncontextmenu = e => e.preventDefault() }
+const KEY = { KeyA: 'l', KeyD: 'r' }; addEventListener('keydown', e => { keys[e.code] = 1; if (KEY[e.code]) inp[KEY[e.code]] = true; if (/^Arrow/.test(e.code)) { e.preventDefault(); inp.lean = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0) } }); addEventListener('keyup', e => { delete keys[e.code]; if (KEY[e.code]) inp[KEY[e.code]] = false; if (/^Arrow/.test(e.code)) inp.lean = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0) }); addEventListener('blur', () => { inp.l = inp.r = false; inp.lean = 0 })
+const puff = (x, y, n, c) => { for (let i = 0; i < n; i++) dust.push({ x, y, r: 4 + Math.random() * 8, vx: (Math.random() - .5) * 7, vy: -Math.random() * 5, l: 1, c }) }
+let wasOn = {}
+function tick() {
+  clock += 1 / 60; if (sayT > 0 && (sayT -= 1 / 60) <= 0) $('say').textContent = ''
+  for (const d of dust) { d.x += d.vx; d.y += d.vy; d.vy += .16; d.l -= .022 } dust = dust.filter(d => d.l > 0); shake *= .9; if (pop) pop.t += 1 / 60
+  if (hat) { hat.x += hat.vx; hat.y += hat.vy; hat.vy += .16; hat.a += .09; const gy = road(hat.x) - 6; if (hat.y > gy) { hat.y = gy; hat.vy *= -.35; hat.vx *= .7 } }
+  if (!running) { if (!ride || $('start').open) { demo.forEach(f => f()); if (ride.dead || ride.done || ride.frame.position.x > 4600) ride = makeRide(Matter) } return }
+  const mine = k => mode === 'all' || role === k
+  act.l = mine('l') ? inp.l : bots.l(ride); act.r = mine('r') ? inp.r : bots.r(ride); act.lean = mine('b') ? inp.lean : bots.b(ride)
+  if (ride.dead || ride.done) act.l = act.r = false
+  const wd = ride.dead, bp = ride.bump || 0; ride.step(act); if (!deadT) t0 += 1 / 60
+  for (const k of ['l', 'r']) { if (act[k] && !wasOn[k]) snd(k === 'l' ? 190 : 230, .07, .07); wasOn[k] = act[k] }
+  if ((ride.bump || 0) > bp) { snd(120, .12, .12, 'square'); shake = Math.max(shake, .4) }
+  if (ride.justLost) { const c = ride.justLost; ride.justLost = null; puff(c.position.x, road(c.position.x), 12, c.kind === 'cake' ? P.pink : P.sun); if (!ride.dead) say({ cake: 'Торт!', pot: 'Мед!', hive: 'Бджоли!' }[c.kind], 1.1); snd(300, .4, .13, 'sawtooth', 80) }
+  if (ride.dead && !wd) { trips++; const p = ride.frame.position; pop = { x: p.x + 40, y: p.y - 60, t: 0, s: 'БАХ!' }; hat = { x: p.x, y: p.y - 60, vx: 2 + ride.v * .5, vy: -6, a: 0 }; shake = 1; puff(p.x, p.y + 30, 18, P.paper); snd(160, .6, .3, 'sawtooth', 35); navigator.vibrate?.(120) }
+  if ((ride.dead || ride.done) && !deadT) { deadT = 1.500; if (ride.done) { say('Ярмарок!', 2); puff(FIN, road(FIN) - 200, 40, P.red); [392, 494, 587, 784].forEach((f, i) => setTimeout(() => snd(f, .3, .15), i * 130)) } }
+  if (deadT && (deadT -= 1 / 60) <= 0) { deadT = 0; finish() }
+  if (mode === 'one' && !deadT && (roleT -= 1 / 60) <= 0) { roleT = 16; role = { l: 'b', b: 'r', r: 'l' }[role]; inp.l = inp.r = false; inp.lean = 0; roles(); say('Міняємось! Ви – ' + ROLE[role], 2.2); snd(660, .15, .12); navigator.vibrate?.(40) }
+}
+// Behind the first screen the bear rides on its own.
+const demoBots = [botPaw('l', 1), botPaw('r', 1), botLean(1)], demo = [() => ride.step({ l: demoBots[0](ride), r: demoBots[1](ride), lean: demoBots[2](ride) })]
+function hud() {
+  const m = Math.max(0, Math.floor((ride.frame.position.x - 310) / 50)); $('bar').style.width = Math.min(100, 100 * ride.frame.position.x / FIN) + '%'; $('m').textContent = m + ' м із ' + Math.floor((FIN - 310) / 50); $('load').textContent = 'Вантаж ' + ride.cargo.filter(c => !c.lost).length + ' із 3'
+  const d = Math.sin(ride.crank); for (const [k, v] of [['l', d], ['r', -d]]) { const c = $('p' + k).classList; c.toggle('go', v > 0); c.toggle('on', !!act[k]); c.toggle('no', !!act[k] && v < -.12) }
+  const n = $('ln'); $('kn').style.transform = `translateX(${act.lean * (n.clientWidth / 2 - 34)}px)`; n.setAttribute('aria-valuenow', Math.round(act.lean * 100))
+}
+size(); ride = makeRide(Matter); roles(); $('start').showModal()
+let last = 0, acc = 0
+function loop(t) { acc += Math.min(80, t - last); last = t; let n = 0; while (acc >= 1000 / 60 && n++ < 4) { acc -= 1000 / 60; tick() } if (n > 4) acc = 0; draw(); hud(); requestAnimationFrame(loop) }
+requestAnimationFrame(t => { last = t; loop(t) })
+}
+</script></body></html>
