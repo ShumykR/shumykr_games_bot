@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Ведмідь: педалі й кермо</title>
+<meta name="claude:search" content="A small playable proof of concept: a low-poly 3D bear rides a bicycle along a winding village road, seen from behind. The player turns a bicycle crank with one finger and holds the handlebar by its grip with another, dodging hay bales, puddles and geese on the way to a fair. Flat yellow, red and teal colours. Bicycle balance game, in Ukrainian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Fira+Sans+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--sun:#f6bf2f;--red:#dc3a26;--teal:#13706d;--ink:#22211f;--paper:#fff3d3;--big:'Dela Gothic One','Arial Black',sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:light;background:var(--sun);color:var(--ink);font:500 17px/1.35 'Fira Sans Condensed','Arial Narrow',sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto;user-select:none;-webkit-user-select:none;touch-action:none}
+main{position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}button:focus-visible,.knob:focus-visible{outline:4px solid var(--sun);outline-offset:-6px}
+.hud{position:absolute;inset:12px 12px auto;font-weight:700;font-size:15px}.way{height:16px;background:var(--paper);border:3px solid var(--ink)}.way i{display:block;height:100%;background:var(--red);width:0}
+.hud p{display:flex;justify-content:space-between;margin:4px 0}
+#say{position:absolute;left:0;right:0;top:74px;text-align:center;font:400 25px/1.1 var(--big);color:var(--paper);pointer-events:none}#say span{background:var(--red);padding:8px 14px 10px;display:inline-block;transform:rotate(-2deg)}
+.pads{background:var(--ink);color:var(--paper);display:grid;grid-template-columns:1fr 1.18fr;padding:6px 8px 10px;height:196px}
+.pads svg{width:100%;height:100%;display:block;touch-action:none;cursor:grab;overflow:visible;outline-offset:-4px}.pads svg:active{cursor:grabbing}
+.pads text{font:700 13px 'Fira Sans Condensed',sans-serif;fill:var(--paper);text-anchor:middle}
+.held .grip,.held .foot{fill:var(--sun)}#hint{transition:opacity .4s}.used #hint{opacity:0}
+dialog{position:fixed;inset:0;margin:auto;border:0;padding:0;background:none;color:inherit;width:min(380px,calc(100% - 32px));max-height:calc(100% - 24px);overflow:auto}dialog::backdrop{background:#22211f40}
+.card{background:var(--paper);border:4px solid var(--ink);padding:24px;display:grid;gap:14px}h1{font:400 34px/1.05 var(--big);margin:0}.card p{margin:0}.note{font-size:14px}
+#go{min-height:58px;padding:10px 16px;font-weight:700;font-size:20px;background:var(--red);color:var(--paper)}
+@media(min-width:760px){.pads{grid-template-columns:220px 260px;justify-content:center}}@media(max-height:560px){.pads{height:150px}}
+</style></head><body>
+<main><canvas id="c" aria-label="Ведмідь їде сільською дорогою"></canvas><div class="hud"><div class="way"><i id="bar"></i></div><p><span id="m"></span><span id="fps"></span><span id="load"></span></p></div><div id="say" aria-live="polite"></div></main>
+<div class="pads">
+<svg id="cr" viewBox="0 0 170 180" tabindex="0" role="slider" aria-label="Педалі: крутіть за годинниковою стрілкою" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<path d="M80 54H-20M80 126H-20" stroke="#8b8170" stroke-width="7" stroke-dasharray="9 5" id="chain"/>
+<g id="ring"><circle cx="85" cy="90" r="37" fill="none" stroke="#f6bf2f" stroke-width="7" stroke-dasharray="6 5.620"/><circle cx="85" cy="90" r="32" fill="#f6bf2f"/><g fill="#22211f"><circle cx="85" cy="71" r="7.500"/><circle cx="101.500" cy="99.500" r="7.500"/><circle cx="68.500" cy="99.500" r="7.500"/></g></g>
+<path id="arm" stroke="#fff3d3" stroke-width="11" stroke-linecap="round"/><circle cx="85" cy="90" r="9" fill="#dc3a26" stroke="#fff3d3" stroke-width="3"/>
+<g id="fr"><rect class="foot" x="-25" y="-15" width="50" height="30" rx="6" fill="#13706d" stroke="#fff3d3" stroke-width="3"/><g fill="#fff3d3"><g transform="translate(-13 -12) scale(.66)"><ellipse cx="7" cy="14" rx="4.500" ry="6"/><ellipse cx="15.500" cy="7" rx="4.500" ry="6.500"/><ellipse cx="25" cy="7" rx="4.500" ry="6.500"/><ellipse cx="33.500" cy="14" rx="4.500" ry="6"/><path d="M20 15c7 0 13 8 12 14-1 7-8 6-12 5-4 1-11 2-12-5-1-6 5-14 12-14z"/></g></g></g>
+<g id="fl"><rect class="foot" x="-25" y="-15" width="50" height="30" rx="6" fill="#dc3a26" stroke="#fff3d3" stroke-width="3"/><g fill="#fff3d3"><g transform="translate(-13 -12) scale(.66)"><ellipse cx="7" cy="14" rx="4.500" ry="6"/><ellipse cx="15.500" cy="7" rx="4.500" ry="6.500"/><ellipse cx="25" cy="7" rx="4.500" ry="6.500"/><ellipse cx="33.500" cy="14" rx="4.500" ry="6"/><path d="M20 15c7 0 13 8 12 14-1 7-8 6-12 5-4 1-11 2-12-5-1-6 5-14 12-14z"/></g></g></g>
+<g id="hint"><path d="M127 30A73 73 0 0 1 158 92" fill="none" stroke="#fff3d3" stroke-width="4"/><path d="M150 86l8 12 7-13z" fill="#fff3d3"/></g></svg>
+<svg id="hb" viewBox="0 0 200 180" tabindex="0" role="slider" aria-label="Кермо" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+<g id="bars"><path d="M100 96V40" stroke="#dc3a26" stroke-width="13" stroke-linecap="round"/><path d="M84 40h32l-5-20H89z" fill="#f6bf2f" stroke="#fff3d3" stroke-width="3" stroke-linejoin="round"/>
+<path d="M24 124Q28 84 66 84H134Q172 84 176 124" fill="none" stroke="#fff3d3" stroke-width="10" stroke-linecap="round"/>
+<g id="gl"><rect class="grip" x="10" y="100" width="27" height="58" rx="12" fill="#13706d" stroke="#fff3d3" stroke-width="3"/><path d="M12 116h23M12 128h23M12 140h23" stroke="#fff3d3" stroke-width="2.500"/></g>
+<g id="gr"><rect class="grip" x="163" y="100" width="27" height="58" rx="12" fill="#13706d" stroke="#fff3d3" stroke-width="3"/><path d="M165 116h23M165 128h23M165 140h23" stroke="#fff3d3" stroke-width="2.500"/></g>
+<g id="bell" role="button" aria-label="Дзвінок"><circle cx="100" cy="92" r="28" fill="#22211f00"/><circle cx="100" cy="92" r="19" fill="#f6bf2f" stroke="#fff3d3" stroke-width="3"/><circle cx="100" cy="92" r="6" fill="#dc3a26"/></g></g></svg></div>
+<dialog id="card"><div class="card"><h1 id="ht">Ведмідь: педалі й кермо</h1><p id="tx"><b>Крутіть педалі</b> пальцем по колу. Другою рукою <b>візьміть кермо за ручку</b>: праву на себе – праворуч, від себе – ліворуч. Падаєте ліворуч – кермуйте ліворуч. Дзвінок розганяє гусей.</p><button id="go">Їхати</button><p class="note">Чернетка. На комп’ютері: W – педалі, ← і → – кермо, пробіл – дзвінок.</p></div></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+// The ride as a handful of numbers: x across, d along the road, heading, wobble, speed. No drawing, no library.
+const LEN = 420, HALF = 2.6
+const ramp = d => Math.min(1, Math.max(0, (d - 15) / 40)) * Math.min(1, Math.max(0, (LEN + 5 - d) / 40))
+const mid = d => ramp(d) * (8 * Math.sin(d / 36) + 3 * Math.sin(d / 10.5 + 1))
+const high = d => 1.3 * Math.sin(d / 29) + .55 * Math.sin(d / 12)
+// [kind, metres along, metres right of the middle]
+const THINGS = [['bale', 62, 1.3], ['bale', 96, -1.4], ['puddle', 122, .6], ['goose', 150, 0], ['bale', 176, -1.5], ['bale', 181, 1.7], ['puddle', 205, -.8], ['goose', 232, 0], ['goose', 237, 0], ['bale', 262, .2], ['bale', 290, 1.5], ['puddle', 304, 0], ['goose', 326, 0], ['bale', 348, -1.2], ['bale', 361, 1.5], ['goose', 378, 0], ['goose', 382, 0]]
+const GAP = { bale: .85, goose: .6, puddle: 1.15 }
+function makeRide() {
+  const s = { x: 0, d: 2, dir: 0, v: 0, w: 0, dw: 0, k: 0, slow: 0, crank: .5, push: 0, t: 0, sway: 0, dsway: 0, cargo: 3, dead: '', done: false, off: false, wet: 0, bell: -9, ev: [], good: 0, bad: 0,
+    things: THINGS.map(([kind, d, o], i) => ({ kind, d, o, x: mid(d) + o, i, hit: false })) }
+  // lead: how far the finger on the crank is ahead of it, in radians. It pulls the crank along, or holds it back.
+  s.step = (lead, knob, dt = 1 / 60) => {
+    if (s.dead || s.done) { s.v *= .95; s.d += s.done ? s.v * dt : 0; return }
+    s.t += dt
+    const push = lead > 0 ? Math.min(.8, lead * 1.1) : Math.max(-.7, lead * .8), tug = -.9 * Math.sin(s.crank) * Math.max(0, push)
+    s.push += (push - s.push) * .25
+    s.k += (knob - s.k) * .16; s.slow += (s.k - s.slow) * .04                 // the bear is clumsy: the bars follow late
+    s.v = Math.max(0, s.v + (s.push * 3.3 - .1 * s.v - .034 * s.v * s.v - (high(s.d + 1) - high(s.d)) * 5 - (s.off ? 1.1 * s.v * .6 : 0)) * dt)
+    s.crank += (s.v * .85 + Math.max(0, s.push) * 2.2) * dt
+    const grip = s.wet > 0 ? .35 : 1; s.wet -= dt
+    s.dir += s.k * grip * s.v * .2 / (1 + s.v * .05) * dt; s.dir = Math.max(-1.2, Math.min(1.2, s.dir))
+    s.x += Math.sin(s.dir) * s.v * dt; s.d = Math.max(0, s.d + Math.cos(s.dir) * s.v * dt)
+    // Falling: slow is shaky, speed holds you up; a jerk of the bars throws the bear the other way.
+    const A = Math.max(-4.5, Math.min(3, 4 - 1.7 * s.v))
+    s.dw += (A * s.w - 7.5 * (s.k - s.slow) * Math.min(1, s.v / 3) - 2 * s.dw + tug + (s.off ? (Math.random() - .5) * 26 : 0)) * dt; s.w += s.dw * dt
+    if (s.v < .8) { s.w *= .9; s.dw *= .9 }
+    s.off = Math.abs(s.x - mid(s.d)) > HALF
+    // The stack on the rack swings out in turns.
+    s.dsway += (-26 * s.sway - 2.2 * s.dsway - s.k * s.v * 1.7 - s.dw * 1.2 + (s.off ? (Math.random() - .5) * 60 : 0)) * dt; s.sway += s.dsway * dt
+    if (Math.abs(s.sway) > .62 && s.cargo) { s.cargo--; s.ev.push(['drop', s.cargo, Math.sign(s.sway)]); s.sway *= .3; s.dsway = 0 }
+    for (const q of s.things) {
+      if (q.kind === 'goose' && !q.hit) { if (s.t - s.bell < .1 && q.d > s.d && q.d < s.d + 16 && !q.shy) q.shy = q.x < mid(q.d) ? -1 : 1; q.x = q.shy ? q.x + (mid(q.d) + q.shy * 3.6 - q.x) * .06 : mid(q.d) + 2.1 * Math.sin(s.t * .9 + q.i) }
+      if (!q.hit && Math.hypot(q.x - s.x, q.d - s.d - .4) < GAP[q.kind]) { q.hit = true
+        if (q.kind === 'bale') s.dead = 'Копиця!'
+        if (q.kind === 'goose') { s.dw += (s.x < q.x ? -1 : 1) * 1.8; s.v *= .75; s.ev.push(['goose', q]) }
+        if (q.kind === 'puddle') { s.wet = .9; s.dsway += 2; s.ev.push(['splash', q]) } } }
+    if (Math.abs(s.w) > .9) s.dead = 'Бах!'
+    if (Math.abs(s.x - mid(s.d)) > 9) s.dead = 'У кущі!'
+    if (s.d > LEN) s.done = true
+  }
+  return s
+}
+
+const $ = id => document.getElementById(id), T = THREE, V = (x, y, z) => new T.Vector3(x, y, z)
+const P = { sun: 0xf6bf2f, red: 0xdc3a26, teal: 0x13706d, ink: 0x22211f, paper: 0xfff3d3, bear: 0x6b3a22, dark: 0x452416, org: 0xee8434, must: 0xd9b13a, nose: 0xd79a63, pink: 0xf2a48f }
+const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'low-power' }), scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .1, 170)
+scene.background = new T.Color(0xf9cf5c); scene.fog = new T.Fog(0xf9cf5c, 45, 125)
+scene.add(new T.HemisphereLight(0xffffff, 0xd9a066, .72)); const sunL = new T.DirectionalLight(0xffffff, .55); sunL.position.set(-4, 7, 3); scene.add(sunL)
+const mats = {}, mat = c => mats[c] ||= new T.MeshLambertMaterial({ color: c, flatShading: true })
+const mesh = (geo, c, p, at = [0, 0, 0], rot = [0, 0, 0]) => { const m = new T.Mesh(geo, mat(c)); m.position.set(...at); m.rotation.set(...rot); p.add(m); return m }
+const box = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (a, b, h, n = 7) => new T.CylinderGeometry(a, b, h, n), ico = r => new T.IcosahedronGeometry(r, 1)
+// A bar between two points; can be moved every frame.
+const rod = cyl(1, 1, 1, 6), UP = V(0, 1, 0)
+function bar(p, c, r) { const m = mesh(rod, c, p); const q = V(); m.set = (a, b) => { q.subVectors(b, a); const n = q.length(); m.position.addVectors(a, b).multiplyScalar(.5); m.scale.set(r, n, r); m.quaternion.setFromUnitVectors(UP, q.divideScalar(n || 1)) }; return m }
+const link = (p, c, r, a, b) => bar(p, c, r).set(V(...a), V(...b))
+
+// Land: one mesh with a colour per face
+const at = d => [mid(d), high(d)]
+{ const off = [-70, -34, -17, -8, -3, -2.75, 2.75, 3, 8, 17, 34, 70], pos = [], col = [], tint = [P.must, P.org, P.teal, P.must, P.ink, 0xe2c488, P.ink, P.must, P.teal, P.org, P.must].map(c => new T.Color(c)), rise = (o, d) => Math.abs(o) < 4 ? 0 : (Math.abs(o) - 3) * .055 * (1 + Math.sin(d / 19 + o)) - .05
+  const pt = (o, d) => [mid(d) + o, high(d) + rise(o, d), -d], S = 2.5, grass = new T.Color(P.must)
+  for (let d = -30; d < LEN + 130; d += S) for (let i = 0; i < off.length - 1; i++) { const a = pt(off[i], d), b = pt(off[i + 1], d), c = pt(off[i + 1], d + S), e = pt(off[i], d + S); pos.push(...a, ...b, ...c, ...a, ...c, ...e)
+    const field = i < 3 || i > 7, k = Math.floor((d + 30) / 27) + i, c0 = field ? [P.org, P.must, P.teal][((k * 7 + i) % 3 + 3) % 3] : null, base = field ? new T.Color(c0) : tint[i]; for (let q = 0; q < 2; q++) { const z = base.clone().offsetHSL(0, 0, Math.sin(d * 3.1 + i * 7 + q) * .018); for (let v = 0; v < 3; v++) col.push(z.r, z.g, z.b) } }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); scene.add(new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }))) }
+const side = (d, o) => V(mid(d) + o, high(d) + (Math.abs(o) < 4 ? 0 : (Math.abs(o) - 3) * .055 * (1 + Math.sin(d / 19 + o)) - .1), -d)
+// Repeated things: one draw call per part
+const rnd = n => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s) }
+function many(parts, spots) { const o = new T.Object3D(); for (const [geo, c, y] of parts) { geo.translate(0, y, 0); const m = new T.InstancedMesh(geo, mat(c), spots.length); m.frustumCulled = false; spots.forEach(([p, k, a], i) => { o.position.copy(p); o.scale.setScalar(k); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix) }); scene.add(m) } }
+const spread = (step, lo, hi, seed) => { const a = []; for (let d = -5, i = seed; d < LEN + 90; d += step, i++) for (const s of [-1, 1]) { const q = rnd(i * 3 + s); a.push([side(d + q * step, s * (lo + rnd(i * 5 + s) * (hi - lo))), .8 + q * .5, q * 6]) } return a }
+many([[new T.ConeGeometry(.8, 4.6, 6), P.teal, 2.7], [cyl(.12, .15, .7, 5), P.dark, .3]], spread(11, 8, 26, 1))
+many([[cyl(.035, .045, 1.5, 4), P.teal, .75], [cyl(.36, .3, .06, 9).rotateX(1.25), P.sun, 1.5], [cyl(.17, .17, .09, 7).rotateX(1.25), P.dark, 1.5]], spread(3.2, 3.5, 4.6, 50).map(([p, k]) => [p, k, 0]))
+many([[box(4.4, 2.2, 3.6), P.paper, 1.1], [new T.ConeGeometry(3.9, 2, 4).rotateY(Math.PI / 4), P.red, 3.2], [box(.9, 1.5, 3.7), P.teal, .75]], spread(37, 12, 22, 90).map(([p, k]) => [p, k, 0]))
+{ const s = new T.Mesh(new T.CircleGeometry(15, 28), new T.MeshBasicMaterial({ color: P.red, fog: false })); s.position.set(18, 25, -150); s.name = 'sun'; scene.add(s) }
+// The fair
+{ const g = new T.Group(); g.position.copy(side(LEN + 4, 0)); scene.add(g); for (const x of [-3.4, 3.4]) mesh(cyl(.16, .16, 5, 6), P.red, g, [x, 2.5, 0]); const c = document.createElement('canvas'); c.width = 512; c.height = 96; const q = c.getContext('2d'); const paint = () => { q.fillStyle = '#dc3a26'; q.fillRect(0, 0, 512, 96); q.fillStyle = '#fff3d3'; q.font = "58px 'Dela Gothic One','Arial Black',sans-serif"; q.textAlign = 'center'; q.fillText('ЯРМАРОК', 256, 69); t.needsUpdate = true }, t = new T.CanvasTexture(c); paint(); document.fonts?.load("58px 'Dela Gothic One'", 'ЯРМАРОК').then(paint, () => {}); const b = new T.Mesh(box(7.4, 1.35, .15), new T.MeshBasicMaterial({ map: t })); b.position.y = 5; g.add(b)
+  for (const [x, z, k] of [[-9, -10, P.red], [9, -12, P.teal], [-3, -28, P.org]]) { mesh(cyl(2.6, 2.6, 2.4, 10), P.paper, g, [x, 1.2, z]); mesh(new T.ConeGeometry(3.3, 2.6, 10), k, g, [x, 3.6, z]) } }
+
+// Bear and bicycle. Forward is -z, right is +x, the origin is on the road between the wheels.
+const rig = new T.Group(), tilt = new T.Group(), bars = new T.Group(), torso = new T.Group(), head = new T.Group(); scene.add(rig); rig.add(tilt); rig.rotation.order = 'YXZ'
+const shade = new T.Mesh(new T.CircleGeometry(1, 14), new T.MeshBasicMaterial({ color: P.ink, transparent: true, opacity: .28, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.scale.set(.55, 1.15, 1); shade.position.y = .03; rig.add(shade)
+const rim = new T.TorusGeometry(.36, .055, 5, 16).rotateY(Math.PI / 2)
+const wheel = (p, z) => { const w = new T.Group(); w.position.set(0, .41, z); mesh(rim, P.ink, w); for (let i = 0; i < 3; i++) mesh(box(.03, .7, .03), P.paper, w, [0, 0, 0], [i * Math.PI / 3, 0, 0]); mesh(cyl(.06, .06, .16, 6).rotateZ(Math.PI / 2), P.sun, w); p.add(w); return w }
+const wr = wheel(tilt, .65); bars.position.set(0, 0, -.55); tilt.add(bars); const wf = wheel(bars, -.12)
+for (const [a, b] of [[[0, .41, .65], [0, .4, .05]], [[0, .4, .05], [0, .95, -.45]], [[0, .92, .22], [0, .93, -.43]], [[0, .41, .65], [0, .92, .22]], [[0, .4, .05], [0, .98, .25]]]) link(tilt, P.red, .04, a, b)
+link(bars, P.red, .04, [0, .41, -.12], [0, 1.15, .08]); link(bars, P.ink, .035, [-.36, 1.2, .12], [.36, 1.2, .12]); for (const x of [-.36, .36]) mesh(ico(.075), P.bear, bars, [x, 1.2, .12]); mesh(ico(.08), P.sun, bars, [0, 1.12, -.06])
+mesh(box(.24, .08, .34), P.ink, tilt, [0, 1.0, .27]); mesh(box(.62, .05, .55), P.dark, tilt, [0, .86, .82]); for (const x of [-.31, .31]) mesh(box(.04, .16, .55), P.dark, tilt, [x, .94, .82]); link(tilt, P.ink, .025, [-.2, .85, .9], [-.05, .41, .67]); link(tilt, P.ink, .025, [.2, .85, .9], [.05, .41, .67])
+torso.position.set(0, 1.02, .2); tilt.add(torso); const belly = mesh(ico(.4), P.bear, torso, [0, .3, -.06]); belly.scale.set(.92, 1.12, .85); const vest = mesh(ico(.415), P.red, torso, [0, .33, -.01]); vest.scale.set(.93, .95, .82); mesh(ico(.09), P.bear, torso, [0, .02, .3])
+head.position.set(0, .88, -.14); torso.add(head); mesh(ico(.27), P.bear, head); for (const x of [-.2, .2]) { mesh(ico(.09), P.bear, head, [x, .2, 0]); mesh(ico(.036), P.paper, head, [x * .5, .07, -.24]) } mesh(ico(.14), P.nose, head, [0, -.06, -.23]); mesh(ico(.05), P.ink, head, [0, -.02, -.36])
+const hat = new T.Group(); hat.position.set(0, .19, .02); hat.rotation.x = .12; head.add(hat); mesh(cyl(.4, .42, .035, 11), P.sun, hat); mesh(cyl(.19, .24, .2, 9), P.sun, hat, [0, .11, 0]); mesh(cyl(.245, .25, .06, 9), P.red, hat, [0, .05, 0])
+const limbs = [-1, 1].map(s => ({ s, th: bar(tilt, s < 0 ? P.bear : P.bear, .115), sh: bar(tilt, P.bear, .095), ft: mesh(box(.15, .09, .26), P.dark, tilt), cr: bar(tilt, P.ink, .025), ua: bar(tilt, P.bear, .09), la: bar(tilt, P.bear, .075) }))
+// Bend a two-part limb: the joint moves towards "out".
+const joint = (a, b, l, out) => { const m = V().addVectors(a, b).multiplyScalar(.5), h = Math.sqrt(Math.max(0, l * l - a.distanceToSquared(b) / 4)); return m.addScaledVector(out, h) }
+const stack = [], loose = []
+{ const h = new T.Group(); mesh(cyl(.17, .23, .16, 9), P.sun, h, [0, .08, 0]); mesh(cyl(.08, .17, .13, 9), P.must, h, [0, .22, 0]); const p = new T.Group(); mesh(cyl(.17, .12, .22, 8), P.teal, p, [0, .11, 0]); mesh(cyl(.13, .13, .05, 8), P.paper, p, [0, .24, 0]); const c = new T.Group(); mesh(cyl(.2, .2, .11, 9), P.pink, c, [0, .055, 0]); mesh(cyl(.13, .13, .08, 9), P.paper, c, [0, .15, 0]); mesh(cyl(.015, .015, .1, 4), P.red, c, [0, .24, 0]); stack.push([h, .29], [p, .27], [c, .3]) }
+const DOLL = { bale(g) { mesh(cyl(.62, .62, 1.05, 10).rotateZ(Math.PI / 2), P.sun, g, [0, .6, 0]); for (const x of [-.53, .53]) mesh(cyl(.4, .4, .03, 10).rotateZ(Math.PI / 2), P.org, g, [x, .6, 0]) }, puddle(g) { const m = new T.Mesh(new T.CircleGeometry(1.15, 9), new T.MeshBasicMaterial({ color: 0x5fb3ae })); m.rotation.x = -Math.PI / 2; m.position.y = .05; m.scale.y = .75; g.add(m) }, goose(g) { const b = mesh(ico(.27), P.paper, g, [0, .42, 0]); b.scale.set(1.35, .85, .85); link(g, P.paper, .06, [.28, .5, 0], [.36, .92, 0]); mesh(ico(.1), P.paper, g, [.38, .96, 0]); mesh(new T.ConeGeometry(.05, .18, 4).rotateZ(-Math.PI / 2), P.red, g, [.53, .94, 0]); for (const z of [-.08, .08]) link(g, P.red, .02, [0, .25, z], [0, 0, z]) } }
+let ride = makeRide(), things = [], shown = 3, fall = 0, hatV = null, running = false, pedal = 0, last = 0, acc = 0, sayT = 0, frames = 0, ft = 0, clock = 0
+const inp = { lead: 0, k: 0 }, look = V(), eye = V()
+function reset() {
+  ride = makeRide(); fall = 0; hatV = null; head.add(hat); hat.position.set(0, .19, .02); hat.rotation.set(.12, 0, 0); for (const q of loose.splice(0)) scene.remove(q.o); for (const [o] of stack) tilt.add(o); shown = 3
+  for (const g of things) scene.remove(g); things = ride.things.map(q => { const g = new T.Group(); DOLL[q.kind](g); if (q.kind !== 'puddle') { const m = shade.clone(); m.scale.set(q.kind === 'bale' ? .8 : .4, q.kind === 'bale' ? .75 : .28, 1); g.add(m) } scene.add(g); return g }); eye.set(0, 0, 0); inp.lead = 0; inp.k = 0
+}
+const say = (t, s = 1.4) => { const e = document.createElement('span'); e.textContent = t; $('say').replaceChildren(e); sayT = s }
+const throwOff = (o, vx, vy) => { scene.attach(o); loose.push({ o, v: V(vx, vy, -ride.v * .6), r: Math.random() * 6 - 3 }) }
+function tick() {
+  clock += 1 / 60; if (sayT > 0 && (sayT -= 1 / 60) <= 0) $('say').replaceChildren()
+  for (const q of loose) { q.v.y -= .16; q.o.position.addScaledVector(q.v, 1 / 60); q.o.rotation.z += q.r / 40; q.o.rotation.x += q.r / 60; const y = high(-q.o.position.z) + .08; if (q.o.position.y < y) { q.o.position.y = y; q.v.y *= -.35; q.v.x *= .7; q.v.z *= .7; q.r *= .6 } q.v.y -= .05 }
+  if (!running) return
+  const was = ride.dead, before = ride.crank; if (keys.KeyW) inp.lead = .6; ride.step(inp.lead, inp.k); inp.lead = grab ? Math.max(-1, inp.lead - (ride.crank - before)) : 0; if (!wheelHeld && !keys.ArrowLeft && !keys.ArrowRight) inp.k *= .86
+  for (const [e, a, b] of ride.ev.splice(0)) { if (e === 'drop') { throwOff(stack[a][0], b * 2.5, 3); say(['Вулик!', 'Мед!', 'Торт!'][a]) } if (e === 'goose') { const g = things[a.i]; things[a.i] = new T.Group(); throwOff(g, Math.sign(a.x - ride.x || 1) * 4, 6); say('Ґа-ґа-ґа!') } if (e === 'splash') say('Хлюп!') }
+  if (ride.dead && !was) { say(ride.dead, 2); fall = Math.sign(ride.w || 1); throwOff(hat, fall * 1.5, 5); for (let i = 0; i < ride.cargo; i++) throwOff(stack[i][0], fall * (2 + i), 3 + i); navigator.vibrate?.(120) }
+  if ((ride.dead || ride.done) && (pedal += 1 / 60) > 1.7) { pedal = 0; running = false; $('ht').textContent = ride.done ? 'Доїхали!' : Math.floor(ride.d) + ' м'; $('tx').textContent = ride.done ? `Вантаж: ${ride.cargo} із 3. Час: ${Math.round(ride.t)} с.` : 'Крутіть рівно, кермуйте плавно: ривок кидає ведмедя в інший бік.'; $('go').textContent = 'Ще раз'; $('card').showModal() }
+}
+const A = V(), B = V(), C = V(), hub = V(0, .4, .05)
+function draw() {
+  const s = ride, y = high(s.d), slope = Math.atan(high(s.d + .6) - high(s.d - .6)) / 1.2
+  if (fall) fall += Math.sign(fall) * Math.max(0, 1.5 - Math.abs(fall)) * .12
+  const roll = fall || s.w + s.k * s.v * .045
+  rig.position.set(s.x, y, -s.d); rig.rotation.set(slope, -s.dir, 0); tilt.rotation.z = -roll; tilt.position.y = fall ? Math.min(.28, Math.abs(fall) * .2) : s.off ? Math.random() * .05 : 0
+  bars.rotation.y = -s.k * .6; wr.rotation.x = wf.rotation.x = -s.d / .41; torso.rotation.z = roll * .45 - s.k * .1; torso.rotation.x = -.16 - s.push * .06; head.rotation.set(.1, -s.k * .5, roll * .35)
+  tilt.updateMatrix(); torso.updateMatrix(); bars.updateMatrix()
+  for (const m of limbs) { const a = s.crank - Math.PI / 2 + (m.s > 0 ? Math.PI : 0), x = m.s * .17
+    A.set(m.s * .16, 1.02, .16); B.set(x, .4 - Math.sin(a) * .17 + .06, .05 - Math.cos(a) * .17); m.ft.position.copy(B); C.copy(hub); C.x = m.s * .06; m.cr.set(C, V(x, B.y - .05, B.z)); let j = joint(A, B, .4, V(m.s * .25, .35, -.9).normalize()); m.th.set(A, j); m.sh.set(j, B)
+    A.set(m.s * .33, .52, -.08).applyMatrix4(torso.matrix); B.set(m.s * .36, 1.2, .12).applyMatrix4(bars.matrix); j = joint(A, B, .33, V(m.s * .85, -.5, .1).normalize()); m.ua.set(A, j); m.la.set(j, B) }
+  let h = .89, lean = 0; stack.forEach(([o, t], i) => { if (i >= s.cargo || s.dead) return; lean = s.sway * (i + .6); o.position.set(lean * .26 * (i + 1) * .8, h, .82); o.rotation.set(0, 0, -s.sway * (i + 1) * .45); h += t })
+  s.things.forEach((q, i) => { const g = things[i]; if (!g || !g.parent) return; g.position.set(q.x, high(q.d), -q.d); if (q.kind === 'goose') { g.rotation.y = Math.cos(s.t * .9 + q.i) > 0 ? 0 : Math.PI; g.rotation.z = Math.sin(clock * 12) * .08 } g.visible = q.d > s.d - 8 && q.d < s.d + 110 })
+  const tall = cam.aspect < 1, back = tall ? 5.1 : 4.6, dir = s.dir * .75, ex = s.x - Math.sin(dir) * back + .35, ed = s.d - Math.cos(dir) * back
+  const E = V(ex, Math.max(high(ed), y) + 2.75, -ed), L = V(s.x + Math.sin(dir) * 6, y + (tall ? 1.05 : .9), -s.d - Math.cos(dir) * 6); if (!eye.lengthSq()) { eye.copy(E); look.copy(L) } eye.lerp(E, .14); look.lerp(L, .14); cam.position.copy(eye); cam.lookAt(look)
+  const sun = scene.getObjectByName('sun'); sun.position.set(eye.x + 22, eye.y + 22, eye.z - 150); R.render(scene, cam)
+}
+function hud() {
+  $('bar').style.width = Math.min(100, 100 * ride.d / LEN) + '%'; $('m').textContent = Math.floor(ride.d) + ' м із ' + LEN; $('load').textContent = 'Вантаж ' + ride.cargo
+  const a = ride.crank, x = Math.sin(a) * 56, y = -Math.cos(a) * 56
+  $('arm').setAttribute('d', `M${85 + x} ${90 + y}L${85 - x} ${90 - y}`); $('fl').setAttribute('transform', `translate(${85 + x} ${90 + y})`); $('fr').setAttribute('transform', `translate(${85 - x} ${90 - y})`)
+  $('ring').setAttribute('transform', `rotate(${a * 57.3} 85 90)`); $('chain').setAttribute('stroke-dashoffset', -a * 37 % 14)
+  $('bars').setAttribute('transform', `rotate(${inp.k * TURN * 57.3} 100 92)`); $('hb').setAttribute('aria-valuenow', Math.round(inp.k * 100)); $('cr').setAttribute('aria-valuenow', Math.round(Math.max(0, ride.push) * 100))
+}
+// The crank: a finger anywhere round the axle turns it. Only the angle it has gone counts, so it never slips off.
+const TURN = .75
+let grab = null, wheelHeld = null
+const point = (n, e) => { const m = n.getScreenCTM(); return [(e.clientX - m.e) / m.a, (e.clientY - m.f) / m.d] }
+const hold = (n, down, move, up) => { let id = null; n.onpointerdown = e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; try { n.setPointerCapture(id) } catch {} down(point(n, e), e) }; n.onpointermove = e => { if (e.pointerId === id) move(point(n, e)) }; n.onpointerup = n.onpointercancel = n.onlostpointercapture = e => { if (e.pointerId === id) { id = null; up() } }; n.oncontextmenu = e => e.preventDefault() }
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), angle = ([x, y]) => Math.atan2(x - 85, 90 - y)
+hold($('cr'), p => { const a = angle(p), left = Math.cos(a - ride.crank) > 0; grab = { a, foot: $(left ? 'fl' : 'fr') }; grab.foot.classList.add('held') },
+  p => { if (Math.hypot(p[0] - 85, p[1] - 90) < 12) return; const a = angle(p), by = wrap(a - grab.a); grab.a = a; if (running) inp.lead = Math.max(-1, Math.min(1.1, inp.lead + by)); if (ride.crank > 9) $('cr').classList.add('used') },
+  () => { grab.foot.classList.remove('held'); grab = null; inp.lead = 0 })
+// The bars turn with the grip that is held.
+hold($('hb'), (p, e) => { if (Math.hypot(p[0] - 100, p[1] - 92) < 28) return ring(); const s = p[0] < 100 ? -1 : 1; wheelHeld = { s, y: p[1], x: p[0], k: inp.k, g: $(s < 0 ? 'gl' : 'gr') }; wheelHeld.g.classList.add('held') },
+  p => { const w = wheelHeld; if (w) inp.k = Math.max(-1, Math.min(1, w.k + w.s * (p[1] - w.y) / 78 / TURN)) },
+  () => { wheelHeld?.g.classList.remove('held'); wheelHeld = null })
+let sound = null
+function ring() {
+  if (!running || ride.t - ride.bell < .5) return
+  ride.bell = ride.t; say('Дзень!', .6)
+  try { sound ||= new AudioContext(); sound.resume(); for (const [f, t] of [[1900, 0], [2540, 0], [1900, .16], [2540, .16]]) { const o = sound.createOscillator(), g = sound.createGain(), at = sound.currentTime + t; o.frequency.value = f; g.gain.setValueAtTime(.09, at); g.gain.exponentialRampToValueAtTime(.0004, at + .7); o.connect(g).connect(sound.destination); o.start(at); o.stop(at + .75) } } catch {}
+}
+const keys = {}, turn = () => { inp.k = ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * .6 }
+addEventListener('keydown', e => { keys[e.code] = 1; if (e.code === 'Space' && running) { e.preventDefault(); ring() } if (/^Arrow/.test(e.code)) { e.preventDefault(); turn() } }); addEventListener('keyup', e => { delete keys[e.code]; if (e.code === 'KeyW') inp.lead = 0; if (/^Arrow/.test(e.code)) turn() }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; inp.lead = 0 })
+$('go').onclick = () => { $('card').close(); reset(); running = true; say('Рушаймо!') }; $('card').oncancel = e => e.preventDefault()
+const ro = new ResizeObserver(() => { const r = $('c').getBoundingClientRect(); if (!r.width) return; R.setPixelRatio(Math.min(1.5, devicePixelRatio || 1)); R.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.fov = cam.aspect < 1 ? 62 : 50; cam.updateProjectionMatrix() }); ro.observe($('c'))
+reset(); $('card').showModal()
+function loop(t) { requestAnimationFrame(loop); acc += Math.min(80, t - last); last = t; while (acc >= 1000 / 60) { acc -= 1000 / 60; tick() } draw(); hud(); frames++; if (t - ft > 1000) { $('fps').textContent = Math.round(frames * 1000 / (t - ft)) + ' к/с'; frames = 0; ft = t } }
+requestAnimationFrame(t => { last = ft = t; loop(t) })
+}
+</script></body></html>
