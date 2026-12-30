@@ -14,6 +14,7 @@ export type Route =
   | { name: 'room'; code: string }
   | { name: 'play'; friend: string }
   | { name: 'phone'; code?: string; friend?: string }
+  | { name: 'sub' }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -33,6 +34,8 @@ export function parseRoute(pathname: string, search: string): Route {
     }
     case '/games':
       return { name: 'games' }
+    case '/sub':
+      return { name: 'sub' }
     case '/profile':
       return { name: 'profile' }
     case '/rules':

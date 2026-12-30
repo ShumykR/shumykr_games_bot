@@ -10,6 +10,9 @@
 фрази й вгадують малюнки, а наприкінці разом дивляться, що вийшло. Лише українською.
 [Опис](docs/superpowers/specs/2026-12-26-broken-phone-design.md).
 
+Готується **«Тихий хід»** (`/sub`): дуель підводних човнів у Чорному морі. Поки що лише проти комп’ютера, зате й без
+мережі; у списку ігор її ще немає. [Опис](docs/superpowers/specs/2026-12-30-submarines-design.md).
+
 **Грати:** [у браузері](https://shumykr-games.headbash.workers.dev) або [у Telegram](https://t.me/shumykr_games_bot).
 
 Правила є в самій грі (кнопка «?») і в [описі проєкту](docs/superpowers/specs/2026-12-23-conquest-online-design.md).
@@ -49,6 +52,7 @@ npx wrangler dev --ip 0.0.0.0 --port 8787
 npm run typecheck
 npm test            # модульні тести
 npm run simulate    # баланс: бот грає сам із собою на всіх мапах
+npm run simulate:sub  # те саме для підводних човнів
 npm run e2e         # два «телефони» в Chromium грають один з одним, потім перевірка без мережі
 ```
 
@@ -64,6 +68,7 @@ npm run e2e         # два «телефони» в Chromium грають од�
 | `src/engine` | правила гри без мережі й графіки |
 | `src/bot` | бот для гри без суперника |
 | `src/phone` | правила, колода фраз і формат малюнка «Зламаного телефону» |
+| `src/sub` | правила підводних човнів, калька й комп’ютерний капітан |
 | `src/maps` | готові мапи (JSON) |
 | `src/server` | Cloudflare Worker: кімнати, черга швидкої гри (Durable Objects) і Telegram-бот |
 | `src/web` | застосунок на React, переклади, service worker |

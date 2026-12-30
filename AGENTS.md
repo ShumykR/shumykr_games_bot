@@ -16,7 +16,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Game rules and why they are so | [design](docs/superpowers/specs/2026-12-23-conquest-online-design.md) |
 | The broken phone: rules and why | [design](docs/superpowers/specs/2026-12-26-broken-phone-design.md) |
 | The bot that joins the games | [design](docs/superpowers/specs/2026-12-23-games-bot-design.md) |
-| Submarines («Тихий хід»): not agreed, not built yet | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
+| Submarines («Тихий хід»): rules and why. So far only against the computer | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
@@ -34,6 +34,7 @@ npm test                     # unit tests, 2-3 min; one file: npx vitest run src
 npm run e2e                  # about 1 min; two phones play online, Telegram (faked), offline. Global Playwright
 npm run dev:server           # the built game with its server on :8787; `npm run dev` adds live reload
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
+npm run simulate:sub         # the same for submarines; --a and --b take wolf or cadet
 ```
 
 Before publishing, typecheck, tests and e2e must pass. CI runs the same.
@@ -56,6 +57,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   its screens and editor, loaded only when opened; `PhoneInvites` its invitations in the hub (several per room).
   A chain is forwarded as one picture drawn by the player's app; in Telegram `server/album.ts` has the bot send it to
   that same player, and keeps nothing.
+- Submarines: `src/sub` is pure rules (both orders of a turn come together), the tracing paper and the computer captain, which gets
+  only `viewFor`; `src/web/sub` the screens, loaded only when `/sub` is opened, with their own look and `session.ts` for a match without
+  a server. Rooms, crews and invitations are the next step of the design; until then the game is not in `games.ts` on purpose.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a
@@ -75,6 +79,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The list of games | `src/shared/games.ts`; see "Adding a game" |
 | The broken phone: rules, deck, times | `src/phone` (`deck.ts`, `rules.ts`) |
 | The broken phone: any text | `src/web/phone/text.ts`, Ukrainian only |
+| Submarines: rules, costs | `src/sub/rules.ts`, then `npm run simulate:sub`, the texts `RULES` and the design |
+| Submarines: any text | `src/web/sub/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 
 ## Adding a game

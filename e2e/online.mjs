@@ -958,6 +958,66 @@ async function phoneGame() {
   step('broken phone: three play their own phrases')
 }
 
+/** Submarines against the computer, on a small phone: a whole match, taken up after a reload, then without a network. */
+async function submarines() {
+  const { page, context } = await phone('SUB', { viewport: { width: 360, height: 640 } })
+  const place = async () => {
+    const box = await page.getByTestId('sub-chart').boundingBox()
+    await page.mouse.click(box.x + box.width * (5.5 / 12), box.y + box.height * 0.75)
+    await page.locator('.sub-ready').click()
+    await screen(page, 'sub-match')
+  }
+  const turnNow = () => page.evaluate(() => Number(document.querySelector('[data-testid=sub-match]')?.dataset.turn ?? 0))
+  const turn = async () => {
+    const before = await turnNow()
+    const hit = page.locator('.sub-hit')
+    if (await hit.count()) await hit.click({ timeout: 2000 }).catch(() => {})
+    const open = page.locator('.sub-compass g[aria-disabled=false]')
+    if (await open.count()) await open.first().click()
+    else await page.locator('[data-system=surface]').click()
+    await page.getByTestId('sub-ready').click()
+    return before
+  }
+  await page.goto('/sub')
+  await screen(page, 'sub-start')
+  await shot(page, '40-sub-start')
+  await page.getByTestId('sub-wolf').click()
+  await screen(page, 'sub-place')
+  await place()
+  await turn()
+  await until('the turn is played', async () => (await turnNow()) === 2)
+  await page.getByTestId('sub-tab').click()
+  for (const button of await page.locator('.sub-valve, .sub-charge, .sub-match footer button').all()) {
+    const box = await button.boundingBox()
+    assert.ok(box.width >= 43.9 && box.height >= 43.9 && box.x + box.width <= 360 && box.y + box.height <= 640, `fits a finger and the screen: ${await button.innerText()}`)
+  }
+  await page.locator('.sub-valve.open').first().click()
+  await shot(page, '41-sub-engine')
+  await page.getByTestId('sub-tab').click()
+  await page.reload()
+  await screen(page, 'sub-start')
+  await page.getByTestId('sub-resume').click()
+  await screen(page, 'sub-match')
+  assert.equal(await turnNow(), 2, 'the same turn after a reload')
+  await context.setOffline(true)
+  const played = async () => {
+    for (let i = 0; i < 150 && !(await page.getByTestId('sub-debrief').count()); i++) {
+      // The last turn leaves the match on screen for a moment, and then the buttons go.
+      await turn().catch(() => page.waitForTimeout(300))
+    }
+  }
+  page.setDefaultTimeout(2500)
+  await played()
+  page.setDefaultTimeout(15000)
+  await screen(page, 'sub-debrief')
+  await shot(page, '42-sub-debrief')
+  await page.getByTestId('sub-again').click()
+  await screen(page, 'sub-place')
+  await context.setOffline(false)
+  await context.close()
+  step('submarines: a match against the computer, a reload, no network')
+}
+
 async function sizes() {
   if (!shots) return
   for (const [name, viewport] of [['360x640', { width: 360, height: 640 }], ['1280x800', { width: 1280, height: 800 }]]) {
@@ -982,6 +1042,7 @@ try {
   await telegram()
   await phoneServer()
   await phoneGame()
+  await submarines()
   await sizes()
   await install()
   await offline()

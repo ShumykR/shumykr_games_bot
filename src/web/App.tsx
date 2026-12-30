@@ -12,8 +12,9 @@ import { Rules } from './screens/Rules'
 import { PhoneBoundary, PhoneLoading } from './phone/Boundary'
 import { showBack } from './telegram'
 
-/** A game of its own weight: its code comes only when it is opened. */
+/** Games of their own weight: their code comes only when they are opened. */
 const PhoneApp = lazy(() => import('./phone/PhoneApp'))
+const SubApp = lazy(() => import('./sub/SubApp'))
 
 export function App() {
   const { route, key } = useRoute()
@@ -28,6 +29,14 @@ export function App() {
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
             <PhoneApp code={route.code} friend={route.friend} />
+          </Suspense>
+        </PhoneBoundary>
+      )
+    case 'sub':
+      return (
+        <PhoneBoundary>
+          <Suspense fallback={<PhoneLoading />}>
+            <SubApp />
           </Suspense>
         </PhoneBoundary>
       )

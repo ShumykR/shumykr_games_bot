@@ -1,0 +1,44 @@
+/** Sounds made on the spot: nothing to load. */
+import { read, write } from '../storage'
+
+let context: AudioContext | null = null
+let muted = read('sub.mute') === '1'
+
+export const isMuted = () => muted
+export function setMuted(value: boolean): void {
+  muted = value
+  write('sub.mute', value ? '1' : null)
+}
+
+function tone(from: number, to: number, seconds: number, volume: number, type: OscillatorType = 'sine', delay = 0): void {
+  if (muted) return
+  try {
+    context ??= new AudioContext()
+    void context.resume()
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    const at = context.currentTime + delay
+    oscillator.type = type
+    oscillator.frequency.setValueAtTime(from, at)
+    oscillator.frequency.exponentialRampToValueAtTime(to, at + seconds)
+    gain.gain.setValueAtTime(volume, at)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds)
+    oscillator.connect(gain).connect(context.destination)
+    oscillator.start(at)
+    oscillator.stop(at + seconds)
+  } catch {
+    // No sound is no trouble.
+  }
+}
+
+export const sound = {
+  click: () => tone(320, 240, 0.05, 0.05, 'square'),
+  engine: () => tone(90, 70, 0.5, 0.12, 'triangle'),
+  ping: () => tone(1150, 900, 1.2, 0.12),
+  touched: () => tone(700, 600, 0.9, 0.08),
+  overheard: () => tone(520, 480, 0.18, 0.05, 'sine', 0.35),
+  blast: (hit: boolean) => {
+    tone(110, 28, 1.1, hit ? 0.45 : 0.2, 'sawtooth', 0.5)
+    if (hit) navigator.vibrate?.(160)
+  },
+}
