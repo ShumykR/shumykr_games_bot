@@ -4,6 +4,7 @@ import { allowWriting, inviteSub } from '../friends'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { browser, socketUrl } from '../session/platform'
+import { makeRoom } from '../server'
 import { knowsRoom, rememberRoom, token, write } from '../storage'
 import { askToWrite, initData, inTelegram } from '../telegram'
 import { useOnline } from '../useOnline'
@@ -22,9 +23,7 @@ export const toGames = () => navigate('/games')
 const seatMark = (code: string) => `s_${code}`
 
 export async function newRoom(): Promise<string> {
-  const response = await fetch('/api/sub/rooms', { method: 'POST' })
-  if (!response.ok) throw new Error(`rooms: ${response.status}`)
-  const { code } = (await response.json()) as { code: string }
+  const code = await makeRoom('/api/sub/rooms')
   rememberRoom(seatMark(code))
   return code
 }

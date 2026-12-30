@@ -1,4 +1,5 @@
 /** The parts of the browser that the online sessions touch, so that a test can stand in for them. */
+import { reached, unreachable } from '../server'
 import { read, write } from '../storage'
 
 export interface SocketLike {
@@ -18,6 +19,10 @@ export interface Platform {
   listen(handler: (e: PlatformEvent) => void): () => void
   read(key: string): string | null
   write(key: string, value: string): void
+  /** Several connections in a row have failed. */
+  unreachable?(): void
+  /** The server has answered. */
+  reached?(): void
 }
 
 export const socketUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`
@@ -41,4 +46,6 @@ export const browser: Platform = {
   },
   read,
   write,
+  unreachable: () => void unreachable(),
+  reached,
 }

@@ -15,6 +15,7 @@ import { inviteNews, type Called } from '../phone/news'
 import { FriendRow } from '../screens/FriendRow'
 import { copyText } from '../screens/Lobby'
 import { browser, socketUrl } from '../session/platform'
+import { makeRoom } from '../server'
 import { knowsRoom, read, rememberRoom, token, write } from '../storage'
 import { askToWrite, initData, inTelegram, loadBot, shareInTelegram, telegramInvite } from '../telegram'
 import { useOnline } from '../useOnline'
@@ -29,9 +30,7 @@ const toGames = () => navigate('/games')
 const seatMark = (code: string) => `b_${code}`
 
 async function newRoom(): Promise<string> {
-  const response = await fetch('/api/bear/rooms', { method: 'POST' })
-  if (!response.ok) throw new Error(`rooms: ${response.status}`)
-  const { code } = (await response.json()) as { code: string }
+  const code = await makeRoom('/api/bear/rooms')
   rememberRoom(seatMark(code))
   return code
 }

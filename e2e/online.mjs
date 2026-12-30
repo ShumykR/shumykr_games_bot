@@ -1281,6 +1281,23 @@ async function bearCalls(start, hook) {
   step('the bear in Telegram: the menu of the bot, a call, a refusal, one-tap entry')
 }
 
+/** A spent limit of the hosting is not taken for a lost network. */
+async function serverTrouble() {
+  const a = await phone('Trouble')
+  await a.page.goto('/bear')
+  await a.page.route('**/api/bear/rooms', (route) => route.fulfill({ status: 429, body: 'error code: 1027' }))
+  await a.page.getByTestId('bear-create').click()
+  await a.page.getByTestId('trouble').waitFor()
+  assert.match(await a.page.getByTestId('trouble').innerText(), /вичерпав ліміт/)
+  await shot(a.page, '63-trouble')
+  await a.page.unroute('**/api/bear/rooms')
+  await a.page.getByTestId('bear-create').click()
+  await screen(a.page, 'bear-lobby')
+  assert.equal(await a.page.getByTestId('trouble').count(), 0, 'gone once the server answers')
+  await a.context.close()
+  step('a spent limit is told apart from a lost network')
+}
+
 /** Two phones and one bear. */
 async function bear() {
   const a = await phone('Bear A')
@@ -1336,7 +1353,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1 and PART=2 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

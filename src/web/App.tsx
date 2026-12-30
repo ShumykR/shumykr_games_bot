@@ -10,6 +10,8 @@ import { Queue } from './screens/Queue'
 import { Room } from './screens/Room'
 import { Rules } from './screens/Rules'
 import { PhoneBoundary, PhoneLoading } from './phone/Boundary'
+import { t } from './i18n'
+import { useTrouble } from './server'
 import { showBack, tintBars } from './telegram'
 
 /** Games of their own weight: their code comes only when they are opened. */
@@ -17,7 +19,20 @@ const PhoneApp = lazy(() => import('./phone/PhoneApp'))
 const BearApp = lazy(() => import('./bear/BearApp'))
 const SubApp = lazy(() => import('./sub/SubApp'))
 
-export function App() {
+/** Over any screen: the trouble is with the server, not with the player's network. */
+function TroubleBar() {
+  const trouble = useTrouble()
+  return trouble && <p className="trouble" role="alert" data-testid="trouble">{t(trouble)}</p>
+}
+
+export const App = () => (
+  <>
+    <Screens />
+    <TroubleBar />
+  </>
+)
+
+function Screens() {
   const { route, key } = useRoute()
   useEffect(() => {
     showBack(route.name !== 'games')

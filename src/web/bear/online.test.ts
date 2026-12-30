@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { autopilot } from '../../bear/autopilot'
 import type { Ride } from '../../bear/ride'
-import { BearRoomCore, TICK_MS, type BearOut } from '../../server/BearRoomCore'
+import { BearRoomCore, REST_MS, TICK_MS, type BearOut } from '../../server/BearRoomCore'
 import { parseBearMsg } from '../../shared/bearValidate'
 import type { Platform, SocketLike } from '../session/platform'
 import { OnlineBear } from './online'
@@ -91,5 +91,23 @@ describe('two phones and one bear', () => {
     expect(r.falls).toBeLessThanOrEqual(1)
     expect(r.gap, 'both see nearly the same place').toBeLessThan(0.4)
     expect(r.jump, 'and it does not leap').toBeLessThan(0.45)
+  })
+
+  it('stop talking when the ride rests, and wake it with one touch', () => {
+    const { phones, pass, core } = world([50, 50])
+    pass(1000)
+    phones[0].send({ t: 'start' })
+    pass(300)
+    const frame = () => phones.forEach((phone) => phone.advance())
+    pass(REST_MS + 3000, frame)
+    expect(core.running).toBe(false)
+    expect(phones.map((phone) => phone.resting)).toEqual([true, true])
+    const still = phones[0].advance()!.ride.d
+    pass(5000, frame)
+    expect(phones[0].advance()!.ride.d).toBe(still)
+    phones[0].hold('hand', 0)
+    pass(400, frame)
+    expect(core.running).toBe(true)
+    expect(phones.map((phone) => phone.resting)).toEqual([false, false])
   })
 })

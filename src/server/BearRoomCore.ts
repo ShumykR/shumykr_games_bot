@@ -12,6 +12,7 @@ export const TICK_MS = 33
 export const NEWS_MS = 100 // how often the riders hear from the server
 export const SILENT_MS = 500 // after this the part is let go
 export const GONE_MS = 3000 // after this the bear moves it by itself
+export const REST_MS = 60_000 // nobody has touched anything for so long: the ride waits and costs nothing
 const SAVE_MS = 5000
 const MOST_STEPS = 15 // a stalled server does not leap ahead
 
@@ -37,6 +38,8 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
   private heard: (Heard | undefined)[] = []
   private clock: number | null = null
   private begun = 0 // when the clock last started: a rider who has said nothing is silent since then
+  private touched: number | null = null // when somebody last held a part
+  private resting = false
   private told = 0
   private savedAt = 0
 
@@ -71,7 +74,7 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
 
   /** The clock has to run: a ride goes on and somebody is there to see it. */
   get running(): boolean {
-    return this.d.phase === 'ride' && this.d.seats.some((s) => s.online)
+    return this.d.phase === 'ride' && !this.resting && this.d.seats.some((s) => s.online)
   }
 
   handle(seat: number, msg: BearClientMsg, now: number): BearOut[] {
@@ -84,7 +87,8 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
         Object.assign(d, { seats: this.present(now), phase: 'ride', ride: newRide(), expiresAt: now + EXPIRY_MS, declined: [] })
         this.live = d.ride
         this.heard = []
-        this.clock = null
+        this.clock = this.touched = null
+        this.resting = false
         this.savedAt = now
         return this.broadcast()
       case 'leave':
@@ -107,6 +111,11 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
   hear(seat: number, msg: BearClientMsg, now: number): boolean {
     if (msg.t !== 'pull' && msg.t !== 'bell') return false
     if (!this.live || this.d.phase !== 'ride') return true
+    if (msg.t === 'bell' || Object.values(msg.pull).some((p) => p !== null)) {
+      this.touched = now
+      if (this.resting) this.heard = [] // what was heard before the rest is old
+      this.resting = false
+    }
     if (msg.t === 'pull') this.heard[seat] = { n: msg.n, at: now, pull: msg.pull }
     else if (this.parts()[seat].some((p) => p === 'leftHand' || p === 'rightHand')) this.live = ringBell(this.live)
     return true
@@ -120,6 +129,13 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
     }
     // The first tick, or the first after a pause.
     if (this.clock === null) this.clock = this.begun = now
+    this.touched ??= now
+    if (now - this.touched > REST_MS) {
+      this.resting = true
+      this.clock = null
+      this.d.ride = this.live
+      return { out: [], save: true }
+    }
     const steps = Math.min(MOST_STEPS, Math.floor((now - this.clock) / (DT * 1000)))
     this.clock = steps === MOST_STEPS ? now : this.clock + steps * DT * 1000
     const pulls = this.pulls(now)

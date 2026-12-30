@@ -45,6 +45,9 @@ export class HubDO extends DurableObject<Env> {
     this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub), bear: new PartyInvites(store, this.people, PARTY_GAMES.bear) }
   }
 
+  /** Answers only if objects can run now. */
+  async awake(): Promise<void> {}
+
   /** The player's friends. `canWrite` as in People.seen. */
   async friends(id: number, canWrite?: boolean): Promise<Friend[]> {
     this.people.seen(id, canWrite)

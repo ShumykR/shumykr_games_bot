@@ -3,6 +3,8 @@ import type { Platform, SocketLike } from './platform'
 
 const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 5000
+/** After so many failures in a row it may be the server and not the network. */
+const SUSPICIOUS = 3
 const CONNECT_TIMEOUT_MS = 8000
 /** After this long in the background a socket is assumed dead, even if it looks open. */
 const STALE_AFTER_HIDDEN_MS = 5000
@@ -59,6 +61,7 @@ export class Link {
   /** The server has answered, so the next loss retries quickly again. */
   healthy(): void {
     this.attempts = 0
+    this.platform.reached?.()
   }
 
   /** Replaces a socket that looks open but does not answer. */
@@ -85,6 +88,7 @@ export class Link {
     this.clearTimers()
     this.drop()
     this.schedule()
+    if (this.attempts >= SUSPICIOUS && this.platform.isOnline()) this.platform.unreachable?.()
     this.handlers.lost(code)
   }
 

@@ -28,7 +28,9 @@ export class BearRoomDO extends PartyRoomDO<BearClientMsg, BearRoomCore> {
   }
 
   protected quick(room: BearRoomCore, seat: number, msg: BearClientMsg, now: number): boolean {
-    return room.hear(seat, msg, now)
+    const quick = room.hear(seat, msg, now)
+    if (quick) this.settled(room) // a touch ends a rest
+    return quick
   }
 
   protected settled(room: BearRoomCore | null): void {

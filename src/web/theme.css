@@ -2822,3 +2822,19 @@ button.player.p1 {
   -webkit-text-stroke: 0;
   box-shadow: none;
 }
+
+/* The server is in trouble. Belongs to no game, so it has colours of its own. */
+.trouble {
+  position: fixed;
+  z-index: 100;
+  inset: calc(8px + var(--safe-top)) 12px auto;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #1d1d1f;
+  color: #fff;
+  font: 500 15px/1.35 Rubik, sans-serif;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}

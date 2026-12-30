@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DT } from '../bear/ride'
 import type { BearClientMsg, BearServerMsg, BearSnapshot, OwnPull } from '../shared/bearProtocol'
 import { parseBearMsg } from '../shared/bearValidate'
-import { BearRoomCore, GONE_MS, NEWS_MS, SILENT_MS, TICK_MS, type BearOut } from './BearRoomCore'
+import { BearRoomCore, GONE_MS, NEWS_MS, REST_MS, SILENT_MS, TICK_MS, type BearOut } from './BearRoomCore'
 import { AWAY_MS, EXPIRY_MS } from './party'
 
 const T0 = 1_000_000
@@ -103,6 +103,22 @@ describe('the room of the bear', () => {
     expect(rides(t.pass(200, [0]))[0].ride.t).toBeLessThan(ride.t + 0.4)
   })
 
+  it('rests when nobody touches anything, though the phones still talk, and goes on at a touch', () => {
+    const t = table(2)
+    t.send(0, { t: 'start' })
+    t.pass(5000, [0, 1])
+    const idle: OwnPull = { foot: null, hand: null, body: null }
+    t.pass(REST_MS - 1000, [0, 1], idle)
+    expect(t.room.running).toBe(true)
+    t.pass(2000, [0, 1], idle)
+    expect(t.room.running).toBe(false)
+    const { ride } = t.room.toJSON()
+    expect(t.pass(10_000, [0, 1], idle)).toEqual([])
+    const again = rides(t.pass(300, [0]))
+    expect(again[0].ride.t - ride!.t).toBeLessThan(0.3)
+    expect(t.room.running).toBe(true)
+  })
+
   it('survives a restart of the server with a few seconds lost', () => {
     const t = table(2)
     t.send(0, { t: 'start' })
@@ -116,8 +132,13 @@ describe('the room of the bear', () => {
   it('ends at the fair and can begin again', () => {
     const t = table(1)
     t.send(0, { t: 'start' })
-    // The rider never pulls anything, so the bear takes itself there.
-    const over = t.pass(150_000).at(-1) as { t: 'room'; room: BearSnapshot }
+    // The rider only rings now and then, so the bear takes itself there.
+    const heard: BearServerMsg[] = []
+    while (t.room.running && heard.length < 5000) {
+      heard.push(...t.pass(30_000))
+      t.room.hear(0, { t: 'bell' }, t.now())
+    }
+    const over = heard.at(-1) as { t: 'room'; room: BearSnapshot }
     expect(over.room).toMatchObject({ phase: 'over', ride: { done: true } })
     expect(t.room.running).toBe(false)
     expect(t.room.nextAlarm()).toBeGreaterThan(t.now() + EXPIRY_MS - 60_000)

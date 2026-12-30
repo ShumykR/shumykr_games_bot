@@ -21,6 +21,7 @@ export interface View {
 
 const SEND_MS = 100
 const MOST_AHEAD = 24 // steps: 0.4 s. Beyond that the guess is worse than the delay.
+const NEWS_LATE_MS = 1000 // without news for so long the ride has stopped on the server
 const SOFT = 0.88 // of the difference stays after each step
 /** What slides; the rest is taken from the server as it is. */
 const SLIDING = ['x', 'd', 'dir', 'w', 'bars', 'body', 'crank', 'sway'] as const
@@ -41,6 +42,7 @@ export class OnlineBear {
   private sentAt = 0
   private urgent = false
   private clock: number | null = null
+  private toldAt = 0
   /** How long a message takes there and back, in ms. */
   delay = 0
 
@@ -85,6 +87,11 @@ export class OnlineBear {
     this.hold('foot', Math.max(-1, Math.min(MAX_LEAD, (this.own.foot ?? 0) + by)))
   }
 
+  /** The server has stopped the ride, because nobody touches anything or it cannot be reached. */
+  get resting(): boolean {
+    return this.ride !== null && this.state.connection === 'ok' && this.platform.now() - this.toldAt > NEWS_LATE_MS
+  }
+
   /** Moves the ride up to now; call before every frame. */
   advance(): View | null {
     const now = this.platform.now()
@@ -96,12 +103,14 @@ export class OnlineBear {
       this.past.push({ ...this.own })
       if (this.past.length > MOST_AHEAD) this.past.shift()
       // Without news the bear stands still rather than ride off on a guess.
-      if (this.state.connection === 'ok') this.ride = step(this.ride, this.mine(this.own))
+      if (this.state.connection === 'ok' && !this.resting) this.ride = step(this.ride, this.mine(this.own))
       // The pedal goes after the finger.
       if (this.own.foot !== null) this.own.foot = Math.max(-1, this.own.foot - (this.ride.crank - before))
       for (const key of SLIDING) if (this.apart[key]) this.apart[key]! *= SOFT
     }
-    if (this.urgent || now - this.sentAt >= SEND_MS) {
+    // During a rest only a touch is worth a message.
+    const idle = this.resting && Object.values(this.own).every((p) => p === null)
+    if (this.urgent || (!idle && now - this.sentAt >= SEND_MS)) {
       this.urgent = false
       this.sentAt = now
       this.sent.set(++this.n, now)
@@ -130,6 +139,7 @@ export class OnlineBear {
       return this.change({ fatal: msg.code })
     }
     this.link.healthy()
+    this.toldAt = this.platform.now()
     if (msg.t === 'ride') return this.correct(msg)
     const begins = msg.room.phase === 'ride' && this.state.room?.phase !== 'ride'
     if (begins || msg.room.phase !== 'ride' || !this.ride) {

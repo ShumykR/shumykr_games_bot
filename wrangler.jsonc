@@ -22,6 +22,8 @@
       { "name": "BEAR_ROOMS", "class_name": "BearRoomDO" }
     ]
   },
+  // New rooms from one address in a minute; see limits.ts.
+  "ratelimits": [{ "name": "NEW_ROOMS", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RoomDO", "QueueDO"] },
     { "tag": "v2", "new_sqlite_classes": ["HubDO"] },

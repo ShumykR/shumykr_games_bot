@@ -35,6 +35,7 @@ npm run typecheck            # app, scripts and Worker
 npm test                     # unit tests, 2-3 min; one file: npx vitest run src/engine/rules.test.ts
 npm run e2e                  # about 2 min; two phones play online, Telegram (faked), offline. Global Playwright
                              # faster: npx vite build, then PART=1 and PART=2 node e2e/online.mjs at the same time
+npm run crowd                # a full evening on this machine: 10 bears, 20 riders, others opening games; needs a built dist
 npm run dev:server           # the built game with its server on :8787; `npm run dev` adds live reload
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
 npm run simulate:sub         # the same for submarines; --a and --b take wolf or cadet
@@ -71,6 +72,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   `scene.ts` draws with three.js. The game needs the network, so its heavy files are kept out of the precache (`vite-plugins.ts`).
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
+- When the server is in trouble: `limits.ts` limits new rooms from one address, `index.ts` answers 503 if objects fail, and
+  `src/web/server.ts` asks `/api/status` to tell a spent limit from a lost network; `App` shows it over any game.
 - An online move: the client sends an action with the room `version`; the server applies it and broadcasts a
   whole snapshot plus events. A wrong version gets `stale`.
 
@@ -162,7 +165,9 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
 
 Works: online by link and quick match, four maps, bot, PWA, Telegram bot and Mini App, calling friends
 through the bot to Conquest and Head Bash, automatic deployment.
-Known gaps: no rate limit on creating rooms; on the map of Ukraine the leader is hard to catch.
+Limits of the hosting (Cloudflare): a room that is awake costs 461 GB-s an hour, whoever is in it; the free plan gives 13,000 a day for all
+games together. So a game with a clock of its own must stop it when nobody touches anything (`REST_MS` in `BearRoomCore`).
+Known gaps: on the map of Ukraine the leader is hard to catch.
 Rooms made inside Head Bash itself make no friends: its API reports only the lobbies of the bot.
 Next, when the owner asks: statistics and ratings (the hub already knows the players). All games should share one domain, because Telegram
 limits Mini App methods to the app's own domain.

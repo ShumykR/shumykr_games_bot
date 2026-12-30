@@ -4,6 +4,7 @@ import { Avatar } from '../avatars'
 import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { Screen } from '../screens/Screen'
+import { makeRoom } from '../server'
 import { read, rememberRoom } from '../storage'
 import { toGames } from './common'
 import { T } from './text'
@@ -28,9 +29,7 @@ function You() {
 export const seatMark = (code: string) => `p_${code}`
 
 export async function newRoom(): Promise<string> {
-  const response = await fetch('/api/phone/rooms', { method: 'POST' })
-  if (!response.ok) throw new Error(`rooms: ${response.status}`)
-  const { code } = (await response.json()) as { code: string }
+  const code = await makeRoom('/api/phone/rooms')
   rememberRoom(seatMark(code))
   return code
 }

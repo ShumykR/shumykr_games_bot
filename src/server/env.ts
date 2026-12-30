@@ -13,6 +13,7 @@ export interface Env {
   SUB_ROOMS: DurableObjectNamespace<SubRoomDO>
   BEAR_ROOMS: DurableObjectNamespace<BearRoomDO>
   ASSETS: Fetcher
+  NEW_ROOMS?: Pick<RateLimit, 'limit'>
   /** Secret. Without it the game works, only not as a Telegram Mini App. */
   TELEGRAM_BOT_TOKEN?: string
   /** Stands in for api.telegram.org in tests. */

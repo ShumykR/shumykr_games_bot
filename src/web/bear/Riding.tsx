@@ -73,12 +73,18 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
       timer = setTimeout(() => setBanner(''), ms)
     })
     let shown = ''
+    let rests = false
     let request = 0
     const frame = (now: number) => {
       request = requestAnimationFrame(frame)
       const view = session.advance()
       if (!view) return
       const { ride } = view
+      if (session.resting !== rests) {
+        rests = session.resting
+        clearTimeout(timer)
+        setBanner(rests ? T.resting : '')
+      }
       voice.hear(ride, now, parts.length === 4)
       scene.draw(ride, now, calm)
       panel.current?.draw(view)
