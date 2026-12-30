@@ -1331,6 +1331,20 @@ async function bear() {
   step('the bear: two phones ride together, one comes back')
 }
 
+/** Without friends: one tap from the first screen, and the whole bear is yours. */
+async function bearAlone() {
+  const a = await phone('Alone', { viewport: { width: 360, height: 640 } })
+  await a.page.goto('/bear')
+  await screen(a.page, 'bear-start')
+  await shot(a.page, '65-bear-start')
+  await a.page.getByTestId('bear-alone').click()
+  await screen(a.page, 'bear-ride')
+  await a.page.keyboard.down('KeyW')
+  await until('one rider moves the bear', async () => Number(/^\d+/.exec(await a.page.getByTestId('bear-stats').innerText())?.[0] ?? 0) >= 12)
+  await a.context.close()
+  step('the bear without friends: one tap and off')
+}
+
 /** The fair at the end. The ride there takes minutes, so the message of the server that it is over is told early. */
 async function bearFair() {
   const a = await phone('Fair', { viewport: { width: 360, height: 640 } })
@@ -1393,7 +1407,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1 and PART=2 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, bearFair, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, bearAlone, bearFair, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

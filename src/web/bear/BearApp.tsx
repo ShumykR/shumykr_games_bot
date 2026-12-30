@@ -29,6 +29,9 @@ const toGames = () => navigate('/games')
 /** Its own mark keeps a room apart from rooms of other games. */
 const seatMark = (code: string) => `b_${code}`
 
+/** The room of a rider who asked to go without friends: it sets off at once, and only once. */
+let alone: string | null = null
+
 async function newRoom(): Promise<string> {
   const code = await makeRoom('/api/bear/rooms')
   rememberRoom(seatMark(code))
@@ -58,11 +61,13 @@ function Start() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const last = read('bear.room')
-  const create = async () => {
+  const create = async (withFriends: boolean) => {
     setBusy(true)
     setFailed(false)
     try {
-      navigate(`/bear/r/${await newRoom()}`)
+      const code = await newRoom()
+      alone = withFriends ? null : code
+      navigate(`/bear/r/${code}`)
     } catch {
       setFailed(true)
       setBusy(false)
@@ -70,8 +75,11 @@ function Start() {
   }
   return (
     <Card testid="bear-start" title={T.title} text={failed ? T.createFailed : T.about}>
-      <button type="button" className="bear-go" data-testid="bear-create" disabled={busy} onClick={create}>
+      <button type="button" className="bear-go" data-testid="bear-create" disabled={busy} onClick={() => create(true)}>
         {T.create}
+      </button>
+      <button type="button" className="bear-plain" data-testid="bear-alone" disabled={busy} onClick={() => create(false)}>
+        {T.alone}
       </button>
       {last && (
         <button type="button" className="bear-plain" onClick={() => navigate(`/bear/r/${last}`)}>
@@ -155,7 +163,7 @@ function Lobby({ room, onStart, onLeave }: { room: BearSnapshot; onStart: () => 
         </div>
         {room.you === room.host ? (
           <button type="button" className="bear-go" data-testid="bear-begin" onClick={onStart}>
-            {T.begin}
+            {room.players.length > 1 ? T.begin : T.alone}
           </button>
         ) : (
           <p role="status">{T.waitingHost(room.players[room.host]?.nick ?? '')}</p>
@@ -177,11 +185,16 @@ function Connected({ code }: { code: string }) {
     next.start()
     setSession(next)
     // So that friends can call this player next time.
-    askToWrite(() => void allowWriting())
+    if (alone !== code) askToWrite(() => void allowWriting())
     return () => next.stop()
   }, [code])
   const phase = state?.room?.phase
   const fatal = state?.fatal
+  useEffect(() => {
+    if (phase !== 'lobby' || alone !== code) return
+    alone = null
+    session?.send({ t: 'start' })
+  }, [phase, code, session])
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
     if (phase) write('bear.room', code)
@@ -201,7 +214,7 @@ function Connected({ code }: { code: string }) {
       </Card>
     )
   }
-  if (!session || !state?.room) return <Connecting />
+  if (!session || !state?.room || (phase === 'lobby' && alone === code)) return <Connecting />
   const { room } = state
   const leave = () => {
     session.send({ t: 'leave' })
