@@ -1317,7 +1317,8 @@ async function bear() {
   const metres = async ({ page }) => Number(/^\d+/.exec(await page.getByTestId('bear-stats').innerText())?.[0] ?? 0)
   await a.page.keyboard.down('KeyW')
   await a.page.waitForTimeout(3000)
-  assert.ok((await metres(a)) < 6, 'one foot does not get far')
+  // One foot never gets further than 9.2 m before the bear falls, however slow this machine is.
+  assert.ok((await metres(a)) < 10, 'one foot does not get far')
   await b.page.keyboard.down('KeyW')
   await until('the bear rides', async () => (await metres(a)) >= 14)
   const [here, there] = await Promise.all([metres(a), metres(b)])
@@ -1364,11 +1365,11 @@ async function bearFair() {
       if (msg.t === 'room') room = msg.room
       if (!finish?.done) ws.send(data)
     })
-    finish = () => {
+    finish = (end = {}) => {
       finish.done = true
       const names = ['Соломія', 'Дуже-Дуже-Довге-Ім’я', 'Тарас', 'Оля']
       const players = [...room.players, ...names.map((nick, i) => ({ nick, avatar: i + 1, online: true, parts: ['body'] }))]
-      ws.send(JSON.stringify({ t: 'room', room: { ...room, players, phase: 'over', medals: ['motor', 'dreamyFoot', 'ownMind', 'ringer', 'dancer'], ride: { ...room.ride, d: 750.05, x: 0, v: 5, t: 171.4, falls: 1, cargo: 2, done: true } } }))
+      ws.send(JSON.stringify({ t: 'room', room: { ...room, players, phase: 'over', medals: ['motor', 'dreamyFoot', 'ownMind', 'ringer', 'dancer'], ride: { ...room.ride, d: 750.05, x: 0, v: 5, t: 171.4, falls: 1, cargo: 2, done: true, ...end } } }))
     }
     ws.onMessage((data) => {
       if (JSON.parse(data).t === 'again') finish.done = false
@@ -1383,11 +1384,16 @@ async function bearFair() {
   finish()
   await screen(a.page, 'bear-over')
   const text = await a.page.getByTestId('bear-over').innerText()
-  assert.match(text, /Вулик і мед удома[\s\S]*Падінь: 1\. Час: 2:51[\s\S]*Нога-мотор[\s\S]*Тулуб-танцюрист/)
+  assert.match(text, /2190 очок[\s\S]*Вулик і мед удома[\s\S]*Падінь: 1\. Час: 2:51[\s\S]*750 за дорогу \+ 345 за час[\s\S]*Нога-мотор[\s\S]*Тулуб-танцюрист/)
   await a.page.waitForTimeout(500)
   await shot(a.page, '64-bear-fair')
   const box = await a.page.getByTestId('bear-again').boundingBox()
   assert.ok(box.y + box.height <= 640, 'the buttons are on a small screen even with five riders')
+  // The same after a last fall on the way: nothing to celebrate, and no points.
+  finish({ d: 312.4, down: 1, falls: 4, cargo: 0 })
+  await until('the ride has ended on the way', async () => /Приїхали[\s\S]*\b0 очок[\s\S]*438 м/.test(await a.page.getByTestId('bear-over').innerText()))
+  await a.page.waitForTimeout(700)
+  await shot(a.page, '67-bear-broken')
   await a.context.close()
   step('the bear at the fair: a medal for each rider')
 }

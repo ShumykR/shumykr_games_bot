@@ -14,7 +14,7 @@ export const TICK_MS = 33
 export const NEWS_MS = 100 // how often the riders hear from the server
 export const SILENT_MS = 500 // after this the part is let go
 export const GONE_MS = 3000 // after this the bear moves it by itself
-export const REST_MS = 60_000 // nobody has touched anything for so long: the ride waits and costs nothing
+export const REST_MS = 20_000 // nobody has touched anything for so long: the ride waits and costs nothing. Sooner than a bear that nobody holds falls for the last time
 const SAVE_MS = 5000
 const MOST_STEPS = 15 // a stalled server does not leap ahead
 

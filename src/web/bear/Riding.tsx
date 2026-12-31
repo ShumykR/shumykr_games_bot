@@ -1,6 +1,7 @@
 /** The ride on the screen: the road above, the rider's own part below. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EASE_S, knock, roadFor, STEADY_V, type Ride } from '../../bear/ride'
+import { isHome, pointsOf } from '../../bear/points'
 import { partsOn, turnAt, WARN_S } from '../../bear/parts'
 import { LENGTH, roadOf, type Animal } from '../../bear/road'
 import type { BearSnapshot } from '../../shared/bearProtocol'
@@ -60,7 +61,7 @@ class Voice {
       this.knockedAt = now
       sound.bump()
     }
-    if (s.cargo < before.cargo) return this.say(T.lost[s.cargo], 1400)
+    if (s.cargo < before.cargo) return this.say(T.lost[s.cargo], s.cargo ? 1400 : 2600)
     // The nearest one answers.
     const heard = Object.keys(s.heard).map(Number).find((i) => !before.heard[i])
     if (heard !== undefined) {
@@ -95,6 +96,8 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
   crew.current = room
   const turn = turnAt(room.ride?.t ?? 0, room.swap)
   const over = room.phase === 'over'
+  const points = room.ride && pointsOf(room.ride)
+  const home = !!room.ride && isHome(room.ride)
 
   useEffect(() => {
     let scene: BearScene
@@ -185,10 +188,14 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
       )}
       {over ? (
         <section className="bear-over" data-testid="bear-over">
-          <h1>{T.arrived}</h1>
+          <header>
+            <h1>{home ? T.arrived : T.broken}</h1>
+            <b data-testid="bear-points">{T.points(points!.total)}</b>
+          </header>
           <p>
-            {T.welcome[room.ride!.cargo]} <b>{T.result(room.ride!.falls, Math.round(room.ride!.t))}</b>
+            {home ? T.welcome[room.ride!.cargo] : T.short(LENGTH - points!.way)} <b>{T.result(room.ride!.falls, Math.round(room.ride!.t))}</b>
           </p>
+          <p className="bear-sum">{T.sum(points!.way, points!.time, points!.times)}</p>
           {room.medals && (
             <ul>
               {room.players.map((p, i) => (

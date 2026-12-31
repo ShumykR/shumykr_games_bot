@@ -6,9 +6,11 @@ import type { Animal, Place } from '../../bear/road'
 
 const PART: Record<Part, string> = { leftFoot: 'ліва нога', rightFoot: 'права нога', leftHand: 'ліва рука', rightHand: 'права рука', body: 'тулуб' }
 
+const plural = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many)
+
 export const T = {
   title: 'Ведмідь на велосипеді',
-  about: 'Один ведмідь на всіх, у кожного своя кінцівка. Довезіть вулик, мед і торт на ярмарок.',
+  about: 'Один ведмідь на всіх, у кожного своя кінцівка. Довезіть вулик, мед і торт на ярмарок: що більше вціліє, то більше очок.',
   create: 'Покликати друзів',
   alone: 'Їхати без друзів',
   back: 'Назад у кімнату',
@@ -40,12 +42,12 @@ export const T = {
   swapped: (part: string) => `Ви – ${part}`,
   leave: 'Вийти',
   away: 'не на зв’язку',
-  cargo: (n: number) => `Вантаж ${n}`,
+  cargo: (n: number) => `Вантаж ×${n}`,
   metres: (d: number, all: number) => `${d} м із ${all}`,
   ping: (ms: number) => `зв’язок ${ms} мс`,
   go: 'Рушаймо!',
   fell: { bale: 'Копиця!', cow: 'Корова!', tipped: 'Бах!', bushes: 'У кущі!', river: 'Бульк!' } satisfies Record<FallKind, string>,
-  lost: ['Вулик!', 'Мед!', 'Торт!'],
+  lost: ['Вулик! Ще раз упадемо – і все', 'Мед!', 'Торт!'],
   both: 'Крутіть удвох!',
   apart: 'Тягніть в один бік!',
   slow: 'Швидше, бо впадемо!',
@@ -57,6 +59,10 @@ export const T = {
   downhill: 'Униз! Тримайте кермо',
   bell: 'Дзвінок',
   arrived: 'Доїхали!',
+  broken: 'Приїхали…',
+  short: (metres: number) => `Везти вже нічого, і ведмідь далі не їде. До ярмарку лишалося ${metres} м.`,
+  points: (n: number) => `${n} ${plural(n, 'очко', 'очки', 'очок')}`,
+  sum: (way: number, time: number, times: number) => `(${way} за дорогу${time ? ` + ${time} за час` : ''}) × ${times} за вантаж`,
   welcome: ['Довезли самих себе. Ярмарок чемно вдає, що так і треба.', 'Вулик на місці. Бджоли вражені поїздкою.', 'Вулик і мед удома. Торт бачили востаннє дорогою.', 'Вулик, мед і торт цілі! Ярмарок аплодує стоячи.'],
   result: (falls: number, seconds: number) => `${falls ? `Падінь: ${falls}` : 'Без жодного падіння'}. Час: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
   medal: {
