@@ -23,9 +23,14 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Three parts at once: together they are all of the script.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -37,6 +42,8 @@ jobs:
       - run: npm install -g playwright@1.63.0
       - run: playwright install --with-deps chromium
       - run: npm run e2e
+        env:
+          PART: ${{ matrix.part }}
 
   # Publishes main to Cloudflare and points the Telegram bot at it.
   # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, TELEGRAM_BOT_TOKEN (without it: no bot),
