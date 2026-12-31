@@ -1,10 +1,10 @@
 # Guide for AI agents
 
 Conquest is a turn-based strategy game for two, played by link, by quick match or against an offline bot, in the
-browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to four
+browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to five
 games that live here too, Ukrainian only: the broken phone («Зламаний телефон», 2–8 players draw and guess), submarines
-(«Тихий хід», two boats with crews of 1–4), the bear («Ведмідь на велосипеді», 1–5 players move one bear in 3D) and the crowd («Натовп на
-ярмарку», up to 10 players hide among forty guests and expose one another).
+(«Тихий хід», two boats with crews of 1–4), the bear («Ведмідь на велосипеді», 1–5 players move one bear in 3D), the crowd («Натовп на
+ярмарку», up to 10 players hide among forty guests and expose one another) and the railway («Колія», 1–6 players lay rails before a moving train).
 Live: https://shumykr-games.headbash.workers.dev, bot [@shumykr_games_bot](https://t.me/shumykr_games_bot).
 
 **A push to `main` publishes to real players** once CI passes. Work on a branch, and do not push to `main`
@@ -21,7 +21,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | The bear on a bicycle: rules and why | [design](docs/superpowers/specs/2026-12-30-bear-design.md) |
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | The crowd («Натовп»): rules and why | [design](docs/superpowers/specs/2026-12-31-crowd-design.md) |
-| The railway («Колія»), being made: rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
+| The railway («Колія»): rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
@@ -80,7 +80,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   players: nothing in the view may tell them apart (tested). `CrowdRoomCore` plays three rounds, sends what is new since the last beat (`newsFor`), and during a round tells nobody
   who has come or gone: `lead` gives the guest to the computer. `src/web/crowd/session.ts` is a round without a server, `online.ts` one in a room, both a `Game` for `Stage.tsx`;
   `scene.ts` is the pop-up book in three.js.
-- The railway (`/rail`, not in the list of games yet, but its rooms work by link): `src/rail/field.ts` makes the carpet, `ride.ts` is the ride in ticks of 0.1 s, moved only by
+- The railway (`/rail`; published with two legs of the road, the rest is in its design): `src/rail/field.ts` makes the carpet, `ride.ts` is the ride in ticks of 0.1 s, moved only by
   `touch`, `draw` and `goOn`, `helper.ts` the computer's helper, `pilot.ts` plays by touches for tests and the simulation. `src/web/rail/session.ts` is a ride without a server,
   `online.ts` one in a room, both a `Game` for `Stage.tsx`. `RailRoomCore` ticks the ride and sends what is new (`news.ts`); the phone shows it 0.15 s later and marks its own touches at once.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the

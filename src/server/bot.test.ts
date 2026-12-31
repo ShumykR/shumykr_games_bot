@@ -86,8 +86,9 @@ describe('the bot', () => {
     expect(rows[0].map((b: any) => b.web_app.url)).toEqual(['https://game/conquest', 'https://shumykr.github.io/head-bash/'])
     expect(rows[1].map((b: any) => b.web_app.url)).toEqual(['https://game/phone', 'https://game/sub'])
     expect(rows[2].map((b: any) => b.web_app.url)).toEqual(['https://game/bear', 'https://game/crowd'])
-    expect(rows.slice(3).map((r: any) => r.map((b: any) => b.callback_data))).toEqual([['f:ref0', 'f:ref1'], ['f:ref2', 'f:ref3'], ['f:ref4', 'f:ref5'], ['fnew']])
-    expect(rows[3][0].text).toContain('Друг 0')
+    expect(rows[3].map((b: any) => b.web_app.url)).toEqual(['https://game/rail'])
+    expect(rows.slice(4).map((r: any) => r.map((b: any) => b.callback_data))).toEqual([['f:ref0', 'f:ref1'], ['f:ref2', 'f:ref3'], ['f:ref4', 'f:ref5'], ['fnew']])
+    expect(rows[4][0].text).toContain('Друг 0')
   })
 
   it('asks what to play with the friend, in the same message', async () => {
@@ -104,9 +105,9 @@ describe('the bot', () => {
     expect(await press('f:ref7')).toEqual({ method: 'answerCallbackQuery', callback_query_id: 'q' })
     expect(calls.at(-1)).toMatchObject(['editMessageText', { chat_id: 7, message_id: 5 }])
     expect(calls.at(-1)[1].text).toContain('Друг 7')
-    expect(targets()).toEqual(['https://game/play/ref7', 'hb:ref7', 'https://game/phone/play/ref7', 'https://game/sub/play/ref7', 'https://game/bear/play/ref7', 'https://game/crowd/play/ref7', 'menu'])
+    expect(targets()).toEqual(['https://game/play/ref7', 'hb:ref7', 'https://game/phone/play/ref7', 'https://game/sub/play/ref7', 'https://game/bear/play/ref7', 'https://game/crowd/play/ref7', 'https://game/rail/play/ref7', 'menu'])
     await press('fnew')
-    expect(targets()).toEqual(['https://game/new?mode=friend', 'hbnew', 'https://game/phone', 'https://game/sub', 'https://game/bear', 'https://game/crowd', 'menu'])
+    expect(targets()).toEqual(['https://game/new?mode=friend', 'hbnew', 'https://game/phone', 'https://game/sub', 'https://game/bear', 'https://game/crowd', 'https://game/rail', 'menu'])
     await press('menu')
     expect(targets()).toContain('f:ref0')
     expect(calls).toHaveLength(3)

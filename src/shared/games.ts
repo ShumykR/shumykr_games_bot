@@ -81,4 +81,15 @@ export const CROWD: Game & { home: { path: string } } = {
   call: { kind: 'page', friend: '/crowd/play/', stranger: '/crowd' },
 }
 
-export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR, CROWD]
+export const RAIL: Game & { home: { path: string } } = {
+  id: 'rail',
+  name: 'Колія',
+  emoji: '🚂',
+  cover: '/covers/rail.webp',
+  players: [1, 6],
+  about: { uk: 'Потяг уже їде: разом кладіть рейки перед ним', en: 'The train is coming: lay the rails together (in Ukrainian)' },
+  home: { path: '/rail' },
+  call: { kind: 'page', friend: '/rail/play/', stranger: '/rail' },
+}
+
+export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR, CROWD, RAIL]
