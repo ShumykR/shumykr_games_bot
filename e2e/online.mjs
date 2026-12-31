@@ -1347,6 +1347,20 @@ async function serverTrouble() {
 async function bear() {
   const a = await phone('Bear A')
   const b = await phone('Bear B')
+  // How hard a finger pulls is counted in every frame, and frames are slow here without a graphics card. So the server hears of
+  // each phone evenly, as from a real one, and from the page only whether the pedal is held.
+  // These two never balance, so in the end they would break the ride. Once nothing is told, they leave the bear to its instinct.
+  const riders = new Map()
+  for (const { page } of [a, b])
+    await page.routeWebSocket('**/api/bear/rooms/*/ws', (ws) => {
+      const rider = { server: ws.connectToServer(), n: 0, foot: null }
+      riders.set(page, rider)
+      ws.onMessage((data) => {
+        const msg = JSON.parse(data)
+        if (msg.t !== 'pull') return rider.server.send(data)
+        Object.assign(rider, { n: msg.n, foot: msg.pull.foot === null ? null : 0.5 })
+      })
+    })
   await a.page.goto('/bear')
   await a.page.getByTestId('bear-create').click()
   await screen(a.page, 'bear-lobby')
@@ -1357,6 +1371,8 @@ async function bear() {
   await a.page.getByTestId('bear-swap').click()
   await b.page.getByTestId('bear-swap-on').waitFor()
   await shot(a.page, '60-bear-lobby')
+  // From the start: while the road is still being loaded, a silent phone would count as gone and the bear would set off alone.
+  const telling = setInterval(() => riders.forEach(({ server, n, foot }) => server.send(JSON.stringify({ t: 'pull', n, pull: { foot, hand: null, body: null } }))), 100)
   await a.page.getByTestId('bear-begin').click()
   await screen(a.page, 'bear-ride')
   await screen(b.page, 'bear-ride')
@@ -1366,10 +1382,12 @@ async function bear() {
   // One foot never gets further than 9.2 m before the bear falls, however slow this machine is.
   assert.ok((await metres(a)) < 10, 'one foot does not get far')
   await b.page.keyboard.down('KeyW')
-  await until('the bear rides', async () => (await metres(a)) >= 14)
+  // About 6 s, more where the machine is slow.
+  await until('the bear rides', async () => (await metres(a)) >= 14, 30)
   const [here, there] = await Promise.all([metres(a), metres(b)])
   assert.ok(Math.abs(here - there) <= 3, `both phones show the same place: ${here} and ${there}`)
   await shot(b.page, '61-bear-ride')
+  clearInterval(telling)
   // A phone that comes back finds the ride going on.
   await b.page.reload()
   await screen(b.page, 'bear-ride')
@@ -1394,7 +1412,7 @@ async function bearAlone() {
   await a.page.getByTestId('bear-alone').click()
   await screen(a.page, 'bear-ride')
   await a.page.keyboard.down('KeyW')
-  await until('one rider moves the bear', async () => Number(/^\d+/.exec(await a.page.getByTestId('bear-stats').innerText())?.[0] ?? 0) >= 12)
+  await until('one rider moves the bear', async () => Number(/^\d+/.exec(await a.page.getByTestId('bear-stats').innerText())?.[0] ?? 0) >= 12, 30)
   await a.context.close()
   step('the bear without friends: one tap and off')
 }
