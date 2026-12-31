@@ -4,7 +4,7 @@
  */
 import { autopilot } from './autopilot'
 import { PARTS, type Part } from './parts'
-import { HEARS, isAnimal, LENGTH, REACH, roadOf } from './road'
+import { HEARS, isAnimal, isGround, LENGTH, REACH, roadOf } from './road'
 
 export const DT = 1 / 60
 /** A foot: how far the finger leads its pedal, in radians. A hand or the body: -1 (left) to 1. Null: let go. */
@@ -19,6 +19,9 @@ export const STEADY_V = 3.4
 export const TURN_OUT = 3 // a turn throws the bear out by its speed
 export const LEAN = 6 // and the body leans in against it
 const JERK = 3
+/** From the bicycle to where its wheels touch the road. */
+export const FRONT = 0.67
+export const REAR = 0.65
 const TIPPED = 0.9
 
 export type FallKind = 'bale' | 'cow' | 'tipped' | 'bushes' | 'river'
@@ -33,7 +36,7 @@ export interface Ride {
   cargo: number; falls: number
   since: number // seconds since the start or the last fall
   down: number; fell: FallKind | null; side: number // on the ground for so long yet, why, and which way
-  wet: number
+  wet: number // the wheels slip for so long yet
   hit: number[] // things already run into
   heard: Record<number, [at: number, x: number, side: number]> // animals that have heard the bell: when, where they were, on which side
   pace: number; limp: number; quarrel: number // feet in step, a foot missing, hands apart: 0 to 1 (the last to 2)
@@ -104,9 +107,23 @@ function fall(s: Ride, why: FallKind): void {
 
 /** Back on the bicycle, on the road, where it fell. */
 function getUp(s: Ride): void {
-  const { middle } = roadFor(s)
+  const { middle, pits } = roadFor(s)
+  // Not in the pit that threw it down: from there a tired team would never ride out.
+  for (const p of pits) if (p.kind !== 'hump' && Math.abs(p.off) < p.wide + 0.3 && s.d > p.d - p.long - 1.5 && s.d < p.d + p.long + 1) s.d = p.d + p.long + 1
   Object.assign(s, { x: middle(s.d), dir: Math.atan(middle(s.d + 0.5) - middle(s.d - 0.5)), v: 0, w: 0, dw: 0, bars: 0, slowBars: 0, body: 0, push: 0, sway: 0, dsway: 0, since: 0, down: 0, fell: null, wet: 0 })
 }
+
+/** The ground under a wheel: how high it is, and how steep along the way and to the right. */
+function under(s: Ride, ahead: number): { y: number; along: number; aside: number } {
+  const { middle, relief } = roadFor(s)
+  const d = s.d + Math.cos(s.dir) * ahead
+  const off = s.x + Math.sin(s.dir) * ahead - middle(d)
+  const y = relief(off, d)
+  const steep = (to: number) => clamp((to - y) / 0.06, -1, 1)
+  return { y, along: steep(relief(off, d + 0.06)), aside: steep(relief(off + 0.06, d)) }
+}
+/** How hard the road knocks now: about 1 on cobbles, more than 1.5 in a pit. */
+export const knock = (s: Ride): number => (s.down > 0 ? 0 : Math.max(...[FRONT, -REAR].map((at) => under(s, at)).map((w) => Math.hypot(w.along, w.aside))) * s.v)
 
 /** Both feet drive all the way round, a little harder on the way down. */
 const force = (lead: Pull, down: number) => (lead === null ? 0 : lead > 0 ? Math.min(0.8, lead * 1.1) * (0.85 + 0.3 * Math.max(0, down)) : Math.max(-0.7, lead * 0.8))
@@ -115,7 +132,7 @@ const force = (lead: Pull, down: number) => (lead === null ? 0 : lead > 0 ? Math
 export function step(before: Ride, pulls: Pulls): Ride {
   const s: Ride = { ...before }
   if (s.done) return s
-  const { things, middle, height, surfaceAt } = roadFor(s)
+  const { things, middle, height, surfaceAt, wetAt } = roadFor(s)
   s.t += DT
   if (s.down > 0) {
     s.down -= DT
@@ -154,19 +171,27 @@ export function step(before: Ride, pulls: Pulls): Ride {
   const ground = surfaceAt(s.d)
   const off = Math.abs(s.x - middle(s.d)) > ground.half
   const slope = height(s.d + 1) - height(s.d)
-  s.v = Math.max(0, s.v + (s.push * 3.3 - 0.1 * s.v - 0.034 * s.v * s.v - 0.3 * s.limp * s.v - slope * 5 - (off ? 0.66 : ground.drag) * s.v) * DT)
+  // Each wheel goes down into what is there and has to climb out: that takes speed, and more of it the steeper the edge.
+  const front = under(s, FRONT)
+  const rear = under(s, -REAR)
+  const climb = Math.max(0, front.along) ** 2 + Math.max(0, rear.along) ** 2
+  const aside = front.aside * 0.6 + rear.aside * 0.4
+  const fast = Math.min(1, s.v / 4)
+  if (wetAt(s.x + Math.sin(s.dir) * FRONT - middle(s.d + FRONT), s.d + FRONT)) s.wet = 0.6
+  s.v = Math.max(0, s.v + (s.push * 3.45 - 0.1 * s.v - 0.034 * s.v * s.v - 0.3 * s.limp * s.v - slope * 5 - ((front.y - rear.y) / (FRONT + REAR)) * 2.5 - 3.5 * climb * s.v - (off ? 0.66 : ground.drag) * s.v - (s.wet > 0 ? 0.15 * s.v : 0)) * DT)
   s.crank += (s.v * 0.85 + Math.max(0, s.push) * 2.2) * DT
   s.wet = Math.max(0, s.wet - DT)
-  s.dir = clamp(s.dir + (s.bars * (s.wet > 0 ? 0.35 : ground.grip) * s.v * 0.2) / (1 + s.v * 0.05) * DT, -1.2, 1.2)
+  // A slope across the way pulls the front wheel down it: into a rut, or off a stone.
+  s.dir = clamp(s.dir + ((s.bars * (s.wet > 0 ? 0.3 : ground.grip) * s.v * 0.2) / (1 + s.v * 0.05) - 0.35 * front.aside * fast) * DT, -1.2, 1.2)
   s.x += Math.sin(s.dir) * s.v * DT
   s.d = Math.max(0, s.d + Math.cos(s.dir) * s.v * DT)
 
   // A bear that stands still never stands quite straight.
   const shiver = 0.35 * Math.sin(s.t * 1.9 + 0.6) * clamp(1 - s.v / STEADY_V, 0, 1)
-  const bumps = (off ? 13 : ground.shake) * Math.min(1, s.v / 4) * Math.sin(s.t * 47) * Math.sin(s.t * 13)
-  s.dw += (tipping(s.v, s.since) * s.w - JERK * (s.bars - s.slowBars) * Math.min(1, s.v / 3) - TURN_OUT * s.bars * s.v + LEAN * s.body - 2 * s.dw + tug + shiver + bumps) * DT
+  const bumps = (off ? 13 : ground.shake) * fast * Math.sin(s.t * 47) * Math.sin(s.t * 13) + (1.5 + 20 * Math.abs(aside)) * aside * fast
+  s.dw += (tipping(s.v, s.since) * s.w - JERK * (s.bars - s.slowBars) * Math.min(1, s.v / 3) - TURN_OUT * s.bars * s.v + LEAN * s.body - 2 * s.dw + (s.wet > 0 ? 2.5 * s.w : 0) + tug + shiver + bumps) * DT
   s.w += s.dw * DT
-  s.dsway += (-26 * s.sway - 2.2 * s.dsway - 1.7 * s.bars * s.v + 0.8 * s.body * s.v - 1.2 * s.dw + 2 * bumps) * DT
+  s.dsway += (-26 * s.sway - 2.2 * s.dsway - 1.7 * s.bars * s.v + 0.8 * s.body * s.v - 1.2 * s.dw + 2 * bumps + 22 * rear.along ** 2 * s.v * (Math.sign(s.sway) || 1)) * DT
   s.sway += s.dsway * DT
   if (Math.abs(s.sway) > 0.62 && s.cargo) {
     s.cargo--
@@ -175,28 +200,14 @@ export function step(before: Ride, pulls: Pulls): Ride {
   }
 
   things.forEach(({ kind, d }, i) => {
-    if (Math.abs(d - s.d) > 3 || s.hit.includes(i)) return
+    if (isGround(kind) || Math.abs(d - s.d) > 3 || s.hit.includes(i)) return
     const x = thingX(s, i)
     if (Math.hypot(x - s.x, d - s.d - 0.4) >= REACH[kind]) return
     s.hit = [...s.hit, i]
     const away = s.x < x ? -1 : 1
     if (kind === 'bale' || kind === 'cow') return fall(s, kind)
-    if (kind === 'puddle') {
-      s.wet = 0.9
-      s.dsway += 2
-    } else if (kind === 'stones') {
-      s.dw += away * 0.7
-      s.dsway += 2.2
-      s.v *= 0.92
-    } else if (kind === 'hole') {
-      // The wheel drops in and jumps out: a slow bicycle all but stops.
-      s.dw += away * 1.3
-      s.dsway += 3.4 * away
-      s.v = Math.max(0, s.v - 1.4)
-    } else {
-      s.dw += away * (kind === 'hedgehog' ? 1.1 : 1.8)
-      s.v *= kind === 'hedgehog' ? 0.85 : 0.75
-    }
+    s.dw += away * (kind === 'hedgehog' ? 1.1 : 1.8)
+    s.v *= kind === 'hedgehog' ? 0.85 : 0.75
   })
   if (s.down <= 0) {
     if (Math.abs(s.w) > TIPPED) fall(s, 'tipped')

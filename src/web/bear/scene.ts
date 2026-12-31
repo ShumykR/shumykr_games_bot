@@ -4,8 +4,9 @@ import {
   IcosahedronGeometry, InstancedMesh, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, Scene, TorusGeometry, Vector3, WebGLRenderer,
   type Material,
 } from 'three'
-import { CARGO, FALL_S, thingX, type Ride } from '../../bear/ride'
-import { BRIDGE, isAnimal, LENGTH, smooth, type Ground, type Place, type Road, type ThingKind } from '../../bear/road'
+import { CARGO, FALL_S, FRONT, REAR, thingX, type Ride } from '../../bear/ride'
+import { BRIDGE, isAnimal, LENGTH, smooth, VERGE, type Ground, type Place, type Road, type ThingKind } from '../../bear/road'
+import { RoadSurface } from './ground'
 
 // The colours are those of a printed label: they are meant as written, without a conversion for light.
 ColorManagement.enabled = false
@@ -55,24 +56,14 @@ function joint(a: Vector3, b: Vector3, half: number, out: Vector3): Vector3 {
 function lie({ sections, river }: Road, off: number, d: number): number {
   const swamp = sections.find((s) => s.place === 'swamp')!
   const flat = smooth((d - swamp.from + 8) / 16) * smooth((swamp.to + 8 - d) / 16)
-  const swell = Math.abs(off) < 4 ? 0 : (Math.abs(off) - 3) * 0.055 * (1 + Math.sin(d / 19 + off)) * (1 - 0.9 * flat) - 0.05
+  const swell = smooth((Math.abs(off) - 3.2) / 1.8) * ((Math.abs(off) - 3) * 0.055 * (1 + Math.sin(d / 19 + off)) * (1 - 0.9 * flat) - 0.05)
   return swell - 2.6 * smooth((BRIDGE - Math.abs(d - river)) / 5)
 }
-const beside = (road: Road, d: number, off: number) => v(road.middle(d) + off, road.height(d) + lie(road, off, d) - (Math.abs(off) < 4 ? 0 : 0.05), -d)
+const beside = (road: Road, d: number, off: number) => v(road.middle(d) + off, road.height(d) + lie(road, off, d) + (Math.abs(off) < VERGE ? (road.surfaceAt(d).kind === 'planks' ? 0 : road.relief(off, d, false)) : -0.05), -d)
 const along = ({ middle }: Road, d: number) => -Math.atan(middle(d + 0.5) - middle(d - 0.5))
 const chance = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5
   return s - Math.floor(s)
-}
-
-/** What the strips across the road look like on each ground: the edge, the outer strips, the wheel tracks, the middle. `step` breaks them up. */
-const COVER: Record<Ground, (step: number, strip: number) => { edge: number; road: number; verge: number }> = {
-  asphalt: () => ({ edge: C.ink, road: 0x9b9484, verge: C.mustard }),
-  dirt: (step, strip) => ({ edge: 0xa9773f, road: Math.abs(strip) === 1 ? 0xb27f47 : step % 5 ? 0xcf9d60 : 0xc6945a, verge: C.mustard }),
-  cobbles: () => ({ edge: C.ink, road: 0x857a68, verge: C.mustard }), // the joints; `details` lays the stones
-  meadow: (_, strip) => ({ edge: C.grass, road: Math.abs(strip) === 2 ? C.grass : C.path, verge: C.grass }),
-  planks: () => ({ edge: 0x5d8f86, road: 0x5d8f86, verge: 0x5d8f86 }), // the bed of the river; the bridge is laid over it
-  gravel: (step, strip) => ({ edge: 0xb3a582, road: (step + strip) % 2 ? 0xd6caad : 0xd3c7a9, verge: C.mustard }),
 }
 
 /** The fields on both sides. */
@@ -85,21 +76,21 @@ const FIELDS: Record<Place, readonly number[]> = {
   fair: [C.mustard, C.orange, C.sand],
 }
 
+/** All but the road itself, which `RoadSurface` draws. */
 function land(scene: Scene, road: Road): void {
-  const { middle, height, surfaceAt, sectionAt } = road
-  const edges = [-70, -34, -17, -8, -3, -2.75, -1.55, -0.55, 0.55, 1.55, 2.75, 3, 8, 17, 34, 70]
+  const { middle, height, sectionAt } = road
+  const edges = [-70, -34, -17, -8, -VERGE, VERGE, 8, 17, 34, 70]
   const position: number[] = []
   const color: number[] = []
   const point = (off: number, d: number) => [middle(d) + off, height(d) + lie(road, off, d), -d]
-  const long = 1.25
-  for (let d = -30, step = 0; d < LENGTH + 130; d += long, step++)
+  const long = 2.5
+  for (let d = -30; d < LENGTH + 130; d += long)
     for (let i = 0; i < edges.length - 1; i++) {
+      if (edges[i] === -VERGE) continue
       const [a, b, c, e] = [point(edges[i], d), point(edges[i + 1], d), point(edges[i + 1], d + long), point(edges[i], d + long)]
       position.push(...a, ...b, ...c, ...a, ...c, ...e)
-      const across = i - 7 // 0 is the middle of the road
-      const cover = COVER[surfaceAt(d + long / 2).kind](step, across)
       const row = Math.floor((d + 30) / 27) * 7 + i * 8
-      const flat = Math.abs(across) > 4 ? FIELDS[sectionAt(d).place][row % 3] : Math.abs(across) === 4 ? cover.verge : Math.abs(across) === 3 ? cover.edge : cover.road
+      const flat = FIELDS[sectionAt(d).place][row % 3]
       for (let half = 0; half < 2; half++) {
         const tint = new Color(flat).offsetHSL(0, 0, Math.sin(d * 3.1 + i * 7 + half) * 0.018)
         for (let k = 0; k < 3; k++) color.push(tint.r, tint.g, tint.b)
@@ -173,7 +164,7 @@ function details(scene: Scene, road: Road): void {
   const dashes: Spot[] = []
   surfaces.forEach((s, i) => {
     if (s.kind !== 'asphalt') return
-    for (let d = Math.max(-8, s.from + 2); d < (surfaces[i + 1]?.from ?? LENGTH + 40) - 2; d += 4) dashes.push([beside(road, d, 0), 1, along(road, d)])
+    for (let d = Math.max(-8, s.from + 2); d < (surfaces[i + 1]?.from ?? LENGTH + 40) - 2; d += 4) if (!road.pits.some((p) => Math.abs(p.d - d) < p.long + 0.8 && Math.abs(p.off) < p.wide + 0.1)) dashes.push([beside(road, d, 0), 1, along(road, d)])
   })
   many(scene, [[box(0.15, 0.02, 1.5), C.paper, 0.02]], dashes)
   // Cobbles: rows of flat stones in three colours.
@@ -183,11 +174,12 @@ function details(scene: Scene, road: Road): void {
     for (let d = s.from + 0.25, row = 0; d < (surfaces[i + 1]?.from ?? LENGTH + 40); d += 0.5, row++)
       for (let k = 0; k < 9; k++) {
         const off = -2.45 + k * 0.6 + (row % 2) * 0.1
-        stones[Math.floor(chance(row * 9 + k) * 3)].push([beside(road, d, off), 1, along(road, d)])
+        if (!road.pits.some((p) => p.kind !== 'hump' && Math.hypot((off - p.off) / p.wide, (d - p.d) / p.long) < 0.95)) stones[Math.floor(chance(row * 9 + k) * 3)].push([beside(road, d, off), 1, along(road, d)])
       }
   })
-  stones.forEach((spots, i) => many(scene, [[new CircleGeometry(0.33, 6).rotateX(-Math.PI / 2).scale(0.93, 1, 0.76), [0xbdb199, 0xaca08a, 0xcbc0aa][i], 0.03]], spots))
-  many(scene, [[pebble(0.07), C.stone, 0.03]], [...on('gravel', 0.35, 0.2, 2.9, 3000), ...on('dirt', 0.9, 1.6, 2.9, 5000)])
+  stones.forEach((spots, i) => many(scene, [[new ConeGeometry(0.33, 0.07, 6, 1, true).scale(0.93, 1, 0.76), [0xbdb199, 0xaca08a, 0xcbc0aa][i], 0.03]], spots))
+  // Beside the road only: the stones on it are real, and `RoadSurface` draws them.
+  many(scene, [[pebble(0.07), C.stone, 0.03]], [...on('gravel', 0.7, 2.8, 4, 3000), ...on('dirt', 0.9, 2.8, 3.6, 5000)])
   many(scene, [[new ConeGeometry(0.1, 0.4, 4), 0x6f9440, 0.16]], [...on('meadow', 0.18, 1.6, 7.5, 7000), ...on('dirt', 0.8, 2.9, 4, 8000)])
   for (const [seed, color] of [[9000, C.red], [9500, C.paper], [9900, C.pink]]) many(scene, [[tube(0.015, 0.015, 0.3, 3), 0x6f9440, 0.15], [pebble(0.07), color, 0.32]], on('meadow', 1.4, 1.8, 7.5, seed))
 }
@@ -217,7 +209,7 @@ function places(scene: Scene, road: Road): Group {
   flower(spread(road, 'village', 6, 5.5, 7, 50))
   many(scene, [[box(0.07, 0.07, 1.62), C.wood, 0.7], [box(0.07, 0.07, 1.62), C.wood, 0.4], [box(0.12, 0.95, 0.12), C.dark, 0.45]], row(-12, village.to - 6, 1.6, 4.4), true)
 
-  flower([...spread(road, 'sunflowers', 1.5, 3.3, 6, 300), ...spread(road, 'sunflowers', 1.5, 6, 11, 700)])
+  flower([...spread(road, 'sunflowers', 1.5, 3.3, 6, 300), ...spread(road, 'sunflowers', 2.6, 6, 11, 700)])
   poplar(spread(road, 'sunflowers', 19, 18, 32, 40, true))
 
   // Willows round the ponds, and reeds.
@@ -234,7 +226,7 @@ function places(scene: Scene, road: Road): Group {
   water(scene, box(150, 0.05, 2 * BRIDGE + 1), C.water, v(road.middle(river), bed, -river))
   for (let i = 0; i < 16; i++) water(scene, box(3 + chance(i) * 4, 0.06, 0.16), 0x9bd6cf, v((chance(i * 3) - 0.5) * 46, bed + 0.02, -river + (chance(i * 7) - 0.5) * 24))
   const deck: Spot[] = []
-  for (let d = river - BRIDGE - 0.4; d < river + BRIDGE + 0.4; d += 0.5) deck.push([v(road.middle(d), road.height(d), -d), 1, (chance(d) - 0.5) * 0.03])
+  for (let d = river - BRIDGE - 0.4; d < river + BRIDGE + 0.4; d += 0.5) deck.push([v(road.middle(d), road.height(d) + road.relief(0, d), -d), 1, (chance(d) - 0.5) * 0.03])
   many(scene, [[box(3.5, 0.12, 0.45), C.wood, -0.04]], deck.filter((_, i) => i % 3), true)
   many(scene, [[box(3.6, 0.12, 0.45), 0xb07a48, -0.04]], deck.filter((_, i) => i % 3 === 0), true)
   const posts: Spot[] = []
@@ -337,42 +329,12 @@ function shadow(wide: number, long: number): Mesh {
   return mesh
 }
 
-const DOLLS: Record<ThingKind, () => Group> = {
+const DOLLS: Partial<Record<ThingKind, () => Group>> = {
   bale() {
     const g = new Group()
     add(tube(0.62, 0.62, 1.05, 10).rotateZ(Math.PI / 2), C.sun, g, [0, 0.6, 0])
     for (const x of [-0.53, 0.53]) add(tube(0.4, 0.4, 0.03, 10).rotateZ(Math.PI / 2), C.orange, g, [x, 0.6, 0])
     g.add(shadow(0.8, 0.75))
-    return g
-  },
-  puddle() {
-    const g = new Group()
-    for (const [size, color, y] of [[1.25, 0x8a7a5c, 0.03], [1.12, C.water, 0.04], [0.6, 0x86cbc6, 0.05]]) {
-      const water = new Mesh(new CircleGeometry(size, 9), new MeshBasicMaterial({ color }))
-      water.rotation.x = -Math.PI / 2
-      water.position.set(size === 0.6 ? 0.25 : 0, y, size === 0.6 ? -0.15 : 0)
-      water.scale.y = 0.75
-      g.add(water)
-    }
-    return g
-  },
-  hole() {
-    const g = new Group()
-    for (const [size, color, y] of [[0.72, 0x7b5a36, 0.03], [0.56, 0x3a2b1d, 0.04]]) {
-      const pit = new Mesh(new CircleGeometry(size, 8), new MeshBasicMaterial({ color }))
-      pit.rotation.x = -Math.PI / 2
-      pit.position.y = y
-      g.add(pit)
-    }
-    for (let i = 0; i < 7; i++) add(ball(0.07 + chance(i) * 0.05), 0x8f6b42, g, [Math.cos(i * 0.9) * 0.72, 0.03, Math.sin(i * 0.9) * 0.7])
-    return g
-  },
-  stones() {
-    const g = new Group()
-    for (let i = 0; i < 9; i++) {
-      const size = 0.09 + chance(i + 40) * 0.1
-      add(ball(size), i % 3 ? C.stone : 0xb8ae99, g, [(chance(i * 3) - 0.5) * 1.6, size * 0.6, (chance(i * 5) - 0.5) * 1.3], [i, i * 2, 0])
-    }
     return g
   },
   cow() {
@@ -505,6 +467,8 @@ export class BearScene {
   private readonly limbs
   private readonly stack = load()
   private readonly things: Object3D[]
+  private readonly surface: RoadSurface
+  private high = 0 // where the back of the bear is, late after the wheels
   private readonly sun: Mesh
   private readonly sails: Group
   private readonly crowd: Group[]
@@ -534,13 +498,14 @@ export class BearScene {
     Object.assign(light.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 })
     scene.add(light, light.target)
     land(scene, road)
+    this.surface = new RoadSurface(scene, road, (off, d) => lie(road, off, d))
     details(scene, road)
     this.sails = places(scene, road)
     this.crowd = crowd(scene, road)
     gate(scene, road)
     this.sun = new Mesh(new CircleGeometry(15, 28), new MeshBasicMaterial({ color: C.red, fog: false }))
     scene.add(this.sun)
-    this.things = road.things.map(({ kind }) => DOLLS[kind]())
+    this.things = road.things.map(({ kind }) => DOLLS[kind]?.() ?? new Group())
     scene.add(...this.things)
 
     scene.add(rig)
@@ -758,7 +723,7 @@ export class BearScene {
   }
 
   draw(ride: Ride, now: number, calm: boolean): void {
-    const { things, middle, height, surfaceAt } = this.road
+    const { things, middle, height, relief } = this.road
     // A ride that was over before the page opened is shown at its end.
     this.arrived = ride.done ? (this.arrived ?? (this.before || calm ? now : now - 10_000)) : null
     const passed = this.arrived === null ? 0 : calm ? 10 : (now - this.arrived) / 1000
@@ -778,13 +743,20 @@ export class BearScene {
     this.light.position.set(s.x - 10, ground + 18, -s.d + 1)
     const lying = s.down > 0 ? Math.min(1, (FALL_S - s.down) / 0.35, s.down / 0.4) : 0
     const roll = lying ? s.side * 1.5 * lying : s.w + s.bars * s.v * 0.045
-    rig.position.set(s.x, ground - (s.fell === 'river' ? 1.5 * lying : 0), -s.d)
-    rig.rotation.set(Math.atan(height(s.d + 0.6) - height(s.d - 0.6)) / 1.2, -s.dir, 0)
+    // Both wheels stand on the road as it is, stones and pits too.
+    const [front, rear] = [FRONT, -REAR].map((at) => {
+      const d = s.d + Math.cos(s.dir) * at
+      return height(d) + relief(s.x + Math.sin(s.dir) * at - middle(d), d)
+    })
+    const high = rear + ((front - rear) * REAR) / (FRONT + REAR)
+    rig.position.set(s.x, high - (s.fell === 'river' ? 1.5 * lying : 0), -s.d)
+    rig.rotation.set(Math.atan((front - rear) / (FRONT + REAR)), -s.dir, 0)
+    this.high = calm || Math.abs(this.high - high) > 0.5 ? high : this.high + (high - this.high) * (1 - Math.exp(-14 * dt))
+    torso.position.y = 1.02 + Math.max(-0.1, Math.min(0.12, this.high - high)) * 0.8
+    this.surface.draw(s, dt, calm)
     tilt.rotation.z = -roll
     tilt.position.y = lying * 0.28
     bars.rotation.y = -s.bars * 0.6
-    // The road is felt.
-    if (!calm && !lying) tilt.position.y += surfaceAt(s.d).shake * 0.006 * Math.min(1, s.v / 4) * Math.abs(Math.sin(s.d * 5))
     const flutter = calm ? 0 : Math.sin(now / 90) * Math.min(1, s.v / 5)
     this.scarf.rotation.set(-1.1 + Math.min(0.9, s.v * 0.16) + flutter * 0.18, flutter * 0.25, 0)
     this.flag.rotation.y = flutter * 0.4

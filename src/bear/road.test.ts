@@ -43,4 +43,30 @@ describe('the road', () => {
       }
     }
   })
+
+  it('has a surface that is really there: pits go down, bumps and stones up', () => {
+    for (const { pits, stones, relief, wetAt, river } of roads.slice(0, 40)) {
+      expect(new Set(pits.map((p) => p.kind))).toEqual(new Set(['hole', 'puddle', 'hump']))
+      for (const p of pits) {
+        const depth = relief(p.off, p.d, false) - relief(p.off + (p.kind === 'hump' ? 0 : p.wide + 0.1), p.d + (p.kind === 'hump' ? p.long + 0.1 : 0), false)
+        p.kind === 'hump' ? expect(depth).toBeGreaterThan(0.04) : expect(relief(p.off, p.d, false), `${p.kind} at ${p.d}`).toBeLessThan(-0.03)
+        expect(wetAt(p.off, p.d)).toBe(p.kind === 'puddle')
+        expect(Math.abs(p.d - river)).toBeGreaterThan(BRIDGE + 3)
+      }
+      expect(stones.length).toBeGreaterThan(150)
+      for (const s of stones) expect(relief(s.off, s.d)).toBeGreaterThan(relief(s.off, s.d, false))
+    }
+  })
+
+  it('leaves a way past every pit and bale', () => {
+    for (const { pits, things, surfaceAt } of roads)
+      for (const p of pits) {
+        if (p.kind === 'hump') continue
+        const { half } = surfaceAt(p.d)
+        const blocks = [[p.off - p.wide, p.off + p.wide], ...things.filter((t) => t.kind === 'bale' && Math.abs(t.d - p.d) < 3).map((t) => [t.off - 0.8, t.off + 0.8])]
+        let free = 0
+        for (let off = -half + 0.2, run = 0; off < half - 0.2; off += 0.05) free = Math.max(free, (run = blocks.some(([a, b]) => off > a && off < b) ? 0 : run + 0.05))
+        expect(free).toBeGreaterThan(0.8)
+      }
+  })
 })

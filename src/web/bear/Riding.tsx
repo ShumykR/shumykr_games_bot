@@ -1,6 +1,6 @@
 /** The ride on the screen: the road above, the rider's own part below. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { EASE_S, roadFor, STEADY_V, type Ride } from '../../bear/ride'
+import { EASE_S, knock, roadFor, STEADY_V, type Ride } from '../../bear/ride'
 import { LENGTH, roadOf, type Animal } from '../../bear/road'
 import type { BearSnapshot } from '../../shared/bearProtocol'
 import { navigate } from '../router'
@@ -18,6 +18,7 @@ class Voice {
   private before: Ride | null = null
   private trouble: { text: string; since: number } | null = null
   private quietUntil = 0
+  private knockedAt = 0
   constructor(private readonly say: (text: string, ms: number) => void) {}
 
   hear(s: Ride, now: number, alone: boolean): void {
@@ -30,7 +31,12 @@ class Voice {
       s.fell === 'river' ? sound.splash() : sound.fall()
       return this.say(T.fell[s.fell], 1800)
     }
-    for (const i of s.hit) if (!before.hit.includes(i)) things[i].kind === 'puddle' ? sound.splash() : sound.bump()
+    for (const i of s.hit) if (!before.hit.includes(i)) sound.bump()
+    if (s.wet > 0 && before.wet <= 0) sound.splash()
+    if (now - this.knockedAt > 350 && knock(s) > 1.7) {
+      this.knockedAt = now
+      sound.bump()
+    }
     if (s.cargo < before.cargo) return this.say(T.lost[s.cargo], 1400)
     // The nearest one answers.
     const heard = Object.keys(s.heard).map(Number).find((i) => !before.heard[i])

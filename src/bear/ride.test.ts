@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
 import { autopilot, wouldRing } from './autopilot'
 import { PARTS, seatsFor, type Part } from './parts'
-import { DT, EASE_S, newRide, ringBell, roadFor, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
+import { DT, EASE_S, knock, newRide, ringBell, roadFor, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
 import { LENGTH, roadOf, type ThingKind } from './road'
 
 type Rider = (s: Ride, part: Part) => Pull
@@ -102,6 +102,33 @@ describe('the ride', () => {
     expect(hedgehog.now, 'a hedgehog stays').toBeCloseTo(hedgehog.was)
     expect(at('dog', 15, 2).now, 'a dog comes out').toBeLessThan(0.3)
     expect(at('dog', 15, 7).now, 'and goes back').toBeCloseTo(at('dog', 15, 0).was)
+  })
+
+  it('feels the road: a hole brakes and shakes, a puddle slips, a stone throws the wheel aside', () => {
+    const road = roadOf(3)
+    const idle: Pulls = { leftFoot: null, rightFoot: null, leftHand: 0.4, rightHand: 0.4, body: 'auto' }
+    const over = (d: number, off: number, bars = false, metres = 2) => {
+      const from = d - 1.5
+      let s: Ride = { ...newRide(3), since: 20, v: 5, d: from, x: road.middle(from) + off, dir: Math.atan(road.middle(d + 0.5) - road.middle(d - 0.5)) }
+      const { dir } = s
+      let [hardest, sway] = [0, 0]
+      while (s.d < from + metres && !s.down) {
+        s = step(s, bars ? idle : { ...idle, leftHand: 0, rightHand: 0 })
+        hardest = Math.max(hardest, knock(s))
+        sway = Math.max(sway, Math.abs(s.sway))
+      }
+      return { v: s.v, hardest, sway, turned: Math.abs(s.dir - dir), wet: s.wet }
+    }
+    const pit = (kind: string) => road.pits.find((p) => p.kind === kind && road.surfaceAt(p.d).kind !== 'gravel')!
+    const [hole, puddle] = [pit('hole'), pit('puddle')]
+    const past = over(hole.d, hole.off > 0 ? hole.off - 1.3 : hole.off + 1.3)
+    const through = over(hole.d, hole.off, false, 3)
+    expect(through.v).toBeLessThan(past.v - 0.2)
+    expect(through.hardest).toBeGreaterThan(1.7)
+    expect(over(puddle.d, puddle.off).wet).toBeGreaterThan(0)
+    expect(over(puddle.d, puddle.off, true).turned, 'the wheel turns in vain').toBeLessThan(over(puddle.d, puddle.off > 0 ? puddle.off - 2 : puddle.off + 2, true).turned)
+    const stone = road.stones.find((s) => !s.loose && road.surfaceAt(s.d).kind === 'dirt')!
+    expect(over(stone.d, stone.off - 0.08).hardest).toBeGreaterThan(over(stone.d, stone.off - 0.8).hardest + 0.5)
   })
 
   it('drops into the river beside the planks', () => {
