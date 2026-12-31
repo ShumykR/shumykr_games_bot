@@ -25,8 +25,8 @@ export const REAR = 0.65
 const TIPPED = 0.9
 const DRIVE = 5.2 // what full pedals give, in metres a second each second
 /** How the pedals turn: with the wheel, and by themselves as far as the feet are stronger than what holds them. */
-export const GEAR = 1.05 // radians a metre
-const YIELD = 7 // radians a second
+export const GEAR = 0.85 // radians a metre
+const YIELD = 9 // radians a second
 
 export type FallKind = 'bale' | 'cow' | 'tipped' | 'bushes' | 'river'
 export interface Ride {
@@ -186,7 +186,9 @@ export function step(before: Ride, pulls: Pulls): Ride {
   // Uphill and in the mud the pedals are heavy: the same finger gives less, and they turn slowly under it.
   const heavy = Math.min(0.8, clamp((slope - 0.015) * 8, 0, 0.7) + 0.75 * sunk)
   const work = s.push > 0 ? s.push * (1 - 0.5 * heavy) : s.push
-  s.v = Math.max(0, s.v + (work * DRIVE - 0.1 * s.v - 0.02 * s.v * s.v - 0.45 * s.limp * s.v - slope * 9 - 0.45 * sunk * sunk * s.v - ((front.y - rear.y) / (FRONT + REAR)) * 2.5 - 3.5 * climb * s.v - (off ? 0.66 : ground.drag) * s.v - (s.wet > 0 ? 0.15 * s.v : 0)) * DT)
+  // A foot that nobody turns drags hard, or one friend would do for two; feet out of step cost less.
+  const missing = p.leftFoot === null || p.rightFoot === null
+  s.v = Math.max(0, s.v + (work * DRIVE - 0.1 * s.v - 0.02 * s.v * s.v - (missing ? 1.1 : 0.45) * s.limp * s.v - slope * 9 - 0.45 * sunk * sunk * s.v - ((front.y - rear.y) / (FRONT + REAR)) * 2.5 - 3.5 * climb * s.v - (off ? 0.66 : ground.drag) * s.v - (s.wet > 0 ? 0.15 * s.v : 0)) * DT)
   s.crank += (s.v * GEAR + Math.max(0, s.push) * YIELD * (1 - heavy)) * DT
   s.wet = Math.max(0, s.wet - DT)
   // A slope across the way pulls the front wheel down it: into a rut, or off a stone.
