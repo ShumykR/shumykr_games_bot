@@ -19,6 +19,7 @@ function load(version = 'v2') {
   const open = async (name: string) => {
     const store = stores.get(name) ?? stores.set(name, new Map()).get(name)!
     return {
+      put: async (r: Request, response: Response) => void store.set(path(r), response),
       match: async (r: string | Request) => store.get(path(r))?.clone(),
       addAll: async (all: Request[]) => {
         for (const r of all) store.set(path(r), await fetcher(r))
@@ -40,7 +41,7 @@ function load(version = 'v2') {
       super(new URL(url, ORIGIN), init)
     }
   }
-  new Function('self', 'caches', 'fetch', 'Request', template.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(PRECACHE)))(self, caches, fetcher, Req)
+  new Function('self', 'caches', 'fetch', 'Request', template.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(PRECACHE)).replace('__WHEN_OPENED__', JSON.stringify(['/assets/CrowdApp-1.js'])))(self, caches, fetcher, Req)
 
   const lifecycle = async (type: 'install' | 'activate') => {
     let work: Promise<unknown> = Promise.resolve()
@@ -58,6 +59,15 @@ function load(version = 'v2') {
 
 describe('service worker', () => {
   let sw: ReturnType<typeof load>
+
+  it('keeps the heavy files of a game once it has been opened', async () => {
+    const one = load()
+    await one.lifecycle('install')
+    expect(one.net.asked).not.toContain('/assets/CrowdApp-1.js')
+    expect(await one.request('/assets/CrowdApp-1.js')).toBe('net /assets/CrowdApp-1.js')
+    one.net.online = false
+    expect(await one.request('/assets/CrowdApp-1.js')).toBe('net /assets/CrowdApp-1.js')
+  })
   beforeEach(async () => {
     sw = load()
     await sw.lifecycle('install')

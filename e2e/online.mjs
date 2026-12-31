@@ -727,6 +727,45 @@ async function install() {
 }
 
 /** After one visit the game opens with no server at all. Stops the server, so it runs last. */
+/** The crowd against the computer: errands, a mistake, the end with everybody's lines. */
+async function crowd() {
+  const a = await phone('Crowd', { viewport: { width: 360, height: 640 } })
+  await a.page.goto('/crowd?seed=3&seconds=28')
+  await screen(a.page, 'crowd-start')
+  await a.page.waitForTimeout(800)
+  await shot(a.page, '70-crowd-start')
+  await a.page.getByTestId('crowd-day').click()
+  await screen(a.page, 'crowd-play')
+  const look = a.page.getByTestId('crowd-look')
+  assert.equal(await a.page.getByTestId('crowd-errands').locator('li').count(), 4)
+  for (const box of [await look.boundingBox(), await a.page.locator('.crowd-mute').boundingBox()]) assert.ok(box.height >= 44 && box.x + box.width <= 360 && box.y + box.height <= 640, 'the buttons fit a finger and the screen')
+  await a.page.mouse.click(180, 330)
+  await shot(a.page, '71-crowd-play')
+  // Points at everybody near until somebody is in the ring.
+  await look.click()
+  const { width, height } = await a.page.getByTestId('crowd-canvas').boundingBox()
+  await until('somebody is under suspicion', async () => {
+    for (let y = 90; y < height - 20; y += 45)
+      for (let x = 40; x < width - 20; x += 45) {
+        await a.page.mouse.click(x, y)
+        if (/Викрити/.test(await look.innerText())) return true
+      }
+    return false
+  })
+  await shot(a.page, '72-crowd-pick')
+  await a.page.getByTestId('crowd-over').waitFor({ timeout: 60_000 })
+  assert.equal(await a.page.getByTestId('crowd-results').locator('li').count(), 4)
+  assert.match(await a.page.getByTestId('crowd-results').innerText(), /Ви[\s\S]*з 4 справ/)
+  await a.page.waitForTimeout(900)
+  await shot(a.page, '73-crowd-over')
+  const box = await a.page.getByTestId('crowd-again').boundingBox()
+  assert.ok(box.y + box.height <= 640, 'the buttons are on a small screen')
+  await a.page.getByTestId('crowd-again').click()
+  await screen(a.page, 'crowd-play')
+  await a.context.close()
+  step('the crowd: a round against the computer')
+}
+
 async function offline() {
   const o = await phone('O')
   await o.page.goto('/')
@@ -740,9 +779,16 @@ async function offline() {
   })
   assert.ok(kept.length > 3 && !kept.some((url) => url.includes('/api/') || url.endsWith('.woff')), `cached: ${kept}`)
 
+  // Opened once, it is there without the network too.
+  await o.page.goto('/crowd')
+  await screen(o.page, 'crowd-start')
+
   await stopWrangler()
   await o.context.setOffline(true)
-  await o.page.reload()
+  await o.page.goto('/crowd?seed=3')
+  await o.page.getByTestId('crowd-night').click()
+  await screen(o.page, 'crowd-play')
+  await o.page.goto('/')
   await screen(o.page, 'home')
   await o.page.getByTestId('offline-note').waitFor()
   assert.ok(await o.page.getByRole('button', { name: 'Грати з другом' }).isDisabled())
@@ -1420,7 +1466,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1, 2 and 3 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews], [bear, bearAlone, bearFair, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd], [bear, bearAlone, bearFair, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

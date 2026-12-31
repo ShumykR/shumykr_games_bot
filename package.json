@@ -12,6 +12,7 @@
     "build:maps": "node scripts/maps/build.ts",
     "simulate": "node scripts/simulate.ts",
     "simulate:sub": "node scripts/simulate-sub.ts",
+    "simulate:crowd": "node scripts/simulate-crowd.ts",
     "dev:server": "vite build && WRANGLER_SEND_METRICS=false wrangler dev --ip 127.0.0.1 --port 8787",
     "smoke:server": "node scripts/server-smoke.mjs",
     "e2e": "vite build && node e2e/online.mjs",
@@ -20,9 +21,11 @@
   "dependencies": {
     "@fontsource/dela-gothic-one": "^6.0.1",
     "@fontsource/fira-sans-condensed": "^6.0.2",
+    "@fontsource/nunito-sans": "^6.0.2",
     "@fontsource/rubik": "^5.3.1",
     "@fontsource/sofia-sans-condensed": "^6.0.1",
     "@fontsource/sofia-sans-extra-condensed": "^6.0.1",
+    "@fontsource/unbounded": "^6.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"

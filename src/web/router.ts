@@ -15,6 +15,7 @@ export type Route =
   | { name: 'phone'; code?: string; friend?: string }
   | { name: 'sub'; code?: string; friend?: string }
   | { name: 'bear'; code?: string; friend?: string }
+  | { name: 'crowd'; seed: number | null; seconds: number | null }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -32,6 +33,11 @@ export function parseRoute(pathname: string, search: string): Route {
     case '/new': {
       const mode = query.get('mode')
       return { name: 'new', mode: mode === 'quick' || mode === 'bot' ? mode : 'friend' }
+    }
+    // Not in the list of games yet: only against the computer so far. A round can be staged, to be shown again.
+    case '/crowd': {
+      const number = (name: string) => (/^\d{1,9}$/.test(query.get(name) ?? '') ? Number(query.get(name)) : null)
+      return { name: 'crowd', seed: number('seed'), seconds: number('seconds') }
     }
     case '/games':
       return { name: 'games' }

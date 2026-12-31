@@ -16,6 +16,7 @@ import { showBack, tintBars } from './telegram'
 /** Games of their own weight: their code comes only when they are opened. */
 const PhoneApp = lazy(() => import('./phone/PhoneApp'))
 const BearApp = lazy(() => import('./bear/BearApp'))
+const CrowdApp = lazy(() => import('./crowd/CrowdApp'))
 const SubApp = lazy(() => import('./sub/SubApp'))
 
 /** Over any screen: the trouble is with the server, not with the player's network. */
@@ -63,6 +64,14 @@ function Screens() {
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
             <BearApp code={route.code} friend={route.friend} />
+          </Suspense>
+        </PhoneBoundary>
+      )
+    case 'crowd':
+      return (
+        <PhoneBoundary>
+          <Suspense fallback={<PhoneLoading />}>
+            <CrowdApp seed={route.seed} seconds={route.seconds} />
           </Suspense>
         </PhoneBoundary>
       )

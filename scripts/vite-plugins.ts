@@ -18,7 +18,9 @@ export function woff2Only(): Plugin {
 
 /** Link previews are not part of the app, and the worker cannot precache itself. */
 const NOT_PRECACHED = ['sw.js', 'og.png']
-/** The bear needs the network anyway, and its 3D is heavy: only those who open it load it. */
+/** The crowd works offline, but its 3D is heavy: the worker keeps these files when the game is opened. */
+const WHEN_OPENED = /^assets\/(CrowdApp|three|unbounded|nunito-sans)[.-]/
+/** The bear needs the network anyway: only those who open it load it. */
 const ONLINE_ONLY = /^assets\/(BearApp|dela-gothic-one|fira-sans-condensed)-/
 
 /** Writes dist/sw.js from src/web/sw.js with the list of built files and a version made of their contents. */
@@ -38,12 +40,14 @@ export function serviceWorker(): Plugin {
         .map((entry) => relative(out, join(entry.parentPath, entry.name)).split(sep).join('/'))
         .filter((file) => !NOT_PRECACHED.includes(file) && !ONLINE_ONLY.test(file))
         .sort()
+      const later = files.filter((file) => WHEN_OPENED.test(file))
+      const first = files.filter((file) => !later.includes(file))
       const template = readFileSync(join(root, 'src/web/sw.js'), 'utf8')
-      const hash = createHash('sha256').update(template)
-      for (const file of files) hash.update(file).update(readFileSync(join(out, file)))
+      const hash = createHash('sha256').update(template).update(later.join())
+      for (const file of first) hash.update(file).update(readFileSync(join(out, file)))
       // The page is precached as '/': the asset server redirects /index.html there.
-      const urls = files.map((file) => (file === 'index.html' ? '/' : `/${file}`))
-      const worker = template.replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__PRECACHE__', JSON.stringify(urls))
+      const urls = (list: string[]) => JSON.stringify(list.map((file) => (file === 'index.html' ? '/' : `/${file}`)))
+      const worker = template.replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__PRECACHE__', urls(first)).replace('__WHEN_OPENED__', urls(later))
       writeFileSync(join(out, 'sw.js'), worker)
     },
   }
