@@ -19,7 +19,7 @@ export function hint(r: Ride, seat: number): string {
   if (r.cat) return h.cat
   if (u.n >= capOf(r)) return h.carry
   if (r.stock.rail && !u.n) return h.take
-  if (u.n) return h.more
+  if (u.hand && u.hand !== 'rail') return h.more(u.hand, u.n, capOf(r))
   if (r.stock.wood && r.stock.iron && r.stock.rail < RAILS) return h.making
   if (!r.begun || r.stock.wood + r.stock.iron < 2) return r.stock.wood <= r.stock.iron ? h.wood : h.iron
   return r.t < r.waits ? h.waits(Math.ceil(r.waits - r.t)) : h.free

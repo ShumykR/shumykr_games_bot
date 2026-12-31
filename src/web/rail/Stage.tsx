@@ -271,9 +271,10 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
             <Recipe {...shown} />
           </header>
           <footer className={`rail-foot rail-plank${shown.hot ? ' hot' : ''}`}>
-            <span className="rail-hand" role="img" aria-label={`${T.hands}: ${shown.hand ? `${T[shown.hand]} ${shown.n}` : 0}`} data-testid="rail-hand">
+            <span className={`rail-hand${shown.cap > 3 ? ' big' : ''}`} role="img" aria-label={`${T.hands}: ${shown.hand ? `${T[shown.hand]} ${shown.n}` : 0}`} data-testid="rail-hand">
               {game.me >= 0 && Array.from({ length: shown.cap }, (_, i) => (
-                <span key={i}>{shown.hand && i < shown.n && <Icon of={shown.hand} />}</span>
+                // The free places show what they are for: only more of the same fits in.
+                <span key={i} className={i < shown.n ? undefined : 'free'}>{shown.hand && <Icon of={shown.hand} />}</span>
               ))}
             </span>
             <p aria-live="polite" data-testid="rail-hint">

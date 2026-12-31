@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../../engine/testRng'
+import { newRide } from '../../rail/ride'
 import { hint, lacks } from './hint'
 import { LocalRail } from './session'
 import { T } from './text'
@@ -29,4 +30,13 @@ describe('what the player is told', () => {
     expect(g.now).toBeLessThan(1)
     expect(g.ride.t).toBeLessThan(0.5)
   })
+})
+
+it('says what more fits into the hands, for only things of one kind do', () => {
+  const r = newRide(1, 0, seededRng(1))
+  r.tools.basket = 1
+  for (const [hand, n, words] of [['wood', 2, 'дерево: є 2 з 5'], ['iron', 4, 'залізо: є 4 з 5'], ['iron', 5, 'повні']] as const) {
+    Object.assign(r.units[0], { hand, n })
+    expect(hint(r, 0)).toContain(words)
+  }
 })
