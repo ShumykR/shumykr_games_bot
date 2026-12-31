@@ -10,7 +10,7 @@ import { EXPIRY_MS, GRACE_MS } from './party'
 const token = (i: number) => `token-secret-${i}`
 
 /** A room with its own clock, and what each phone has heard last. */
-function table(players: number) {
+function table(players: number, version: number | undefined = 2) {
   const rng = seededRng(3)
   const core = KitchenRoomCore.create('ABC234', 1_000_000)
   const t = {
@@ -24,7 +24,7 @@ function table(players: number) {
         }
       }
     },
-    join: (i: number) => t.hear(core.join(token(i), { nick: `К${i}`, avatar: i }, t.now, 7000 + i).out),
+    join: (i: number) => t.hear(core.join(token(i), { nick: `К${i}`, avatar: i }, t.now, 7000 + i, version).out),
     say: (i: number, msg: KitchenClientMsg) => t.hear(core.handle(i, msg, t.now, rng)),
     pass(ms: number) {
       t.now += ms
@@ -60,7 +60,7 @@ describe('the room of the kitchen', () => {
     expect(t.phase).toBe('lobby')
     t.say(0, { t: 'start' })
     expect(t.phase).toBe('brief')
-    expect(t.core.join(token(9), { nick: 'Пізній', avatar: 1 }, t.now)).toMatchObject({ seat: null, error: 'started' })
+    expect(t.core.join(token(9), { nick: 'Пізній', avatar: 1 }, t.now, null, 2)).toMatchObject({ seat: null, error: 'started' })
     const full = table(8)
     expect(full.core.join(token(9), { nick: 'Зайвий', avatar: 1 }, full.now)).toMatchObject({ seat: null, error: 'full' })
   })
@@ -194,9 +194,23 @@ describe('the room of the kitchen', () => {
     for (const dish of [1, 2]) for (const from of ['lid', 'verdict'] as const) t.say(0, { t: 'next', dish, from })
     expect(t.phase).toBe('end')
     expect(t.rooms[1].bill).toHaveLength(3)
+    expect(t.rooms[1].medals).toHaveLength(3)
     expect(t.rooms[1].best).toBeCloseTo(t.rooms[1].bill!.reduce((s, b) => s + b.stars, 0) / 15)
     t.say(1, { t: 'again' })
     expect([t.phase, t.rooms[0].best === undefined]).toEqual(['lobby', false])
+  })
+
+  it('plays the old menu if an app is old, and lets no old app into a party with the full one', () => {
+    const t = table(3)
+    t.hear(t.core.join(token(1), { nick: 'К1', avatar: 1 }, t.now).out)
+    expect(t.rooms[0].players.map((p) => !!p.old)).toEqual([false, true, false])
+    t.say(0, { t: 'start' })
+    expect([t.core.toJSON().party!.full, t.rooms[1].full]).toEqual([undefined, undefined])
+    expect(t.core.join(token(1), { nick: 'К1', avatar: 1 }, t.now).seat).toBe(1)
+    const full = table(3)
+    full.say(0, { t: 'start' })
+    expect(full.rooms[0].full).toBe(true)
+    expect(full.core.join(token(1), { nick: 'К1', avatar: 1 }, full.now)).toMatchObject({ seat: null, error: 'started' })
   })
 
   it('is the same after it has slept', () => {
@@ -216,7 +230,7 @@ describe('what a phone may send', () => {
   })
   it('refuses what the rules do not know', () => {
     const acts = (a: unknown) => parse({ t: 'acts', n: 0, acts: [a] })
-    for (const bad of [null, 5, { k: 'put', food: 'gold', to: 'pot', at: 1 }, { k: 'salt', to: 'board', at: 1 }, { k: 'fire', to: 'pan', at: -1 }, { k: 'fire', to: 'pan', at: 99 }, { k: 'fire', to: 'pan' }, { k: 'toString', to: 'pan', at: 1 }]) expect(acts(bad)).toBeNull()
+    for (const bad of [null, 5, { k: 'put', food: 'gold', to: 'pot', at: 1 }, { k: 'salt', to: 'board', at: 1 }, { k: 'fire', to: 'pan', at: -1 }, { k: 'fire', to: 'pan', at: 99 }, { k: 'fire', to: 'pan' }, { k: 'cover', at: 'x' }, { k: 'toString', to: 'pan', at: 1 }]) expect(acts(bad)).toBeNull()
     expect(parse({ t: 'acts', n: 0, acts: Array(141).fill({ k: 'cut', at: 1 }) })).toBeNull()
     expect(parse({ t: 'acts', n: 0, acts: [], seconds: 36 })).toBeNull()
     expect(parse({ t: 'note', n: 0, note: ['pot', 'pan', 'salt', 'sugar'] })).toBeNull()

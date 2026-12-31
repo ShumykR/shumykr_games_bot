@@ -3,9 +3,9 @@ import {
   CanvasTexture, CircleGeometry, Color, ConeGeometry, DirectionalLight, Group, HemisphereLight, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Plane, PlaneGeometry,
   Raycaster, Scene, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type BufferGeometry, type Object3D,
 } from 'three'
-import { FOODS, POTS, type Food, type Pot } from '../../kitchen/food'
-import { browned, isBurnt, isReady, type Item, type Kitchen, type Spice, type Vessel } from '../../kitchen/stove'
-import { ball, box, food, lathe, lots, paint, ring, rod, solid, type State } from './models'
+import { FOODS, OLD_FOODS, POTS, type Food, type Pot } from '../../kitchen/food'
+import { BOIL_S, browned, flares, FOAM_S, isBurnt, isReady, isWet, type Item, type Kitchen, type Spice, type Vessel } from '../../kitchen/stove'
+import { ball, box, food, lathe, LOOSE, lots, paint, ring, rod, solid, type State } from './models'
 import { T } from './text'
 
 const BACK = -2.25
@@ -13,12 +13,12 @@ const X: Record<Pot, number> = { pot: -1.22, pan: 1.28 }
 const BOARD = new Vector3(-1.3, 0.12, 0.3)
 export type Tool = Spice | 'taste'
 const TOOLS: Record<Tool, number> = { water: 0.3, salt: 0.98, sugar: 1.6, taste: 2.2 }
-const PLACE = Object.fromEntries(FOODS.map((f, i) => [f, new Vector3((-2 + (i % 5)) * (i < 5 ? 0.95 : 0.88), 0, i < 5 ? 1.62 : 2.84)])) as Record<Food, Vector3>
+const PLACE = Object.fromEntries(FOODS.map((f, i) => [f, new Vector3((-2 + (i % 5)) * [0.95, 0.9, 0.84][Math.floor(i / 5)], 0, 1.5 + Math.floor(i / 5) * 0.97)])) as Record<Food, Vector3>
 /** The table with the plate stands far away. */
 const FAR = 40
 
 export type Target = { k: 'food'; food: Food } | { k: 'board' } | { k: 'knob'; to: Pot } | { k: 'tool'; tool: Tool } | { k: 'pot'; to: Pot } | null
-export type Load = { k: 'food'; food: Food; cut: number } | { k: 'tool'; tool: Tool } | { k: 'pot'; to: Pot }
+export type Load = { k: 'food'; food: Food; cut: number; fill?: Food } | { k: 'tool'; tool: Tool } | { k: 'pot'; to: Pot }
 
 interface Bit { mesh: Mesh; from: Vector3; to: Vector3; at: number; look: string; bob: number }
 interface Puff { s: Sprite; age: number; life: number; x: number; z: number; size: number; high: number }
@@ -35,6 +35,14 @@ export class KitchenScene {
   private readonly bits = new Map<Item, Bit>()
   private readonly puffs: Puff[] = []
   private readonly plate = new Group()
+  /** What an old menu does not have. */
+  private readonly extra = new Group()
+  private readonly blaze: Mesh[]
+  private readonly foam: Mesh
+  private readonly cover: Mesh
+  private flared = false
+  private boiled = 0
+  private covered = -9
   private readonly lid: Mesh
   private readonly soup: Mesh
   private readonly served = new Group()
@@ -78,14 +86,25 @@ export class KitchenScene {
     this.knife.position.set(-0.54, 0.18, 0.25)
     this.knife.rotation.y = 0.25
     scene.add(this.knife)
-    for (const f of FOODS) {
+    for (const [i, f] of FOODS.entries()) {
       const { x, z } = PLACE[f]
-      this.add(solid([[lathe([[0, 0], [0.34, 0], [0.47, 0.08], [0.45, 0.1], [0.33, 0.05], [0, 0.05]]), '#fbeada', x, 0, z]]))
-      const mesh = this.add(food(f))
+      const to = OLD_FOODS.includes(f) ? this.scene : this.extra
+      this.add(solid([[lathe([[0, 0], [0.3, 0], [0.41, 0.07], [0.39, 0.09], [0.29, 0.05], [0, 0.05]]), '#fbeada', x, 0, z]]), to)
+      const mesh = this.add(food(f), to)
       mesh.position.set(x, 0.05, z)
-      mesh.scale.setScalar(0.94)
-      this.tag(T.food[f], x, z + 0.59, 0.82)
+      mesh.scale.setScalar(0.8)
+      this.tag(T.food[f], x, z + 0.47, i < 10 ? 0.82 : 0.78, to)
     }
+    scene.add(this.extra)
+    this.blaze = Array.from({ length: 16 }, (_, i) => {
+      const f = new Mesh(new ConeGeometry(0.2, 1, 7), new MeshBasicMaterial({ color: ['#f58f35', '#ffd969', '#e5532a'][i % 3] }))
+      const wide = 0.75 * Math.sqrt(i / 16)
+      f.position.set(X.pan + Math.cos(i * 2.4) * wide, 1.1, BACK + Math.sin(i * 2.4) * wide)
+      scene.add(f)
+      return f
+    })
+    this.foam = this.add(solid(Array.from({ length: 22 }, (_, i): Parameters<typeof solid>[0][number] => [ball(0.2 + (i % 3) * 0.05), '#fffdf6', Math.cos(i * 2.4) * 0.8 * Math.sqrt(i / 21), 0, Math.sin(i * 2.4) * 0.8 * Math.sqrt(i / 21)])))
+    this.cover = this.add(solid([[lathe([[1.06, 0], [1.0, 0.16], [0.6, 0.3], [0, 0.34]], 36), '#c7d0d4'], [ring(1.05, 0.04, 36), '#8c97a6', 0, 0, 0, Math.PI / 2], [ball(0.14), '#8b5130', 0, 0.44]]))
     // The plate for the guest, under a silver lid.
     this.plate.position.set(FAR, 0, 0)
     scene.add(this.plate)
@@ -159,10 +178,10 @@ export class KitchenScene {
     return g
   }
   /** A slip of paper on the table with the name of what stands behind it. */
-  private tag(word: string, x: number, z: number, wide: number): void {
+  private tag(word: string, x: number, z: number, wide: number, to: Object3D = this.scene): void {
     const c = document.createElement('canvas')
     c.height = 84
-    c.width = Math.round((c.height * wide) / 0.25)
+    c.width = Math.round((c.height * wide) / 0.23)
     const map = new CanvasTexture(c)
     const write = () => {
       const q = c.getContext('2d')!
@@ -179,10 +198,14 @@ export class KitchenScene {
     write()
     // The canvas does not wait for its font by itself.
     void document.fonts?.load("700 68px 'Alegreya Sans'", word).then(write, () => {})
-    const m = new Mesh(new PlaneGeometry(wide, 0.25), new MeshBasicMaterial({ map, transparent: true }))
+    const m = new Mesh(new PlaneGeometry(wide, 0.23), new MeshBasicMaterial({ map, transparent: true }))
     m.position.set(x, 0.06, z)
     m.rotation.x = -Math.PI / 2 + 0.25
-    this.scene.add(m)
+    to.add(m)
+  }
+  /** The shelf of the full menu, or of the old one. */
+  stock(full: boolean): void {
+    this.extra.visible = full
   }
   private cloud(): CanvasTexture {
     const c = document.createElement('canvas')
@@ -268,7 +291,7 @@ export class KitchenScene {
     for (const to of POTS) if (near(X[to], -0.72, 0.5)) return { k: 'knob', to }
     for (const [tool, tx] of Object.entries(TOOLS) as [Tool, number][]) if (Math.abs(p.x - tx) < 0.33 && Math.abs(p.z - 0.15) < 0.68) return { k: 'tool', tool }
     if (this.onBoard(x, y)) return { k: 'board' }
-    const f = FOODS.find((f) => Math.abs(p.x - PLACE[f].x) < 0.475 && p.z > PLACE[f].z - 0.52 && p.z < PLACE[f].z + 0.74)
+    const f = FOODS.find((f) => Math.abs(p.x - PLACE[f].x) < 0.475 && p.z > PLACE[f].z - 0.4 && p.z <= PLACE[f].z + 0.57 && (this.extra.visible || OLD_FOODS.includes(f)))
     if (f) return { k: 'food', food: f }
     const to = this.over(x, y)
     return to && { k: 'pot', to }
@@ -294,7 +317,7 @@ export class KitchenScene {
     }
     if (!this.carried) {
       let mesh: Object3D | null = null
-      if (load.k === 'food') mesh = this.add(food(load.food, load.cut))
+      if (load.k === 'food') mesh = this.add(food(load.food, load.cut, 'raw', load.fill))
       this.carried = { load, mesh, at: new Vector3() }
     }
     this.carried.at.copy(this.ray(x, y, 1.15))
@@ -308,6 +331,9 @@ export class KitchenScene {
     this.kitchen = k
     this.cut = k.board?.cut ?? 0
     this.dropped = null
+    this.flared = flares(k.pan)
+    this.boiled = 0
+    this.covered = -9
     for (const p of this.puffs) p.age = 9
     for (const id of POTS) {
       const { water, salt, sugar } = k[id]
@@ -323,14 +349,15 @@ export class KitchenScene {
     if (this.look !== 'plate' || !open) {
       this.served.clear()
       v.items.forEach((i, n) => {
-        const m = this.add(food(i.food, i.food === 'egg' ? -1 : i.cut, state(i)), this.served)
+        if (melted(i, v)) return
+        const m = this.add(food(i.food, spread(i) ? -1 : i.cut, state(i), i.fill), this.served)
         const a = n * 2.4
         const wide = n ? 0.42 + (n % 3) * 0.17 : 0
-        m.position.set(Math.cos(a) * wide, v.water ? 0.17 : 0.13 + (n > 3 ? 0.1 : 0), Math.sin(a) * wide)
-        m.scale.setScalar(i.cut || i.food === 'egg' ? 1.1 : 0.9)
+        m.position.set(Math.cos(a) * wide, isWet(v) ? 0.17 : 0.13 + (n > 3 ? 0.1 : 0), Math.sin(a) * wide)
+        m.scale.setScalar(i.cut || spread(i) ? 1.1 : 0.9)
         m.rotation.y = a
       })
-      this.soup.visible = v.water > 0
+      this.soup.visible = isWet(v)
       ;(this.soup.material as MeshLambertMaterial).color.set(broth(v))
       this.open = 0
     }
@@ -346,16 +373,16 @@ export class KitchenScene {
       there.add(item)
       const s = state(item)
       // An egg is broken as it falls in.
-      const cut = item.food === 'egg' && pot ? -1 : item.cut
-      const look = `${cut}${s}`
+      const cut = pot && spread(item) ? -1 : !pot && item.food === 'flour' && !item.fill ? -2 : item.cut
+      const look = `${cut}${s}${item.fill ?? ''}`
       let b = this.bits.get(item)
       if (!b) {
         const from = this.dropped ?? PLACE[item.food].clone().setY(0.4)
         this.dropped = null
-        this.bits.set(item, (b = { mesh: this.add(food(item.food, cut, s)), from: still ? to : from, to, at: still ? -9 : this.now, look, bob: this.bits.size * 1.7 }))
+        this.bits.set(item, (b = { mesh: this.add(food(item.food, cut, s, item.fill)), from: still ? to : from, to, at: still ? -9 : this.now, look, bob: this.bits.size * 1.7 }))
       }
       if (b.look !== look) {
-        b.mesh.geometry = food(item.food, cut, s)
+        b.mesh.geometry = food(item.food, cut, s, item.fill)
         b.look = look
       }
       if (b.to.distanceToSquared(to) > 0.0001) {
@@ -379,7 +406,7 @@ export class KitchenScene {
         this.scene.remove(b.mesh)
         this.bits.delete(item)
       }
-    if ((k.board?.cut ?? 0) > this.cut) this.chop = 1
+    if ((k.board?.cut ?? 0) > this.cut && !k.board!.fill) this.chop = 1
     this.cut = k.board?.cut ?? 0
   }
 
@@ -440,14 +467,15 @@ export class KitchenScene {
       const [gx, gy, gz] = lifted ? [lifted.x, 0.9, lifted.z] : [X[id], 0.55, BACK]
       h.group.position.set(gx, gy, gz)
       const boils = v.on && v.items.some((i) => i.heat > 3)
-      const level = (id === 'pot' ? 0.24 + v.water * 0.19 : 0.1 + v.water * 0.06) + (boils && !calm ? Math.sin(now * 11) * 0.008 : 0)
-      h.liquid.visible = v.water > 0
+      const milk = v.items.some((i) => i.food === 'milk')
+      const level = (id === 'pot' ? 0.24 + Math.min(3, v.water + +milk) * 0.19 : 0.1 + Math.min(3, v.water + +milk) * 0.06) + (boils && !calm ? Math.sin(now * 11) * 0.008 : 0)
+      h.liquid.visible = isWet(v)
       h.liquid.position.y += (level - h.liquid.position.y) * Math.min(1, dt * 8)
       ;(h.liquid.material as MeshLambertMaterial).color.lerp(new Color(broth(v)), Math.min(1, dt * 0.8))
       v.items.forEach((item) => {
         const b = this.bits.get(item)
         if (!b) return
-        b.mesh.visible = true // it was hidden while the finger carried it from the board
+        b.mesh.visible = !melted(item, v) // it was hidden while the finger carried it from the board
         const p = Math.min(1, (now - b.at) * 2.4)
         const { position } = b.mesh
         position.lerpVectors(b.from, b.to, p)
@@ -457,7 +485,7 @@ export class KitchenScene {
           return
         }
         // It swims with its top out, or jumps a little in the hot pan.
-        if (v.water) position.y = Math.max(position.y, 0.55 + h.liquid.position.y - (item.cut ? 0 : 0.2)) + (boils && !calm ? Math.sin(now * 5 + b.bob) * 0.03 : 0)
+        if (isWet(v)) position.y = Math.max(position.y, 0.55 + h.liquid.position.y - (item.cut ? 0 : 0.2)) + (boils && !calm ? Math.sin(now * 5 + b.bob) * 0.03 : 0)
         else if (v.on && !calm) position.y += Math.max(0, Math.sin(now * 13 + b.bob * 3)) * 0.03
         position.x += gx - X[id]
         position.y += gy - 0.55
@@ -473,6 +501,28 @@ export class KitchenScene {
         h.was[what] = v[what]
       }
     }
+    // A white cap grows on a pot that is about to run over.
+    const rise = Math.max(0, (k.pot.boil - BOIL_S + FOAM_S) / FOAM_S)
+    this.foam.visible = rise > 0
+    this.foam.position.set(X.pot, 1.02 + rise * 0.66 + (calm ? 0 : Math.sin(now * 9) * 0.03), BACK)
+    this.foam.scale.set(0.9 + rise * 0.16, 0.6 + rise * 0.5, 0.9 + rise * 0.16)
+    if (this.boiled > BOIL_S - 1 && !k.pot.boil && !k.pot.on) for (let i = 0; i < 12; i++) this.puff(X.pot + Math.cos(i) * 1.1, 1.4, BACK + Math.sin(i) * 1.1, '#ffffff', i % 2 ? 0.9 : -0.6, 1.3)
+    this.boiled = k.pot.boil
+    const burns = flares(k.pan)
+    this.blaze.forEach((f, i) => {
+      f.visible = burns
+      const high = (0.8 + (k.pan.fat - 3) * 0.12) * (calm ? 1 : 0.75 + Math.sin(now * 15 + i * 2.1) * 0.3)
+      f.scale.set(1, high, 1)
+      f.position.y = 0.65 + high / 2
+    })
+    if (burns && Math.random() < dt * 9) this.puff(X.pan + Math.random() - 0.5, 1.9, BACK, '#4b3d42', 1.3, 1.3)
+    if (this.flared && !burns && k.pan.items.length && !k.pan.items.every(isBurnt)) this.covered = now
+    // All has been black already: the lid came late, but it came.
+    else if (this.flared && !burns && k.pan.items.length) for (let i = 0; i < 8; i++) this.puff(X.pan + Math.cos(i) * 0.6, 1.2, BACK + Math.sin(i) * 0.6, '#3a2c2b', 1.1, 1.5)
+    this.flared = burns
+    const since = now - this.covered
+    this.cover.visible = since < 1.6
+    this.cover.position.set(X.pan, 0.92 + (since < 0.2 ? (0.2 - since) * 7 : since > 1.2 ? (since - 1.2) * 6 : 0), BACK)
     const { board } = k
     const b = board && this.bits.get(board)
     if (b) {
@@ -510,10 +560,15 @@ export class KitchenScene {
 }
 
 const state = (i: Item): State => (isBurnt(i) ? 'burnt' : browned(i) > 0.68 ? 'brown' : isReady(i) ? 'ready' : 'raw')
+/** Milk among other things is only the colour of the soup. */
+const melted = (i: Item, v: Vessel) => i.food === 'milk' && isWet(v)
+const spread = (i: Item) => !i.fill && LOOSE.includes(i.food)
 /** The colour tells more than one would think: a beetroot colours everything. */
 function broth(v: Vessel): string {
   const warm = (f: Food) => v.items.some((i) => i.food === f && i.heat > 2)
   if (warm('beet')) return '#b43a63'
   if (warm('berry')) return '#a8334e'
+  if (warm('pumpkin')) return '#eda04a'
+  if (v.items.some((i) => i.food === 'milk')) return '#fbf6ea'
   return v.items.some((i) => i.heat > 5) ? '#e0bd74' : v.items.some((i) => i.heat > 1) ? '#c3cfb4' : '#9ccad4'
 }

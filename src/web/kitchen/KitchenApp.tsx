@@ -7,7 +7,8 @@ import '@fontsource/yeseva-one/cyrillic-400.css'
 import '@fontsource/yeseva-one/latin-400.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Sign } from '../../kitchen/cook'
-import { dishOf, type DishId } from '../../kitchen/food'
+import type { DishId } from '../../kitchen/food'
+import { medals } from '../../kitchen/medals'
 import { isThrough, type Result } from '../../kitchen/party'
 import { newKitchen, type Done, type Kitchen } from '../../kitchen/stove'
 import { seeded } from '../../rail/seed'
@@ -80,7 +81,7 @@ function Alone({ seed }: { seed?: number }) {
         return { k: 'still', kitchen: game!.kitchen() }
       case 'shift':
         return {
-          k: 'shift', kitchen: game!.kitchen(), seconds: game!.seconds, ...(game!.order ? { teach: dishOf(game!.order).pot } : {}),
+          k: 'shift', kitchen: game!.kitchen(), seconds: game!.seconds, ...(game!.order ? { teach: game!.order } : {}),
           onEnd: (acts, seconds, kitchen) => {
             sound.bell()
             setPhase({ k: 'leave', acts, seconds, kitchen, options: game!.n ? game!.options(kitchen) : [] })
@@ -174,7 +175,7 @@ function Alone({ seed }: { seed?: number }) {
       }
       case 'end':
         return (
-          <End bill={results.map((r) => ({ order: r.order, stars: r.stars, through: isThrough(r) }))}>
+          <End bill={results.map((r) => ({ order: r.order, stars: r.stars, through: isThrough(r) }))} medals={medals(game!.party.orders, game!.party.done, game!.party.cooks).map((medal, c) => ({ medal, who: <span className="who">{T.cooks[c]}</span> }))}>
             <button type="button" data-testid="kitchen-again" onClick={begin}>
               {T.again}
             </button>

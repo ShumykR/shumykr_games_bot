@@ -127,6 +127,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The railway: how much faster the train is with more players | `paceFor` in `src/rail/ride.ts`, then `npm run simulate:rail -- --players 4` |
 | The railway: any text, and what the player is told when | `src/web/rail/text.ts`, `hint.ts` |
 | The kitchen: dishes and foods, times | `src/kitchen/food.ts`, `party.ts`, then `npm run simulate:kitchen`: the order should come through to the last cook in 40–60% |
+| The kitchen: running over, flaring up, wrapping | `src/kitchen/stove.ts` (`wait` goes from event to event); medals in `medals.ts` |
+| The kitchen: something old apps cannot show | raise `KITCHEN_VERSION` in `kitchenProtocol.ts`; a room with an older app gets `OLD_DISHES` and `OLD_FOODS` |
 | The kitchen: any text | `src/web/kitchen/text.ts`, Ukrainian only |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |

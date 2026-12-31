@@ -1,6 +1,6 @@
 /** A player's connection to a room of the kitchen. The phone cooks by itself; what it has done is sent now and then and at the end. */
 import type { Done } from '../../kitchen/stove'
-import type { KitchenClientMsg, KitchenErrorCode, KitchenServerMsg, KitchenSnapshot } from '../../shared/kitchenProtocol'
+import { KITCHEN_VERSION, type KitchenClientMsg, type KitchenErrorCode, type KitchenServerMsg, type KitchenSnapshot } from '../../shared/kitchenProtocol'
 import type { Profile } from '../../shared/protocol'
 import { Link } from '../session/link'
 import type { Platform } from '../session/platform'
@@ -27,7 +27,7 @@ export class OnlineKitchen {
     private readonly platform: Platform,
   ) {
     this.link = new Link(url, platform, {
-      open: () => void this.link.send({ t: 'hello', ...hello }),
+      open: () => void this.link.send({ t: 'hello', ...hello, v: KITCHEN_VERSION }),
       message: (data) => this.receive(JSON.parse(data as string) as KitchenServerMsg),
       lost: () => this.change({ connection: 'lost' }),
     })

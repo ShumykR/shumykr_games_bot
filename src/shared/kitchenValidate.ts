@@ -16,7 +16,7 @@ function act(raw: unknown): Done | null {
   const pot = POTS.find((p) => p === to)
   const place = pot ?? (to === 'board' ? 'board' : null)
   let a: Act | null = null
-  if (k === 'cut') a = { k }
+  if (k === 'cut' || k === 'cover') a = { k }
   else if (k === 'put') {
     const what = FOODS.find((f) => f === food)
     if (what && place) a = { k, food: what, to: place }
@@ -35,7 +35,7 @@ export function parseKitchenMsg(raw: unknown): KitchenClientMsg | null {
     case 'hello': {
       const who = profile(msg.profile)
       if (!isToken(msg.token) || !who) return null
-      return { t: 'hello', token: msg.token, profile: who, ...(typeof msg.tg === 'string' && msg.tg.length <= LAUNCH_DATA_MAX ? { tg: msg.tg } : {}) }
+      return { t: 'hello', token: msg.token, profile: who, ...(typeof msg.tg === 'string' && msg.tg.length <= LAUNCH_DATA_MAX ? { tg: msg.tg } : {}), ...(Number.isSafeInteger(msg.v) ? { v: msg.v as number } : {}) }
     }
     case 'set':
       return typeof msg.apprentice === 'boolean' ? { t: 'set', apprentice: msg.apprentice } : null

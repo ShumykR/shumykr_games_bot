@@ -1,7 +1,7 @@
 /** Who cooks where. Every cook begins a dish and goes on to the next kitchen; all cook at the same time. */
 import type { Rng } from '../engine/types'
 import { cook, noteFor, seen, suppose, type Sign } from './cook'
-import { DISH_IDS, type DishId } from './food'
+import { DISH_IDS, FOODS, OLD_DISHES, OLD_FOODS, type DishId } from './food'
 import { judge, slips, type Slip, type Verdict } from './judge'
 import { newKitchen, shift, type Done, type Kitchen } from './stove'
 
@@ -27,14 +27,18 @@ export interface Party {
    * and between them may work an apprentice of the computer.
    */
   pair?: { apprentice: boolean }
+  /** Not if somebody's app knows only the old menu; nor in a party begun before there was another. */
+  full?: true
 }
+export const menuOf = (p: Pick<Party, 'full'>) => (p.full ? DISH_IDS : OLD_DISHES)
+export const shelfOf = (p: Pick<Party, 'full'>) => (p.full ? FOODS : OLD_FOODS)
 
-export function newParty(cooks: number, rng: Rng, apprentice = true): Party {
+export function newParty(cooks: number, rng: Rng, apprentice = true, full = true): Party {
   const dishes = cooks === 2 ? 4 : cooks
   const orders: DishId[] = []
-  const bag = [...DISH_IDS]
+  const bag = [...(full ? DISH_IDS : OLD_DISHES)]
   while (orders.length < dishes) orders.push(...bag.splice(Math.floor(rng() * bag.length), 1))
-  return { cooks, shifts: cooks === 2 ? 4 : Math.min(MOST_SHIFTS, cooks), orders, done: orders.map(() => []), ...(cooks === 2 ? { pair: { apprentice } } : {}) }
+  return { cooks, shifts: cooks === 2 ? 4 : Math.min(MOST_SHIFTS, cooks), orders, done: orders.map(() => []), ...(cooks === 2 ? { pair: { apprentice } } : {}), ...(full ? { full } : {}) }
 }
 /** The dish a cook works at in a shift: each time that of the next neighbour. */
 export const dishAt = (p: Party, cook: number, n: number) => (p.pair ? (n >> 1) * 2 + (n & 1 ? 1 - cook : cook) : (cook + n) % p.cooks)
@@ -54,8 +58,8 @@ export function computerShift(p: Party, dish: number, who: number, seconds: numb
   const shifts = p.done[dish]
   const k = kitchenOf(p, dish)
   const before = shifts[shifts.length - 1]
-  const id = before ? suppose(seen(k), before.note, rng) : p.orders[dish]
-  const acts = cook(k, id, seconds, rng)
+  const id = before ? suppose(seen(k), before.note, rng, menuOf(p)) : p.orders[dish]
+  const acts = cook(k, id, seconds, rng, shelfOf(p))
   return { cook: who, acts, seconds, note: noteFor(id, seen(shift(k, acts, seconds)), rng), ...(before ? { guess: id } : {}) }
 }
 /** All have gone out of the kitchens after shift `n`: the apprentice comes in. */

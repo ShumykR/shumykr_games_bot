@@ -1,8 +1,9 @@
 /** What lies over the kitchen: the same cards alone and with friends. */
 import { useState } from 'react'
 import { NOTE, SIGNS, type Sign } from '../../kitchen/cook'
-import { DISH_IDS, dishOf, type DishId, type Food } from '../../kitchen/food'
-import type { Result, Shift } from '../../kitchen/party'
+import { dishOf, type DishId, type Food } from '../../kitchen/food'
+import type { Medal } from '../../kitchen/medals'
+import { menuOf, type Result, type Shift } from '../../kitchen/party'
 import { navigate } from '../router'
 import { Icon, Star } from './icons'
 import { isMuted, setMuted } from './sound'
@@ -31,7 +32,16 @@ export function Recipe({ id, pictures, small }: { id: DishId; pictures: Pictures
         <Icon of={d.pot} />
         {!small && <small>{T.pot[d.pot]}</small>}
       </li>
-      {(Object.entries(d.need) as [Food, boolean][]).map(([food, cut]) => (
+      {d.roll && (
+        <li>
+          <img src={pictures[d.roll[0]]} alt={small ? T.inside(d.roll[1], d.roll[0]) : ''} />
+          <i className="fill">
+            <img src={pictures[d.roll[1]]} alt="" />
+          </i>
+          {!small && <small>{T.inside(d.roll[1], d.roll[0])}</small>}
+        </li>
+      )}
+      {(Object.entries(d.need) as [Food, boolean][]).filter(([food]) => !d.roll?.includes(food)).map(([food, cut]) => (
         <li key={food}>
           <img src={pictures[food]} alt={small ? T.food[food] : ''} />
           {cut && (
@@ -128,7 +138,7 @@ export function Brief({ order, before, note, last, pictures, onGo, children }: {
 }
 
 /** Over the kitchen during a shift: the recipe for the first, the note and the book for the others. */
-export function Head({ order, note, pictures }: { order: DishId | null; note: readonly Sign[]; pictures: Pictures }) {
+export function Head({ order, note, full = true, pictures }: { full?: boolean; order: DishId | null; note: readonly Sign[]; pictures: Pictures }) {
   const [book, setBook] = useState(false)
   if (order)
     return (
@@ -153,7 +163,7 @@ export function Head({ order, note, pictures }: { order: DishId | null; note: re
       {book && (
         <Card title={T.bookTitle} testid="kitchen-pages">
           <ul className="kit-pages">
-            {DISH_IDS.map((id) => (
+            {menuOf({ full: full || undefined }).map((id) => (
               <li key={id}>
                 <b>{T.dish[id]}</b>
                 <Recipe id={id} pictures={pictures} small />
@@ -283,7 +293,7 @@ export function Replay({ order, shifts, turn, slip, names, pictures, onSkip }: {
   )
 }
 export interface Line { order: DishId; stars: number; through: boolean }
-export function End({ bill, children }: { bill: readonly Line[]; children: React.ReactNode }) {
+export function End({ bill, medals = [], children }: { bill: readonly Line[]; medals?: readonly { who: React.ReactNode; medal: Medal }[]; children: React.ReactNode }) {
   const total = bill.reduce((sum, r) => sum + r.stars, 0)
   return (
     <Card title={T.review} testid="kitchen-end">
@@ -299,6 +309,19 @@ export function End({ bill, children }: { bill: readonly Line[]; children: React
       <p>
         {T.stars(total, bill.length * 5)}. {T.through(bill.filter((r) => r.through).length, bill.length)}.
       </p>
+      {medals.length > 0 && (
+        <ul className="kit-medals" data-testid="kitchen-medals">
+          {medals.map(({ who, medal }, i) => (
+            <li key={i}>
+              {who}
+              <span>
+                <b>{T.medal[medal][0]}</b>
+                <small>{T.medal[medal][1]}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {children}
     </Card>
   )

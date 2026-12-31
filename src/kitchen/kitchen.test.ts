@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
 import { choices, seen, SIGNS } from './cook'
-import { DISH_IDS, dishOf, FOODS, type DishId, type Food } from './food'
+import { DISH_IDS, dishOf, FOODS, OLD_DISHES, OLD_FOODS, type DishId, type Food } from './food'
 import { judge, slips } from './judge'
-import { APPRENTICE, between, computerShift, dishAt, isFirst, isLast, newParty, resultOf, secondsAt } from './party'
-import { apply, can, isBurnt, isReady, LOOK_S, MOST, newKitchen, shift, taste, type Act, type Done } from './stove'
+import { medals } from './medals'
+import { APPRENTICE, between, computerShift, dishAt, isFirst, isLast, kitchenOf, newParty, resultOf, secondsAt } from './party'
+import { apply, ASHES_S, BOIL_S, can, flares, foams, isBurnt, isReady, LOOK_S, MOST, newKitchen, shift, taste, wait, type Act, type Done } from './stove'
 
 /** All of the recipe, as a careful cook would do it: `at` grows by a second an act. */
 function recipe(id: DishId): Done[] {
   const d = dishOf(id)
   const acts: Act[] = []
   for (const [food, cut] of Object.entries(d.need) as [Food, boolean][]) {
-    if (!cut) acts.push({ k: 'put', food, to: d.pot })
+    if (d.roll?.includes(food)) {
+      if (food === d.roll[0]) acts.push(...d.roll.map((f): Act => ({ k: 'put', food: f, to: 'board' })), { k: 'cut' }, { k: 'cut' }, { k: 'cut' }, { k: 'pour', to: d.pot })
+    } else if (!cut) acts.push({ k: 'put', food, to: d.pot })
     else acts.push({ k: 'put', food, to: 'board' }, { k: 'cut' }, { k: 'cut' }, { k: 'cut' }, { k: 'pour', to: d.pot })
   }
   if (d.water) acts.push({ k: 'water', to: d.pot })
@@ -67,7 +70,100 @@ describe('the stove', () => {
   })
 })
 
+describe('trouble on the stove', () => {
+  const full = () => {
+    const k = newKitchen()
+    for (const a of [{ k: 'put', food: 'beet', to: 'pot' }, { k: 'water', to: 'pot' }, { k: 'water', to: 'pot' }, { k: 'water', to: 'pot' }, { k: 'fire', to: 'pot' }] as Act[]) apply(k, a)
+    return k
+  }
+  const meat = () => {
+    const k = newKitchen()
+    for (const a of [{ k: 'put', food: 'meat', to: 'pan' }, { k: 'fire', to: 'pan' }] as Act[]) apply(k, a)
+    wait(k, 34)
+    apply(k, { k: 'put', food: 'egg', to: 'pan' })
+    return k
+  }
+  it('a full pot runs over, puts its fire out and says so before', () => {
+    const k = full()
+    wait(k, BOIL_S - 1)
+    expect([foams(k.pot), k.pot.on, k.pot.water]).toEqual([true, true, 3])
+    wait(k, 30)
+    expect([foams(k.pot), k.pot.on, k.pot.water]).toEqual([false, false, 2])
+    expect(k.pot.items[0].heat).toBeCloseTo(BOIL_S)
+    const calm = full()
+    wait(calm, 10)
+    apply(calm, { k: 'fire', to: 'pot' })
+    expect(calm.pot.boil).toBe(0)
+  })
+  it('a forgotten pan flares up; the lid saves the rest, water does not', () => {
+    const lid = meat()
+    expect(can(lid, { k: 'cover' })).toBe(false)
+    wait(lid, 4)
+    expect(flares(lid.pan)).toBe(true)
+    // It burns by itself now.
+    apply(lid, { k: 'fire', to: 'pan' })
+    expect(flares(lid.pan)).toBe(true)
+    expect(apply(lid, { k: 'cover' })).toBe(true)
+    wait(lid, 60)
+    expect([lid.pan.on, isBurnt(lid.pan.items[1])]).toEqual([false, false])
+    const wet = meat()
+    wait(wet, 4)
+    apply(wet, { k: 'water', to: 'pan' })
+    expect([flares(wet.pan), isBurnt(wet.pan.items[1])]).toEqual([false, true])
+    const late = meat()
+    wait(late, ASHES_S + 1)
+    expect([late.pan.on, flares(late.pan), isBurnt(late.pan.items[1])]).toEqual([false, false, true])
+    const intime = meat()
+    wait(intime, 2)
+    apply(intime, { k: 'fire', to: 'pan' })
+    wait(intime, 60)
+    expect(isBurnt(intime.pan.items[1])).toBe(false)
+  })
+  it('comes at the same moment in whatever steps the time goes by', () => {
+    for (const make of [full, meat]) {
+      const [once, often] = [make(), make()]
+      wait(once, 14.3)
+      for (let i = 0; i < 1430; i++) wait(often, 0.01)
+      for (const pot of ['pot', 'pan'] as const) {
+        expect(often[pot].on).toBe(once[pot].on)
+        expect(often[pot].water).toBe(once[pot].water)
+        once[pot].items.forEach((i, n) => expect(often[pot].items[n].heat).toBeCloseTo(i.heat, 1))
+      }
+    }
+  })
+  it('batter burns, milk does not', () => {
+    const k = newKitchen()
+    for (const a of [{ k: 'put', food: 'milk', to: 'pot' }, { k: 'put', food: 'milk', to: 'pan' }, { k: 'put', food: 'flour', to: 'pan' }, { k: 'fire', to: 'pot' }, { k: 'fire', to: 'pan' }] as Act[]) apply(k, a)
+    wait(k, 36)
+    expect([k.pot, k.pan].map((v) => v.items.some(isBurnt))).toEqual([false, true])
+  })
+})
+
+describe('the board', () => {
+  it('wraps one thing in dough or in a whole cabbage, and nothing in what is cut', () => {
+    const k = newKitchen()
+    apply(k, { k: 'put', food: 'flour', to: 'board' })
+    expect([can(k, { k: 'cut' }), can(k, { k: 'put', food: 'milk', to: 'board' }), can(k, { k: 'put', food: 'flour', to: 'board' })]).toEqual([false, false, false])
+    apply(k, { k: 'put', food: 'fish', to: 'board' })
+    expect([can(k, { k: 'cut' }), can(k, { k: 'put', food: 'berry', to: 'board' })]).toEqual([true, false])
+    apply(k, { k: 'pour', to: 'pot' })
+    expect(k.pot.items).toMatchObject([{ food: 'flour', fill: 'fish', cut: 0 }])
+    apply(k, { k: 'put', food: 'cabbage', to: 'board' })
+    apply(k, { k: 'cut' })
+    expect(can(k, { k: 'put', food: 'meat', to: 'board' })).toBe(false)
+  })
+})
+
 describe('the guest', () => {
+  it('wants it wrapped, and knows what is in it', () => {
+    const make = (acts: Act[]) => shift(newKitchen(), [...acts, { k: 'water', to: 'pot' }, { k: 'sugar', to: 'pot' }, { k: 'fire', to: 'pot' }].map((a, i) => ({ ...a, at: i / 10 }) as Done), 25)
+    const loose = judge(make([{ k: 'put', food: 'flour', to: 'pot' }, { k: 'put', food: 'berry', to: 'pot' }]), 'varenyky')
+    expect(loose.stars).toBe(4)
+    expect(loose.notes).toContainEqual({ k: 'loose' })
+    const fishy = judge(make([{ k: 'put', food: 'flour', to: 'board' }, { k: 'put', food: 'fish', to: 'board' }, { k: 'cut' }, { k: 'cut' }, { k: 'cut' }, { k: 'pour', to: 'pot' }]), 'varenyky')
+    expect(fishy.notes.slice(0, 2)).toEqual([{ k: 'odd', food: 'fish' }, { k: 'missing', food: 'berry' }])
+  })
+
   it.each(DISH_IDS)('gives five stars for %s made by its recipe, and nobody has slipped', (id) => {
     const acts = recipe(id)
     const seconds = acts[acts.length - 1].at + 1
@@ -90,7 +186,7 @@ describe('the guest', () => {
   })
   it('marks the moment when something burns, and salt of the third time', () => {
     const acts: Done[] = [{ k: 'put', food: 'meat', to: 'pan', at: 1 }, { k: 'fire', to: 'pan', at: 3 }, ...[4, 5, 6].map((at): Done => ({ k: 'salt', to: 'pan', at }))]
-    expect(slips(newKitchen(), 'roast', [{ acts, seconds: 60 }]).map((s) => [s.k, s.at])).toEqual([['salt', 6], ['burnt', 37]])
+    expect(slips(newKitchen(), 'roast', [{ acts, seconds: 60 }]).map((s) => [s.k, s.at])).toEqual([['salt', 6], ['burnt', 37], ['flare', 40]])
   })
 })
 
@@ -150,6 +246,31 @@ describe('the party', () => {
       expect(six).toContain(id)
       expect(six).toEqual(DISH_IDS.filter((d) => six.includes(d)))
     }
+  })
+  it('keeps to the old menu and shelf while somebody knows no other', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const rng = seededRng(seed)
+      const p = newParty(4, rng, true, false)
+      for (let n = 0; n < p.shifts; n++) for (let c = 0; c < 4; c++) p.done[dishAt(p, c, n)].push(computerShift(p, dishAt(p, c, n), c, secondsAt(p, n), rng))
+      expect([...p.orders, ...p.done.flat().flatMap((s) => s.guess ?? [])].every((id) => OLD_DISHES.includes(id))).toBe(true)
+      expect(p.done.flat().flatMap((s) => s.acts).every((a) => a.k !== 'put' || OLD_FOODS.includes(a.food))).toBe(true)
+    }
+  })
+  it('the computer can make every dish: with time and luck it gets good stars', () => {
+    for (const id of DISH_IDS) {
+      const best = Math.max(...Array.from({ length: 40 }, (_, seed) => {
+        const p = { ...newParty(3, seededRng(seed)), orders: [id, id, id] }
+        p.done[0].push(computerShift(p, 0, 0, 35, seededRng(seed + 99)))
+        return judge(kitchenOf(p, 0), id).stars
+      }))
+      expect([id, best >= 4]).toEqual([id, true])
+    }
+  })
+  it('gives each cook a medal of their own, and none for the work of the computer', () => {
+    const cut: Done[] = [{ k: 'put', food: 'onion', to: 'board', at: 1 }, ...[2, 3, 4].map((at): Done => ({ k: 'cut', at }))]
+    const wrap: Done[] = [{ k: 'put', food: 'flour', to: 'board', at: 1 }, { k: 'put', food: 'berry', to: 'board', at: 2 }, ...[3, 4, 5].map((at): Done => ({ k: 'cut', at }))]
+    const of = (cook: number, acts: Done[], auto?: true) => [{ cook, acts, seconds: 9, note: [], ...(auto ? { auto } : {}) }]
+    expect(medals(['borsch', 'varenyky', 'kysil', 'borsch'], [of(0, cut), of(1, wrap), of(2, []), of(3, cut, true)], 4)).toEqual(['knife', 'shaper', 'calm', 'calm'])
   })
   it('no food can be drawn in a note', () => expect(SIGNS.filter((s) => (FOODS as readonly string[]).includes(s))).toEqual([]))
 })

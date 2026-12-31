@@ -832,10 +832,13 @@ async function crowdFriends() {
   await b.page.getByTestId('crowd-out').waitFor()
   await until('A reads who it was', () => read('Викрито'))
   await shot(b.page, '75-crowd-ghost')
-  await b.page.waitForTimeout(3500)
   await a.page.evaluate(() => (window.said.length = 0))
-  tell(1, { t: 'ring', place: 'well' })
-  await until('the false bell sounds as every other', () => read('Дзвоник біля фонтана'))
+  // One may ring after a rest by the clock of the fair, which falls behind on a slow machine.
+  await until('the false bell sounds as every other', () => {
+    const { t, me } = wires[1].view
+    if (t >= me.rest) tell(1, { t: 'ring', place: 'well' })
+    return read('Дзвоник біля фонтана')
+  }, 40)
   assert.equal(await b.page.getByTestId('crowd-canvas').count(), 1)
   await c.page.goBack({ waitUntil: 'commit' })
   await screen(c.page, 'crowd-play')
@@ -899,11 +902,38 @@ async function kitchen() {
   await screen(page, 'kitchen-leave')
   await page.locator('.kit-signs button').first().click()
   await page.getByTestId('kitchen-next').click()
+  // What the cook before has left on the board.
+  const binned = async () => {
+    await pull(board, [180, 590])
+    await page.mouse.up()
+  }
   for (const last of [false, true]) {
     await page.getByTestId('kitchen-go').click()
     await screen(page, 'kitchen-shift')
     await page.getByTestId('kitchen-book').click()
-    assert.equal(await page.locator('.kit-pages li b').count(), 12)
+    assert.equal(await page.locator('.kit-pages > li').count(), 22)
+    if (!last) await shot(page, '93-kitchen-book')
+    await page.locator('.kit-card button').click()
+    if (!last) {
+      // Cherries are wrapped in dough; dough alone cannot be cut.
+      const [flour, berry] = [[108, 580], [38, 508]]
+      const stroke = async () => {
+        await pull([50, 372], [120, 372])
+        for (const x of [45, 125]) await page.mouse.move(x, 372, { steps: 3 })
+        await page.mouse.up()
+      }
+      await binned()
+      await pull(flour, board)
+      await page.mouse.up()
+      await stroke()
+      await hint('начинку')
+      await pull(berry, board)
+      await page.mouse.up()
+      await stroke()
+      await shot(page, '94-kitchen-wrapped')
+      await pull(board, [255, 215])
+      await page.mouse.up()
+    }
     await page.getByTestId('kitchen-ready').click()
     await screen(page, 'kitchen-leave')
     assert.equal(await page.locator('.kit-signs').count(), last ? 0 : 1, 'there is nobody to write to after the last shift')

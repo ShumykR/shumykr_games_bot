@@ -1,7 +1,6 @@
 /** The kitchens of friends: all cook at the same time, each in the kitchen of the one before. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { APPRENTICE, resultFrom } from '../../kitchen/party'
-import { dishOf } from '../../kitchen/food'
 import { newKitchen } from '../../kitchen/stove'
 import type { KitchenSnapshot } from '../../shared/kitchenProtocol'
 import { Avatar } from '../avatars'
@@ -116,7 +115,7 @@ function Lobby({ room, alone, send, onLeave }: { room: KitchenSnapshot; alone: b
             <Avatar index={p.avatar} photo={p.photo} size={32} />
             <span>
               <b>{p.nick}</b>
-              {(i === room.you || !p.online) && <small>{p.online ? T.youToo : T.away}</small>}
+              {(i === room.you || !p.online || p.old) && <small>{!p.online ? T.away : p.old ? T.old : T.youToo}</small>}
             </span>
           </li>
         ))}
@@ -144,6 +143,7 @@ function Lobby({ room, alone, send, onLeave }: { room: KitchenSnapshot; alone: b
           </span>
         </label>
       )}
+      {room.players.some((p) => p.old) && <p className="kit-small">{T.oldHint}</p>}
       {alone && <p role="alert">{T.needFriend}</p>}
       {host ? (
         <button type="button" data-testid="kitchen-begin" onClick={() => send({ t: 'start' })}>
@@ -180,7 +180,7 @@ function Party({ room, until, alone, session, onLeave }: { room: KitchenSnapshot
   const view = useMemo((): View => {
     if (phase === 'shift' && work)
       return {
-        k: 'shift', kitchen: work.kitchen, seconds: room.seconds, until: until ?? undefined, acts: work.acts, ...(work.order ? { teach: dishOf(work.order).pot } : {}),
+        k: 'shift', kitchen: work.kitchen, seconds: room.seconds, until: until ?? undefined, acts: work.acts, ...(work.order ? { teach: work.order } : {}),
         onActs: (acts) => session.acts(n, acts),
         onEnd: (acts, seconds) => {
           sound.bell()
@@ -225,7 +225,7 @@ function Party({ room, until, alone, session, onLeave }: { room: KitchenSnapshot
           </Brief>
         )
       case 'shift':
-        return ready ? <Waiting room={room} until={until} /> : <Head key={n} order={work!.order} note={work!.note} pictures={pictures} />
+        return ready ? <Waiting room={room} until={until} /> : <Head key={n} full={room.full} order={work!.order} note={work!.note} pictures={pictures} />
       case 'note':
         if (ready) return <Waiting room={room} until={until} />
         return (
@@ -266,7 +266,7 @@ function Party({ room, until, alone, session, onLeave }: { room: KitchenSnapshot
       }
       case 'end':
         return (
-          <End bill={room.bill!}>
+          <End bill={room.bill!} medals={room.medals?.map((medal, i) => ({ medal, who: <span className="who"><Avatar index={room.players[i].avatar} photo={room.players[i].photo} size={32} />{room.players[i].nick}</span> }))}>
             {room.best !== undefined && <p className="kit-small">{T.best(room.best)}</p>}
             <button type="button" data-testid="kitchen-again" onClick={() => session.send({ t: 'again' })}>
               {T.toLobby}
@@ -277,7 +277,7 @@ function Party({ room, until, alone, session, onLeave }: { room: KitchenSnapshot
     }
   }
   return (
-    <Stage view={view} onPictures={setPictures}>
+    <Stage view={view} full={room.full || phase === 'lobby'} onPictures={setPictures}>
       {over()}
       {phase !== 'shift' && !replays && <Mute />}
     </Stage>

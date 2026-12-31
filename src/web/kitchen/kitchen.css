@@ -42,11 +42,14 @@
 .kit-recipe li > svg { padding: 7px; }
 .kit-recipe i { position: absolute; right: 2px; top: 28px; width: 24px; height: 24px; }
 .kit-recipe i svg { width: 100%; height: 100%; display: block; }
+.kit-recipe i.fill { width: 30px; height: 30px; top: 24px; right: 0; }
+.kit-recipe i.fill img { width: 100%; height: 100%; }
 .kit-recipe.small { gap: 0 2px; }
 .kit-recipe.small li { width: 34px; }
 .kit-recipe.small img, .kit-recipe.small li > svg { width: 34px; height: 34px; }
 .kit-recipe.small li > svg { padding: 4px; }
 .kit-recipe.small i { width: 16px; height: 16px; right: -1px; top: 18px; }
+.kit-recipe.small i.fill { width: 20px; height: 20px; top: 15px; }
 
 .kit-paper { display: flex; gap: 8px; }
 .kit-paper li { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 8px 4px; background: #fffdf6; border: 2px dashed #4a233844; border-radius: 8px; font-size: 15px; line-height: 1.1; text-align: center; }
@@ -57,7 +60,12 @@
 .kit .kit-signs button { padding: 4px 1px; min-height: 58px; display: grid; justify-items: center; align-content: center; gap: 1px; }
 .kit .kit-signs button small { font-size: 12.5px; line-height: 1; }
 .kit-signs svg { width: 28px; height: 28px; }
-.kit-pages { display: grid; gap: 8px; overflow-y: auto; max-height: 48vh; touch-action: pan-y; }
+.kit-pages { display: grid; gap: 8px; overflow-y: auto; max-height: 52vh; touch-action: pan-y; }
+.kit-pages > li { display: grid; grid-template-columns: 106px 1fr; align-items: center; gap: 6px; }
+.kit-pages b { line-height: 1.1; }
+.kit-pages .kit-recipe.small { flex-wrap: nowrap; }
+.kit-pages .kit-recipe.small li { flex: 0 1 30px; }
+.kit-pages .kit-recipe.small img, .kit-pages .kit-recipe.small li > svg { width: 100%; height: auto; aspect-ratio: 1; padding: 2px; }
 
 .kit-top { position: absolute; top: calc(8px + var(--safe-top)); left: max(8px, var(--safe-left)); right: max(8px, var(--safe-right)); max-width: 460px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 66px; padding: 6px 8px 6px 12px; background: var(--k-ink); color: var(--k-paper); border-radius: 14px; }
 .kit-top b { display: block; font: 400 17px/1.1 'Yeseva One', serif; }
@@ -89,6 +97,11 @@
 .kit-bill { display: grid; gap: 6px; }
 .kit-bill li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .kit-bill .kit-stars svg { width: 22px; height: 22px; }
+.kit-medals { display: grid; gap: 8px; }
+.kit-medals li { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; }
+.kit-medals b, .kit-medals small { display: block; line-height: 1.15; overflow-wrap: anywhere; }
+.kit-medals small { font-size: 15px; }
+.kit-medals .who { display: grid; justify-items: center; font-size: 15px; line-height: 1.1; text-align: center; }
 .kit .kit-mute { position: absolute; right: max(8px, var(--safe-right)); top: calc(8px + var(--safe-top)); width: 44px; min-height: 44px; padding: 10px; background: #4a2338cc; }
 .kit-mute svg { width: 24px; height: 24px; display: block; }
 

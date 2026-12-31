@@ -72,6 +72,7 @@ export const sound = {
     tone(1400, 1390, 0.5, 0.06, 'sine')
     for (let i = 0; i < stars; i++) tone(523 * 1.19 ** i, 523 * 1.19 ** i, 0.25, 0.1, 'triangle', 0.7 + i * 0.17)
   },
+  flare: () => (hiss(700, 0.9, 0.4), [0, 0.18, 0.36].forEach((at) => tone(880, 1180, 0.14, 0.13, 'square', at))),
   oops: () => (tone(300, 180, 0.35, 0.09, 'sawtooth'), tone(200, 120, 0.4, 0.08, 'sawtooth', 0.2)),
   no: () => tone(240, 190, 0.12, 0.08, 'square'),
 }

@@ -1,8 +1,8 @@
 /** The kitchen under the finger, and the same kitchen in the show. What lies over it is the business of `KitchenApp`. */
 import { useEffect, useRef, useState } from 'react'
-import { FOODS, type Food, type Pot } from '../../kitchen/food'
+import { dishOf, FOODS, type DishId, type Food } from '../../kitchen/food'
 import type { Result } from '../../kitchen/party'
-import { apply, can, isCut, LOOK_S, MOST_ACTS, newKitchen, pass, taste, type Act, type Done, type Kitchen, type Vessel } from '../../kitchen/stove'
+import { apply, can, flares, foams, isCut, LOOK_S, MOST_ACTS, newKitchen, pass, taste, wraps, type Act, type Done, type Kitchen, type Vessel } from '../../kitchen/stove'
 import { KitchenScene, type Load, type Tool } from './scene'
 import { buzz, sound } from './sound'
 import { T } from './text'
@@ -10,7 +10,7 @@ import { T } from './text'
 export type View =
   | { k: 'idle' }
   | {
-      k: 'shift'; kitchen: Kitchen; seconds: number; teach?: Pot
+      k: 'shift'; kitchen: Kitchen; seconds: number; teach?: DishId
       /** In a room: what this player has done before a reload, by whose clock it ends (as Date.now()), and who hears of the acts on the way. */
       acts?: Done[]; until?: number; onActs?: (acts: Done[]) => void
       onEnd: (acts: Done[], seconds: number, kitchen: Kitchen) => void
@@ -31,7 +31,9 @@ const TELL_S = 4
 const heard = (a: Act, k: Kitchen) => {
   switch (a.k) {
     case 'cut':
-      return sound.chop()
+      return k.board?.fill ? sound.drop() : sound.chop()
+    case 'cover':
+      return sound.lid(0)
     case 'put':
     case 'pour':
       if (a.to === 'board') return sound.drop()
@@ -50,7 +52,7 @@ const heard = (a: Act, k: Kitchen) => {
   }
 }
 
-export function Stage({ view, onPictures, children }: { view: View; onPictures: (p: Pictures) => void; children?: React.ReactNode }) {
+export function Stage({ view, full = true, onPictures, children }: { view: View; full?: boolean; onPictures: (p: Pictures) => void; children?: React.ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const bin = useRef<HTMLDivElement>(null)
   const clock = useRef<HTMLSpanElement>(null)
@@ -107,6 +109,7 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
     // The scene lives as long as the screen.
   }, [])
 
+  useEffect(() => scene.current?.stock(full), [full])
   // Each view begins once.
   useEffect(() => {
     const picture = scene.current
@@ -124,7 +127,7 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
     if (view.k === 'shift') {
       const k = structuredClone(view.kitchen)
       const acts: Done[] = []
-      let [now, whole, over, told] = [0, -1, false, 0]
+      let [now, whole, over, told, alarm] = [0, -1, false, 0, false]
       for (const a of view.acts ?? []) {
         pass(k, now, a.at)
         now = Math.max(now, a.at)
@@ -169,7 +172,14 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
           }
           if (left <= 5 && left > 0) sound.tick()
         }
-        setHint(view.teach ? teach(k, view.teach) : now < LOOK_S ? T.look : '')
+        const burns = flares(k.pan)
+        if (burns && !alarm) {
+          sound.flare()
+          buzz([60, 60, 60])
+        }
+        alarm = burns
+        if (burns || foams(k.pot)) setHint(burns ? T.cover : T.foam)
+        else setHint(view.teach ? teach(k, view.teach) : now < LOOK_S ? T.look : '')
         if (now >= view.seconds) end()
         else if (now - heardAt > TELL_S) tell()
       }
@@ -256,6 +266,7 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
       act.current({ k: 'fire', to: at.to })
       return buzz(15)
     }
+    if (at.k === 'pot' && at.to === 'pan' && act.current({ k: 'cover' })) return buzz(25)
     try {
       canvas.current!.setPointerCapture(e.pointerId)
     } catch {
@@ -298,12 +309,13 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
       if (Math.abs(way) > 34 && Math.sign(way) !== d.way) {
         d.way = Math.sign(way)
         if (act.current({ k: 'cut' })) buzz(12)
+        else if (k.board.food === 'flour') say(T.needFill)
       }
       // The next pass is counted from where this one has turned.
       if (d.way && Math.sign(way) === d.way) d.x = d.way > 0 ? Math.max(d.x, e.clientX - 35) : Math.min(d.x, e.clientX + 35)
       return
     }
-    d.load = { k: 'food', food: k.board.food, cut: k.board.cut }
+    d.load = { k: 'food', food: k.board.food, cut: k.board.food === 'flour' && !k.board.fill ? -2 : k.board.cut, ...(k.board.fill ? { fill: k.board.fill } : {}) }
     picture.lent = true
     picture.carry(d.load, e.clientX, e.clientY)
     sound.lift()
@@ -331,7 +343,7 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
     if (board && to !== 'board') return void (act.current({ k: 'pour', to }) || (sound.no(), say(T.noRoom)))
     if (!act.current({ k: 'put', food: load.food, to })) {
       sound.no()
-      say(to === 'board' ? T.busy : T.noRoom)
+      say(to === 'board' ? (load.food === 'milk' ? T.spills : T.busy) : T.noRoom)
     }
   }
 
@@ -366,10 +378,16 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
 }
 
 /** The next thing to be done by somebody who has never been here. */
-function teach(k: Kitchen, pot: Pot): string {
+function teach(k: Kitchen, id: DishId): string {
+  const { pot, need, roll } = dishOf(id)
   const v = k[pot]
-  if (k.board) return k.board.food === 'egg' || isCut(k.board) || k.board.food === 'berry' ? T.hint.pour : T.hint.cut
-  if (!v.items.length) return T.hint.food
-  if (pot === 'pot' && !v.water) return T.hint.water
+  if (k.board) {
+    const { food, fill } = k.board
+    if (roll && food === roll[0] && wraps(k.board)) return T.hint.fill(T.food[roll[1]])
+    if (fill && !isCut(k.board)) return T.hint.wrap
+    return !need[food] || isCut(k.board) ? T.hint.pour : T.hint.cut
+  }
+  if (!v.items.length) return roll ? T.hint.base(T.food[roll[0]]) : Object.values(need).some(Boolean) ? T.hint.food : T.hint.whole(pot)
+  if (dishOf(id).water && !v.water) return T.hint.water
   return v.on ? '' : T.hint.fire
 }

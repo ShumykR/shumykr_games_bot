@@ -6,10 +6,11 @@
 import type { Rng } from '../engine/types'
 import { choices, seen, suppose, type Sign } from '../kitchen/cook'
 import type { DishId } from '../kitchen/food'
-import { between, computerShift, dishAt, fame, isFirst, isLast, isThrough, kitchenOf, MOST_COOKS, newParty, resultOf, secondsAt, type Party } from '../kitchen/party'
+import { medals } from '../kitchen/medals'
+import { between, computerShift, dishAt, fame, isFirst, isLast, isThrough, kitchenOf, menuOf, MOST_COOKS, newParty, resultOf, secondsAt, type Party } from '../kitchen/party'
 import type { Done } from '../kitchen/stove'
 import type { KitchenClientMsg, KitchenErrorCode, KitchenServerMsg, KitchenSnapshot, Show, ShowStep, Work } from '../shared/kitchenProtocol'
-import { EXPIRY_MS, GRACE_MS, PartyCore, type Out, type PartyData, type Seat } from './party'
+import { EXPIRY_MS, GRACE_MS, PartyCore, type Joined, type Out, type PartyData, type Seat as AnySeat } from './party'
 
 /** To read the order, or the note of the one before. */
 export const BRIEF_MS = { first: 14_000, later: 9_000 }
@@ -18,11 +19,13 @@ export const NOTE_MS = 22_000
 export const TAKEOVER_MS = 15_000
 export const REPLAY_MS = 30_000
 
+/** `old`: the app of this player does not know the full menu. */
+export interface Seat extends AnySeat { old?: true }
 export type KitchenOut = Out<KitchenServerMsg>
 /** What a player has sent in this step. */
 interface Pending { ready: boolean; acts?: Done[]; seconds?: number; note?: Sign[]; guess?: DishId }
 
-export interface KitchenRoomData extends PartyData {
+export interface KitchenRoomData extends PartyData<Seat> {
   phase: KitchenSnapshot['phase']
   apprentice: boolean
   party: Party | null
@@ -51,8 +54,19 @@ export class KitchenRoomCore extends PartyCore<KitchenClientMsg, KitchenServerMs
   protected status() {
     return STATUS[this.d.phase]
   }
-  protected place() {
-    return {}
+  protected place(seat: number) {
+    return this.d.seats[seat]?.old ? { old: true as const } : {}
+  }
+
+  join(token: string, profile: Seat['profile'], now: number, tgId?: number | null, version?: number): Joined<KitchenServerMsg> {
+    // It could not show these dishes. The app is a new one as soon as it is opened again.
+    if (!version && this.d.party?.full) return { seat: null, error: 'started', out: [] }
+    const joined = super.join(token, profile, now, tgId)
+    const seat = joined.seat === null ? null : this.d.seats[joined.seat]
+    if (!seat || !!seat.old !== !!version) return joined
+    if (version) delete seat.old
+    else seat.old = true
+    return { ...joined, out: this.broadcast(now) }
   }
 
   handle(seat: number, msg: KitchenClientMsg, now: number, rng: Rng): KitchenOut[] {
@@ -75,7 +89,7 @@ export class KitchenRoomCore extends PartyCore<KitchenClientMsg, KitchenServerMs
         if (d.phase !== 'lobby' || seat !== this.host()) return out
         if (d.seats.filter((s) => s.online).length < 2) return error('alone')
         d.seats = this.present(now)
-        d.party = newParty(d.seats.length, rng, d.apprentice)
+        d.party = newParty(d.seats.length, rng, d.apprentice, !d.seats.some((s) => s.old))
         d.n = 0
         d.expiresAt = null
         d.declined = []
@@ -141,7 +155,7 @@ export class KitchenRoomCore extends PartyCore<KitchenClientMsg, KitchenServerMs
         // Of one who is gone something may have come; if not, the computer steps in.
         p.done[dish].push(!sent?.acts && !s.online ? { ...computerShift(p, dish, c, seconds, rng), auto: true } : { cook: c, acts: sent?.acts ?? [], seconds: sent?.seconds ?? seconds, note: [] })
       })
-      d.options = d.seats.map((_, c) => (isFirst(p, n) ? [] : choices(seen(kitchenOf(p, dishAt(p, c, n))), p.orders[dishAt(p, c, n)], rng)))
+      d.options = d.seats.map((_, c) => (isFirst(p, n) ? [] : choices(seen(kitchenOf(p, dishAt(p, c, n))), p.orders[dishAt(p, c, n)], rng, menuOf(p))))
       return this.enter('note', now)
     }
     d.seats.forEach((s, c) => {
@@ -152,7 +166,7 @@ export class KitchenRoomCore extends PartyCore<KitchenClientMsg, KitchenServerMs
       const sent = d.pending[c]
       mine.note = sent?.note ?? []
       // One who is gone cannot say what they thought, but the dish has to be called something.
-      const guess = sent?.guess ?? (!s.online && !isFirst(p, n) ? suppose(seen(kitchenOf(p, dish)), shifts[shifts.length - 2].note, rng) : undefined)
+      const guess = sent?.guess ?? (!s.online && !isFirst(p, n) ? suppose(seen(kitchenOf(p, dish)), shifts[shifts.length - 2].note, rng, menuOf(p)) : undefined)
       if (guess) mine.guess = guess
     })
     between(p, n, rng)
@@ -219,12 +233,13 @@ export class KitchenRoomCore extends PartyCore<KitchenClientMsg, KitchenServerMs
     const { phase, party: p } = d
     return {
       code: d.code, phase, you, host: this.host(),
-      players: d.seats.map((s, i) => ({ ...s.profile, online: s.online, ready: d.pending[i]?.ready ?? false })),
+      players: d.seats.map((s, i) => ({ ...s.profile, online: s.online, ready: d.pending[i]?.ready ?? false, ...(s.old ? { old: true as const } : {}) })),
       apprentice: d.apprentice, n: d.n, shifts: p?.shifts ?? 0, seconds: p && d.n < p.shifts ? secondsAt(p, d.n) : 0,
       ...(d.deadline === null ? {} : { left: Math.max(0, d.deadline - now) }),
+      ...(p?.full ? { full: true as const } : {}),
       ...(phase === 'brief' || phase === 'shift' || phase === 'note' ? { work: this.work(you) } : {}),
       ...(phase === 'show' ? { show: this.shown(now) } : {}),
-      ...(phase === 'end' ? { bill: p!.orders.map((_, i) => resultOf(p!, i)).map((r) => ({ order: r.order, stars: r.stars, through: isThrough(r) })) } : {}),
+      ...(phase === 'end' ? { bill: p!.orders.map((_, i) => resultOf(p!, i)).map((r) => ({ order: r.order, stars: r.stars, through: isThrough(r) })), medals: medals(p!.orders, p!.done, p!.cooks) } : {}),
       ...(d.best === undefined ? {} : { best: d.best }),
       ...(d.declined.length && phase === 'lobby' ? { declined: d.declined } : {}),
     }
