@@ -22,7 +22,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | The crowd («Натовп»): rules and why | [design](docs/superpowers/specs/2026-12-31-crowd-design.md) |
 | The railway («Колія»): rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
-| The broken kitchen («Зламана кухня»): only alone so far, at `/kitchen`, not in the bot | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
+| The broken kitchen («Зламана кухня»): at `/kitchen`, not in the bot yet | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
@@ -68,7 +68,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   its screens and editor, loaded only when opened.
   A chain is forwarded as one picture drawn by the player's app; in Telegram `server/album.ts` has the bot send it to
   that same player, and keeps nothing.
-- Games for a company (the phone, submarines, the bear, the crowd, the railway) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
+- Games for a company (the phone, submarines, the bear, the crowd, the railway, the kitchen) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
   and `PartyInvites` (several invitations per room; `PARTY_GAMES` holds each game's words, address and stored keys).
 - Submarines: `src/sub` is pure rules (both orders of a turn come together), `crew.ts` (who works which instrument), the tracing paper and
   the computer captain, which gets only `viewFor`. `SubRoomCore` keeps one shared order per boat and takes from each player only what is in
@@ -87,6 +87,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   `online.ts` one in a room, both a `Game` for `Stage.tsx`. `RailRoomCore` ticks the ride and sends what is new (`news.ts`); the phone shows it 0.15 s later and marks its own touches at once.
 - The kitchen (`/kitchen`): `src/kitchen/stove.ts` is a kitchen made of nothing but a list of timed acts, so the show at the end is the same list once more; `judge.ts` is the guest and
   where it went wrong, `cook.ts` a computer cook, `party.ts` who cooks where. `src/web/kitchen/Stage.tsx` is the finger and the clock, `scene.ts` finds by itself what has changed in a `Kitchen`.
+  `KitchenRoomCore` has no beat: phones cook by themselves and send their acts, an alarm ends a step, and orders, guesses and others' acts are in no message before the show (tested).
+  `KitchenApp.tsx` is the evening alone, `Room.tsx` and `online.ts` the one with friends, `cards.tsx` what both lay over the kitchen.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - When the server is in trouble: `limits.ts` limits new rooms from one address, `index.ts` answers 503 if objects fail, and
@@ -165,7 +167,7 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
   never reach another player.
 - `src/engine` and `src/bot` import nothing from web, server, DOM or Node. Randomness only through `Rng`.
 - Rooms outlive deployments. New fields in `RoomData` or `GameState` must be optional, and an installed app may
-  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v7`.
+  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v8`.
 - Head Bash (`ShumykR/head-bash`) is a separate game with its own server; its API contract is `docs/integration` there. Both know the
   same key: `HBA_API_KEY` here, `BOT_API_KEY` there. Its `server/wrangler.toml` names the bot.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and

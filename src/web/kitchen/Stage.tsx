@@ -2,14 +2,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { FOODS, type Food, type Pot } from '../../kitchen/food'
 import type { Result } from '../../kitchen/party'
-import { apply, can, isCut, LOOK_S, newKitchen, pass, taste, type Act, type Done, type Kitchen, type Vessel } from '../../kitchen/stove'
+import { apply, can, isCut, LOOK_S, MOST_ACTS, newKitchen, pass, taste, type Act, type Done, type Kitchen, type Vessel } from '../../kitchen/stove'
 import { KitchenScene, type Load, type Tool } from './scene'
 import { buzz, sound } from './sound'
 import { T } from './text'
 
 export type View =
   | { k: 'idle' }
-  | { k: 'shift'; kitchen: Kitchen; seconds: number; teach?: Pot; onEnd: (acts: Done[], seconds: number, kitchen: Kitchen) => void }
+  | {
+      k: 'shift'; kitchen: Kitchen; seconds: number; teach?: Pot
+      /** In a room: what this player has done before a reload, by whose clock it ends (as Date.now()), and who hears of the acts on the way. */
+      acts?: Done[]; until?: number; onActs?: (acts: Done[]) => void
+      onEnd: (acts: Done[], seconds: number, kitchen: Kitchen) => void
+    }
   | { k: 'still'; kitchen: Kitchen }
   | { k: 'plate'; vessel: Vessel; open: boolean }
   | { k: 'replay'; result: Result; onShift: (n: number) => void; onSlip: (text: string) => void; onEnd: () => void }
@@ -20,6 +25,8 @@ const FAST = 6
 const SLOW = 1.1
 const POUR_S = 0.45
 const TASTE_S = 0.8
+/** So often a room hears what has been done, in case the player goes. */
+const TELL_S = 4
 
 const heard = (a: Act, k: Kitchen) => {
   switch (a.k) {
@@ -58,6 +65,8 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
   const [note, setNote] = useState('')
   const [hint, setHint] = useState('')
   const [bins, setBins] = useState(false)
+  /** The shift is done, and the others are not. */
+  const [idle, setIdle] = useState(false)
   const told = useRef(0)
   const say = (text: string, seconds = 2.2) => {
     told.current = seconds
@@ -108,31 +117,46 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
     live.current = null
     setNote('')
     setHint('')
+    setIdle(false)
     if (view.k === 'idle') return
     if (view.k === 'still') return picture.enter(view.kitchen)
     if (view.k === 'plate') return picture.serve(view.vessel, view.open)
     if (view.k === 'shift') {
       const k = structuredClone(view.kitchen)
       const acts: Done[] = []
-      let [now, whole, over] = [0, -1, false]
+      let [now, whole, over, told] = [0, -1, false, 0]
+      for (const a of view.acts ?? []) {
+        pass(k, now, a.at)
+        now = Math.max(now, a.at)
+        if (apply(k, a)) acts.push(a)
+      }
+      let heardAt = now
+      const tell = () => {
+        if (over || acts.length === told) return
+        told = acts.length
+        heardAt = now
+        view.onActs?.(acts)
+      }
       live.current = k
       picture.enter(k)
       const end = () => {
         if (over) return
         over = true
+        setIdle(true)
         drop()
         view.onEnd(acts, now, k)
       }
       finish.current = end
       act.current = (a) => {
-        if (over || !apply(k, a)) return false
+        if (over || acts.length >= MOST_ACTS || !apply(k, a)) return false
         acts.push({ ...a, at: now })
         heard(a, k)
         return true
       }
       step.current = (dt) => {
         if (over) return
-        const next = Math.min(view.seconds, now + dt)
+        // The clock of a room goes on while the page is hidden.
+        const next = Math.min(view.seconds, view.until === undefined ? now + dt : Math.max(now, view.seconds - (view.until - Date.now()) / 1000))
         pass(k, now, next)
         now = next
         hold(dt)
@@ -147,8 +171,11 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
         }
         setHint(view.teach ? teach(k, view.teach) : now < LOOK_S ? T.look : '')
         if (now >= view.seconds) end()
+        else if (now - heardAt > TELL_S) tell()
       }
-      return
+      const hides = () => document.hidden && tell()
+      document.addEventListener('visibilitychange', hides)
+      return () => document.removeEventListener('visibilitychange', hides)
     }
     // The show: the same acts by the same rules, only faster.
     const k = newKitchen()
@@ -203,7 +230,7 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
     if (d.held < (tool === 'taste' ? TASTE_S : POUR_S)) return
     d.held = 0
     if (tool !== 'taste') {
-      if (!act.current({ k: tool, to })) say(T.full)
+      if (!act.current({ k: tool, to })) say(T.noRoom)
       return
     }
     if (act.current({ k: 'taste', to })) {
@@ -301,10 +328,10 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
     if (far < 12) return say(T.drag)
     const to = picture.over(x, y) ?? (picture.onBoard(x, y) ? 'board' : null)
     if (!to || (board && to === 'board')) return
-    if (board && to !== 'board') return void (act.current({ k: 'pour', to }) || (sound.no(), say(T.full)))
+    if (board && to !== 'board') return void (act.current({ k: 'pour', to }) || (sound.no(), say(T.noRoom)))
     if (!act.current({ k: 'put', food: load.food, to })) {
       sound.no()
-      say(to === 'board' ? T.busy : T.full)
+      say(to === 'board' ? T.busy : T.noRoom)
     }
   }
 
@@ -319,7 +346,7 @@ export function Stage({ view, onPictures, children }: { view: View; onPictures: 
   return (
     <main className="kit" data-testid={`kitchen-${view.k}`}>
       <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
-      {view.k === 'shift' && (
+      {view.k === 'shift' && !idle && (
         <>
           <button type="button" className="kit-clock" aria-label={T.ready} data-testid="kitchen-ready" onClick={() => finish.current()}>
             <span ref={clock} />

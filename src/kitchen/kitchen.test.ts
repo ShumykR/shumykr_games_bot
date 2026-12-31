@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
-import { choices, cook, noteFor, seen, SIGNS, suppose } from './cook'
+import { choices, seen, SIGNS } from './cook'
 import { DISH_IDS, dishOf, FOODS, type DishId, type Food } from './food'
 import { judge, slips } from './judge'
-import { dishAt, kitchenOf, newParty, resultOf, secondsOf } from './party'
+import { APPRENTICE, between, computerShift, dishAt, isFirst, isLast, newParty, resultOf, secondsAt } from './party'
 import { apply, can, isBurnt, isReady, LOOK_S, MOST, newKitchen, shift, taste, type Act, type Done } from './stove'
 
 /** All of the recipe, as a careful cook would do it: `at` grows by a second an act. */
@@ -95,13 +95,29 @@ describe('the guest', () => {
 })
 
 describe('the party', () => {
-  it.each([2, 3, 4, 5, 6, 7, 8])('of %i: nobody cooks a dish twice, and nobody waits', (cooks) => {
+  it.each([3, 4, 5, 6, 7, 8])('of %i: nobody cooks a dish twice, and nobody waits', (cooks) => {
     const p = newParty(cooks, seededRng(cooks))
     expect(new Set(p.orders).size).toBe(cooks)
     for (let dish = 0; dish < cooks; dish++) {
       const who = Array.from({ length: p.shifts }, (_, n) => Array.from({ length: cooks }, (_, c) => c).filter((c) => dishAt(p, c, n) === dish))
       expect(who.every((w) => w.length === 1)).toBe(true)
       expect(new Set(who.flat()).size).toBe(p.shifts)
+    }
+  })
+  it('of two: each begins a dish and ends one of the other, and an apprentice works between them', () => {
+    for (const apprentice of [true, false]) {
+      const p = newParty(2, seededRng(5), apprentice)
+      expect(new Set(p.orders).size).toBe(4)
+      for (let n = 0; n < p.shifts; n++) {
+        for (const c of [0, 1]) {
+          expect(p.done[dishAt(p, c, n)].length === 0).toBe(isFirst(p, n))
+          p.done[dishAt(p, c, n)].push(computerShift(p, dishAt(p, c, n), c, secondsAt(p, n), seededRng(n)))
+        }
+        between(p, n, seededRng(n))
+        expect(isLast(p, n)).toBe(n % 2 === 1)
+      }
+      const who = p.done.map((d) => d.map((s) => s.cook))
+      expect(who).toEqual(apprentice ? [[0, APPRENTICE, 1], [1, APPRENTICE, 0], [0, APPRENTICE, 1], [1, APPRENTICE, 0]] : [[0, 1], [1, 0], [0, 1], [1, 0]])
     }
   })
   it('the idea comes through to the end about every other time', () => {
@@ -112,12 +128,11 @@ describe('the party', () => {
       for (let n = 0; n < p.shifts; n++)
         for (let c = 0; c < 4; c++) {
           const dish = dishAt(p, c, n)
-          const k = kitchenOf(p, dish)
-          const id = n ? suppose(seen(k), p.done[dish][n - 1].note, rng) : p.orders[dish]
-          const acts = cook(k, id, secondsOf(n), rng)
+          const s = computerShift(p, dish, c, secondsAt(p, n), rng)
+          const { acts } = s
           // In time and in order, and each act can be done.
-          expect(acts.every((a, i) => a.at <= secondsOf(n) && (!i || a.at >= acts[i - 1].at))).toBe(true)
-          p.done[dish].push({ cook: c, acts, seconds: secondsOf(n), note: noteFor(id, k, rng), guess: id })
+          expect(acts.every((a, i) => a.at <= secondsAt(p, n) && (!i || a.at >= acts[i - 1].at))).toBe(true)
+          p.done[dish].push(s)
         }
       p.orders.forEach((order, d) => {
         all++

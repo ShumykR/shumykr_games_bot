@@ -32,6 +32,7 @@ export const PARTY_GAMES = {
   bear: { text: (nick) => `🐻 ${nick} кличе на велосипед до ведмедя`, emoji: '🐻', path: '/bear/r/', keys: { invite: 'binv:', pair: 'bpair:', room: 'broom:' }, button: 'bn' },
   crowd: { text: (nick) => `🎪 ${nick} кличе загубитися в натовпі на ярмарку`, emoji: '🎪', path: '/crowd/r/', keys: { invite: 'cinv:', pair: 'cpair:', room: 'croom:' }, button: 'cn' },
   rail: { text: (nick) => `🚂 ${nick} кличе класти колію перед потягом`, emoji: '🚂', path: '/rail/r/', keys: { invite: 'kinv:', pair: 'kpair:', room: 'kroom:' }, button: 'kn' },
+  kitchen: { text: (nick) => `🍲 ${nick} кличе на зламану кухню`, emoji: '🍲', path: '/kitchen/r/', keys: { invite: 'zinv:', pair: 'zpair:', room: 'zroom:' }, button: 'zn' },
 } satisfies Record<string, PartyGame>
 export type PartyId = keyof typeof PARTY_GAMES
 

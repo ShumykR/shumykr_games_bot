@@ -134,8 +134,8 @@ export class KitchenScene {
       this.scene.add(f)
       return f
     })
-    const knob = this.add(solid([[rod(0.28, 0.16, 24, 0.25), '#d23c33', 0, 0, 0, Math.PI / 2], [box(0.09, 0.42, 0.08), '#fff8ec', 0, 0, 0.1]]))
-    knob.position.set(x, 0.14, -0.8)
+    const knob = this.add(solid([[rod(0.19, 0.14, 24, 0.175), '#d23c33', 0, 0, 0, Math.PI / 2], [box(0.075, 0.32, 0.07), '#fff8ec', 0, 0, 0.09]]))
+    knob.position.set(x, 0.215, -0.8)
     const group = new Group()
     this.scene.add(group)
     if (id === 'pot')

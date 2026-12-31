@@ -25,6 +25,7 @@ describe('Telegram', () => {
     expect(launchPath('b_ab12cd', '/')).toBe('/bear/r/AB12CD')
     expect(launchPath('c_ab12cd', '/')).toBe('/crowd/r/AB12CD')
     expect(launchPath('k_ab12cd', '/')).toBe('/rail/r/AB12CD')
+    expect(launchPath('z_ab12cd', '/')).toBe('/kitchen/r/AB12CD')
     expect(launchPath(undefined, '/')).toBe('/games')
     expect(launchPath('p_../evil', '/')).toBe('/games')
     expect(launchPath(undefined, '/r/ABC234')).toBeNull()

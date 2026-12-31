@@ -26,6 +26,8 @@ export const inviteBear = (friend: string, code: string) => ask<Invited>('/api/b
 /** Calls a friend into a room of the crowd. */
 export const inviteCrowd = (friend: string, code: string) => ask<Invited>('/api/crowd/invite', { friend, code })
 
+/** Calls a friend into a room of the kitchen. */
+export const inviteKitchen = (friend: string, code: string) => ask<Invited>('/api/kitchen/invite', { friend, code })
 /** Calls a friend into a room of the railway. */
 export const inviteRail = (friend: string, code: string) => ask<Invited>('/api/rail/invite', { friend, code })
 

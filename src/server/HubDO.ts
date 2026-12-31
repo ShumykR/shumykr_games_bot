@@ -44,7 +44,7 @@ export class HubDO extends DurableObject<Env> {
     this.people = new People(store, cryptoRng)
     this.core = new HubCore(store, this.people)
     this.arena = new ArenaCore(store, this.people)
-    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub), bear: new PartyInvites(store, this.people, PARTY_GAMES.bear), crowd: new PartyInvites(store, this.people, PARTY_GAMES.crowd), rail: new PartyInvites(store, this.people, PARTY_GAMES.rail) }
+    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub), bear: new PartyInvites(store, this.people, PARTY_GAMES.bear), crowd: new PartyInvites(store, this.people, PARTY_GAMES.crowd), rail: new PartyInvites(store, this.people, PARTY_GAMES.rail), kitchen: new PartyInvites(store, this.people, PARTY_GAMES.kitchen) }
   }
 
   /** Answers only if objects can run now. */

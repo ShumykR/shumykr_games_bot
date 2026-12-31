@@ -935,6 +935,92 @@ async function kitchen() {
   step('the broken kitchen: a beetroot is cut and boiled, two more shifts, the show with its replay')
 }
 
+/** Three friends cook at once: a note passes on, one goes and comes back in the middle of a shift, and all see the same show. */
+async function kitchenFriends() {
+  const phones = await Promise.all(['Cook A', 'Cook B', 'Cook C'].map((name) => phone(name, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1 })))
+  const [a, b, c] = phones.map((p) => p.page)
+  await a.goto('/kitchen')
+  await a.getByTestId('kitchen-create').click()
+  await screen(a, 'kitchen-lobby')
+  const link = await a.getByTestId('kitchen-link').inputValue()
+  await a.getByTestId('kitchen-begin').click()
+  await until('A is told to wait for a friend', async () => /дочекайтеся/.test(await a.getByTestId('kitchen-lobby').innerText()))
+  // One after another: the seats tell who cooks after whom.
+  for (const page of [b, c]) {
+    if (page === c) {
+      assert.ok(await a.getByTestId('kitchen-apprentice').isChecked(), 'two have an apprentice')
+      await shot(a, '96-kitchen-two')
+    }
+    await page.goto(link, { waitUntil: 'commit' })
+    await page.getByTestId('kitchen-join').click()
+    await screen(page, 'kitchen-lobby')
+  }
+  await until('all are in the lobby', async () => (await a.locator('.kit-crew li').count()) === 3)
+  assert.equal(await a.getByTestId('kitchen-apprentice').count(), 0, 'three need no apprentice')
+  await shot(a, '97-kitchen-lobby')
+  for (const button of await a.locator('.kit-card button').all()) assert.ok((await button.boundingBox()).height >= 44)
+  await a.getByTestId('kitchen-begin').click()
+  const all = (id) => Promise.all([a, b, c].map((page) => page.getByTestId(id).click()))
+  await all('kitchen-go')
+  for (const page of [a, b, c]) await screen(page, 'kitchen-shift')
+  // A puts an onion into the pan: C is the next one there.
+  await a.mouse.move(250, 442)
+  await a.mouse.down()
+  await a.mouse.move(258, 220, { steps: 4 })
+  await a.mouse.up()
+  await a.getByTestId('kitchen-ready').click()
+  await screen(a, 'kitchen-waiting')
+  await shot(a, '98-kitchen-waiting')
+  await Promise.all([b, c].map((page) => page.getByTestId('kitchen-ready').click()))
+  await Promise.all([a, b, c].map(async (page, i) => {
+    await page.locator('.kit-signs button').nth(i).click()
+    await page.getByTestId('kitchen-next').click()
+  }))
+  await Promise.all([a, b, c].map((page) => page.locator('.kit-paper li').first().waitFor()))
+  assert.deepEqual(await Promise.all([a, b, c].map((page) => page.locator('.kit-paper').innerText())), ['на пательні', 'з водою', 'у каструлі'], 'each has the note of the one before')
+  await all('kitchen-go')
+  await screen(c, 'kitchen-shift')
+  await shot(c, '99-kitchen-found')
+
+  await c.goto('about:blank')
+  await c.goBack({ waitUntil: 'commit' })
+  await screen(c, 'kitchen-shift')
+  await screen(c, 'kitchen-ready')
+  await all('kitchen-ready')
+  for (const last of [false, true]) {
+    await Promise.all([a, b, c].map(async (page) => {
+      await page.locator('.kit-options button').first().click()
+      await page.getByTestId('kitchen-next').click()
+    }))
+    if (last) break
+    await all('kitchen-go')
+    await all('kitchen-ready')
+  }
+  for (let i = 0; i < 3; i++) {
+    for (const page of [a, b, c]) await screen(page, 'kitchen-lid')
+    assert.equal(await b.getByTestId('kitchen-open').count(), 0, 'the host opens')
+    await a.getByTestId('kitchen-open').click()
+    for (const page of [a, b, c]) await screen(page, 'kitchen-verdict')
+    if (!i) {
+      await shot(b, '9a-kitchen-shown')
+      await a.getByTestId('kitchen-replay').click()
+      for (const page of [a, b, c]) await screen(page, 'kitchen-who')
+      await b.getByTestId('kitchen-skip').click()
+      await screen(b, 'kitchen-verdict')
+      assert.equal(await c.getByTestId('kitchen-who').count(), 1, 'C still looks')
+      await a.getByTestId('kitchen-skip').click()
+    }
+    await a.getByTestId('kitchen-further').click()
+  }
+  for (const page of [a, b, c]) await screen(page, 'kitchen-end')
+  assert.equal(new Set(await Promise.all([a, b, c].map((page) => page.locator('.kit-bill').innerText()))).size, 1)
+  await shot(c, '9b-kitchen-bill')
+  await c.getByTestId('kitchen-again').click()
+  for (const page of [a, b, c]) await screen(page, 'kitchen-lobby')
+  for (const { context } of phones) await context.close()
+  step('the kitchen of three friends: notes, a reload in a shift, one show for all, back to the lobby')
+}
+
 /** A ride with the helper. The same seed gives the same carpet, and the camera stands until the train goes, so the places are known. */
 async function railway() {
   const a = await phone('Rail', { viewport: { width: 360, height: 640 } })
@@ -1818,7 +1904,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1, 2 and 3 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram, railFriends], [kitchen, phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram, railFriends, kitchen], [kitchenFriends, phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

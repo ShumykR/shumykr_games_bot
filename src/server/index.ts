@@ -16,6 +16,7 @@ export { BearRoomDO } from './BearRoomDO'
 export { RailRoomDO } from './RailRoomDO'
 export { CrowdRoomDO } from './CrowdRoomDO'
 export { HubDO } from './HubDO'
+export { KitchenRoomDO } from './KitchenRoomDO'
 export { PhoneRoomDO } from './PhoneRoomDO'
 export { QueueDO } from './QueueDO'
 export { RoomDO } from './RoomDO'
@@ -25,8 +26,8 @@ const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
 /** The games for a company: their rooms, sockets and calls have the same addresses. */
-const PARTY_CALL = /^\/api\/(phone|sub|bear|crowd|rail)\/(rooms|invite)$/
-const PARTY_SOCKET = /^\/api\/(phone|sub|bear|crowd|rail)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
+const PARTY_CALL = /^\/api\/(phone|sub|bear|crowd|rail|kitchen)\/(rooms|invite)$/
+const PARTY_SOCKET = /^\/api\/(phone|sub|bear|crowd|rail|kitchen)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 
 const status = (code: number, text: string) => new Response(text, { status: code })
 

@@ -66,8 +66,12 @@ export const sound = {
   tick: () => tone(1100, 1000, 0.04, 0.07, 'square'),
   bell: () => (tone(1318, 1316, 0.6, 0.12, 'sine'), tone(1760, 1757, 0.5, 0.06, 'sine')),
   door: () => [0, 0.22, 0.4].forEach((at, i) => tone(150 - i * 20, 90, 0.16, 0.13 - i * 0.03, 'triangle', at)),
-  lid: () => (tone(2100, 2080, 0.7, 0.07, 'sine'), tone(1400, 1390, 0.5, 0.06, 'sine')),
-  star: (i: number) => tone(523 * 1.19 ** i, 523 * 1.19 ** i, 0.25, 0.1),
+  /** The lid is lifted, and the stars come one by one. */
+  lid: (stars: number) => {
+    tone(2100, 2080, 0.7, 0.07, 'sine')
+    tone(1400, 1390, 0.5, 0.06, 'sine')
+    for (let i = 0; i < stars; i++) tone(523 * 1.19 ** i, 523 * 1.19 ** i, 0.25, 0.1, 'triangle', 0.7 + i * 0.17)
+  },
   oops: () => (tone(300, 180, 0.35, 0.09, 'sawtooth'), tone(200, 120, 0.4, 0.08, 'sawtooth', 0.2)),
   no: () => tone(240, 190, 0.12, 0.08, 'square'),
 }

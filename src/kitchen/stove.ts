@@ -31,6 +31,8 @@ export const CUTS = 3
 /** What fits in. */
 export const MOST = 8
 export const FULL: Record<Spice, number> = { water: 3, salt: 5, sugar: 5 }
+/** More than anybody does in a shift, and little enough for one message to the server. */
+export const MOST_ACTS = 140
 /** The fire stands still while the cook looks round. */
 export const LOOK_S = 3
 
