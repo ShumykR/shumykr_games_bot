@@ -18,8 +18,8 @@ export function woff2Only(): Plugin {
 
 /** Link previews are not part of the app, and the worker cannot precache itself. */
 const NOT_PRECACHED = ['sw.js', 'og.png']
-/** The crowd works offline, but its 3D is heavy: the worker keeps these files when the game is opened. */
-const WHEN_OPENED = /^assets\/(CrowdApp|three|unbounded|nunito-sans)[.-]/
+/** The crowd and the kitchen work offline, but their 3D is heavy: the worker keeps these files when the game is opened. */
+const WHEN_OPENED = /^assets\/(CrowdApp|KitchenApp|three|unbounded|nunito-sans|yeseva-one|alegreya-sans)[.-]/
 /** The bear needs the network anyway: only those who open it load it. */
 const ONLINE_ONLY = /^assets\/(BearApp|dela-gothic-one|fira-sans-condensed)-/
 

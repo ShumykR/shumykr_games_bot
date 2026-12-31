@@ -18,6 +18,7 @@ const PhoneApp = lazy(() => import('./phone/PhoneApp'))
 const BearApp = lazy(() => import('./bear/BearApp'))
 const CrowdApp = lazy(() => import('./crowd/CrowdApp'))
 const RailApp = lazy(() => import('./rail/RailApp'))
+const KitchenApp = lazy(() => import('./kitchen/KitchenApp'))
 const SubApp = lazy(() => import('./sub/SubApp'))
 
 /** Over any screen: the trouble is with the server, not with the player's network. */
@@ -81,6 +82,14 @@ function Screens() {
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
             <RailApp code={route.code} friend={route.friend} seed={route.seed} />
+          </Suspense>
+        </PhoneBoundary>
+      )
+    case 'kitchen':
+      return (
+        <PhoneBoundary>
+          <Suspense fallback={<PhoneLoading />}>
+            <KitchenApp seed={route.seed} />
           </Suspense>
         </PhoneBoundary>
       )

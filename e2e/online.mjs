@@ -859,6 +859,82 @@ async function crowdFriends() {
   step('the crowd: three friends, one is exposed and rings, one comes back, the next round')
 }
 
+/** An evening alone in the broken kitchen. The camera stands, so the places are known. */
+async function kitchen() {
+  const { context, page } = await phone('Kitchen', { viewport: { width: 360, height: 640 } })
+  await page.goto('/kitchen?seed=5')
+  await screen(page, 'kitchen-start')
+  await shot(page, '90-kitchen-start')
+  assert.ok((await page.getByTestId('kitchen-alone').boundingBox()).height >= 44)
+  await page.getByTestId('kitchen-alone').click()
+  await screen(page, 'kitchen-brief')
+  await shot(page, '91-kitchen-order')
+  await page.getByTestId('kitchen-go').click()
+  await screen(page, 'kitchen-shift')
+  const [board, pot, knob, jug] = [[85, 372], [102, 205], [102, 315], [200, 362]]
+  const hint = (word) => until(`the hint tells of ${word}`, async () => (await page.getByTestId('kitchen-hint').innerText()).includes(word))
+  const pull = async (from, to) => {
+    await page.mouse.move(...from)
+    await page.mouse.down()
+    await page.mouse.move(...to, { steps: 3 })
+  }
+  await hint('Тягніть продукт')
+  await pull([35, 445], board)
+  await page.mouse.up()
+  await hint('Проведіть')
+  await pull([50, 372], [120, 372])
+  for (const x of [45, 125]) await page.mouse.move(x, 372, { steps: 3 })
+  await page.mouse.up()
+  await hint('Нарізано')
+  await pull(board, pot)
+  await page.mouse.up()
+  await hint('глечик')
+  await pull(jug, pot)
+  await hint('вогонь')
+  await page.mouse.up()
+  await page.mouse.click(...knob)
+  await until('the fire is on, and there is no more to teach', async () => !(await page.getByTestId('kitchen-hint').innerText()))
+  await shot(page, '92-kitchen-shift')
+  await page.getByTestId('kitchen-ready').click()
+  await screen(page, 'kitchen-leave')
+  await page.locator('.kit-signs button').first().click()
+  await page.getByTestId('kitchen-next').click()
+  for (const last of [false, true]) {
+    await page.getByTestId('kitchen-go').click()
+    await screen(page, 'kitchen-shift')
+    await page.getByTestId('kitchen-book').click()
+    assert.equal(await page.locator('.kit-pages li b').count(), 12)
+    await page.getByTestId('kitchen-ready').click()
+    await screen(page, 'kitchen-leave')
+    assert.equal(await page.locator('.kit-signs').count(), last ? 0 : 1, 'there is nobody to write to after the last shift')
+    assert.ok(await page.getByTestId('kitchen-next').isDisabled(), 'first say what it is')
+    if (!last) {
+      const next = await page.getByTestId('kitchen-next').boundingBox()
+      assert.ok(next.y + next.height <= 640, 'the button is on a small screen')
+      await shot(page, '93-kitchen-leave')
+    }
+    await page.locator('.kit-options button').first().click()
+    await page.getByTestId('kitchen-next').click()
+  }
+  for (let i = 0; i < 3; i++) {
+    await page.getByTestId('kitchen-open').click()
+    await screen(page, 'kitchen-verdict')
+    if (i === 2) {
+      // Your borsch, taken for something else.
+      await shot(page, '94-kitchen-verdict')
+      await page.getByTestId('kitchen-replay').click()
+      await page.locator('.kit-slip').waitFor({ timeout: 30_000 })
+      await shot(page, '95-kitchen-replay')
+      await page.getByTestId('kitchen-further').waitFor({ timeout: 60_000 })
+    }
+    await page.getByTestId('kitchen-further').click()
+  }
+  await screen(page, 'kitchen-end')
+  await shot(page, '96-kitchen-end')
+  await context.close()
+  step('the broken kitchen: a beetroot is cut and boiled, two more shifts, the show with its replay')
+}
+
 /** A ride with the helper. The same seed gives the same carpet, and the camera stands until the train goes, so the places are known. */
 async function railway() {
   const a = await phone('Rail', { viewport: { width: 360, height: 640 } })
@@ -1017,6 +1093,8 @@ async function offline() {
   await screen(o.page, 'crowd-start')
   await o.page.goto('/rail')
   await screen(o.page, 'rail-start')
+  await o.page.goto('/kitchen')
+  await screen(o.page, 'kitchen-start')
 
   await stopWrangler()
   await o.context.setOffline(true)
@@ -1028,6 +1106,9 @@ async function offline() {
   await o.page.getByTestId('rail-alone').click()
   await o.page.getByTestId('rail-solo').click()
   await screen(o.page, 'rail-ride')
+  await o.page.goto('/kitchen?seed=5')
+  await o.page.getByTestId('kitchen-alone').click()
+  await screen(o.page, 'kitchen-brief')
   await o.page.goto('/')
   await screen(o.page, 'home')
   await o.page.getByTestId('offline-note').waitFor()
@@ -1737,7 +1818,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1, 2 and 3 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram, railFriends], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram, railFriends], [kitchen, phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

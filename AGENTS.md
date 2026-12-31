@@ -22,7 +22,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | The crowd («Натовп»): rules and why | [design](docs/superpowers/specs/2026-12-31-crowd-design.md) |
 | The railway («Колія»): rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
-| The broken kitchen («Зламана кухня»): not built, waits for the owner's consent | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
+| The broken kitchen («Зламана кухня»): only alone so far, at `/kitchen`, not in the bot | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
@@ -44,6 +44,7 @@ npm run dev:server           # the built game with its server on :8787; `npm run
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
 npm run simulate:crowd       # rounds of the crowd between computer players: how many accusations are wrong
 npm run simulate:rail        # rides of the railway by players who think for so long: do they arrive
+npm run simulate:kitchen     # evenings of the broken kitchen: how often does the order come through to the last cook
 npm run simulate:sub         # the same for submarines; --a and --b take wolf or cadet
 ```
 
@@ -84,6 +85,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 - The railway (`/rail`): `src/rail/field.ts` makes the carpet, `visits.ts` is the vacuum cleaner, the goat and the dark, `ride.ts` is the ride in ticks of 0.1 s, moved only by
   `touch`, `draw` and `goOn`, `helper.ts` the computer's helper, `pilot.ts` plays by touches for tests and the simulation. `src/web/rail/session.ts` is a ride without a server,
   `online.ts` one in a room, both a `Game` for `Stage.tsx`. `RailRoomCore` ticks the ride and sends what is new (`news.ts`); the phone shows it 0.15 s later and marks its own touches at once.
+- The kitchen (`/kitchen`): `src/kitchen/stove.ts` is a kitchen made of nothing but a list of timed acts, so the show at the end is the same list once more; `judge.ts` is the guest and
+  where it went wrong, `cook.ts` a computer cook, `party.ts` who cooks where. `src/web/kitchen/Stage.tsx` is the finger and the clock, `scene.ts` finds by itself what has changed in a `Kitchen`.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - When the server is in trouble: `limits.ts` limits new rooms from one address, `index.ts` answers 503 if objects fail, and
@@ -120,6 +123,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The railway: something old apps cannot show | raise `RAIL_VERSION` in `railProtocol.ts`; a room with an older app rides the short road |
 | The railway: how much faster the train is with more players | `paceFor` in `src/rail/ride.ts`, then `npm run simulate:rail -- --players 4` |
 | The railway: any text, and what the player is told when | `src/web/rail/text.ts`, `hint.ts` |
+| The kitchen: dishes and foods, times | `src/kitchen/food.ts`, `party.ts`, then `npm run simulate:kitchen`: the order should come through to the last cook in 40–60% |
+| The kitchen: any text | `src/web/kitchen/text.ts`, Ukrainian only |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 

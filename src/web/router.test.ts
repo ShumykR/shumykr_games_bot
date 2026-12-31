@@ -64,6 +64,8 @@ it('the bear has an address of its own', () => {
   expect(parseRoute('/rail/r/ab12cd', '')).toEqual({ name: 'rail', code: 'AB12CD' })
   expect(parseRoute('/rail/play/ref7', '')).toEqual({ name: 'rail', friend: 'ref7' })
   expect(parseRoute('/rail', '?seed=5')).toEqual({ name: 'rail', seed: 5 })
+  expect(parseRoute('/kitchen', '')).toEqual({ name: 'kitchen' })
+  expect(parseRoute('/kitchen', '?seed=5')).toEqual({ name: 'kitchen', seed: 5 })
   expect(parseRoute('/bear', '')).toEqual({ name: 'bear' })
   expect(parseRoute('/bear/r/ab12cd', '')).toEqual({ name: 'bear', code: 'AB12CD' })
   expect(parseRoute('/bear/play/ref7', '')).toEqual({ name: 'bear', friend: 'ref7' })
