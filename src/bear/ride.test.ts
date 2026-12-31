@@ -50,6 +50,15 @@ describe('the ride', () => {
     }
   })
 
+  it('does not get far on one foot, on any road', () => {
+    for (let seed = 1; seed <= 60; seed++)
+      for (const foot of [0.5, 1.1]) {
+        const pulls: Pulls = { leftFoot: foot, rightFoot: null, leftHand: null, rightHand: null, body: 'auto' }
+        expect(ride(() => pulls, (s) => s.t > 3.4, 260, seed).d, 'soon after the start').toBeLessThan(foot === 0.5 ? 6 : 6.6)
+        expect(ride(() => pulls, undefined, 60, seed).d, 'until it falls').toBeLessThan(16)
+      }
+  })
+
   it('counts the same from the same pulls', () => {
     expect(ride(people({}, 3))).toEqual(ride(people({}, 3)))
   })
