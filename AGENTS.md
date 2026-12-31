@@ -22,6 +22,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | The crowd («Натовп»): rules and why | [design](docs/superpowers/specs/2026-12-31-crowd-design.md) |
 | The railway («Колія»): rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
+| The broken kitchen («Зламана кухня»): not built, waits for the owner's consent | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
