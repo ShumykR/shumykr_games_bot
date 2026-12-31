@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
 import { autopilot, wouldRing } from './autopilot'
 import { PARTS, partsOn, seatsFor, type Part } from './parts'
-import { DT, EASE_S, knock, newRide, ringBell, roadFor, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
+import { DT, EASE_S, GEAR, knock, newRide, ringBell, roadFor, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
 import { LENGTH, roadOf, type ThingKind } from './road'
 
 type Rider = (s: Ride, part: Part) => Pull
@@ -33,11 +33,11 @@ const seeds = [1, 2, 3, 4, 5, 6]
 
 describe('the ride', () => {
   it('takes a team that works together to the fair', () => {
-    // Twelve roads of their own. The owner wants the ride hard: a good team falls once on every third road or so.
+    // Twelve roads of their own. The owner wants the ride hard: of a kilometre with holes that throw the wheel aside, a good team falls on every second one or so.
     const all = Array.from({ length: 12 }, (_, seed) => ride(people({}, seed + 1), () => false, 260, seed + 1))
     expect(all.every((s) => s.done)).toBe(true)
-    expect(all.filter((s) => s.falls === 0).length).toBeGreaterThanOrEqual(7)
-    expect(Math.max(...all.map((s) => s.falls))).toBeLessThanOrEqual(2)
+    expect(all.filter((s) => s.falls === 0).length).toBeGreaterThanOrEqual(6)
+    expect(Math.max(...all.map((s) => s.falls))).toBeLessThanOrEqual(3)
   })
 
   it('needs both feet, both hands and the body', () => {
@@ -141,27 +141,63 @@ describe('the ride', () => {
     expect(over(stone.d, stone.off - 0.08).hardest).toBeGreaterThan(over(stone.d, stone.off - 0.8).hardest + 0.5)
   })
 
+  it('rolls the wheel down the side of a hole, turns the bars there and jerks the pedals', () => {
+    const past = (side: number, held: Pull) => {
+      const all = seeds.flatMap((seed) => {
+        const road = roadOf(seed)
+        return road.pits.filter((p) => p.kind === 'hole' && p.deep > 0.15).map((p) => {
+          const d = p.d - 1.2
+          const heading = Math.atan(road.middle(p.d + 0.5) - road.middle(p.d - 0.5))
+          let s: Ride = { ...newRide(seed), since: 20, v: 5, d, x: road.middle(d) + p.off + side * p.wide * 0.65, dir: heading }
+          let [bars, jerk] = [0, 0]
+          while (s.d < p.d + 0.3) {
+            const n = step(s, { leftFoot: 0, rightFoot: 0, leftHand: held, rightHand: held, body: 'auto' })
+            jerk = Math.max(jerk, Math.abs((n.crank - s.crank) / DT - n.v * GEAR))
+            s = n
+            if (Math.abs(s.bars) > Math.abs(bars)) bars = s.bars
+          }
+          return { moved: (s.x - road.middle(s.d) - p.off) * side - p.wide * 0.65, bars: bars * side, jerk }
+        })
+      })
+      const mean = (of: (a: (typeof all)[number]) => number) => all.reduce((sum, a) => sum + of(a), 0) / all.length
+      return { moved: mean((a) => a.moved), bars: mean((a) => a.bars), jerk: mean((a) => a.jerk) }
+    }
+    for (const side of [-1, 1]) {
+      const firm = past(side, 0)
+      expect(firm.moved, 'towards the bottom').toBeLessThan(-0.08)
+      expect(firm.bars, 'and the bars turn there').toBeLessThan(-0.1)
+      expect(firm.jerk).toBeGreaterThan(1)
+      expect(past(side, null).bars, 'more when nobody holds them').toBeLessThan(firm.bars * 1.3)
+    }
+  })
+
   it('lets quick feet go fast on the flat, and makes the pedals heavy uphill and in the mud', () => {
-    const road = roadOf(3)
     /** The speed and the turns of the pedals a second that full pedals settle at, at one place of the road. */
-    const at = (d: number, off = 0) => {
-      let s: Ride = { ...newRide(3), since: 20, v: 5, d }
+    const at = (d: number, off = 0, seed = 3) => {
+      const { middle } = roadOf(seed)
+      let s: Ride = { ...newRide(seed), since: 20, v: 5, d }
       const pulls: Pulls = { leftFoot: 1.1, rightFoot: 1.1, leftHand: 0, rightHand: 0, body: null }
       let turned = 0
       for (let i = 0; i < 6 / DT; i++) {
-        const n = step({ ...s, d, x: road.middle(d) + off, dir: 0, w: 0, dw: 0, wet: 0 }, pulls)
+        const n = step({ ...s, d, x: middle(d) + off, dir: 0, w: 0, dw: 0, wet: 0 }, pulls)
         turned = (n.crank - s.crank) / DT / (2 * Math.PI)
         s = n
       }
       return { v: s.v, turned }
     }
-    const swamp = road.sections.find((s) => s.place === 'swamp')!
-    const places = Array.from({ length: 30 }, (_, i) => swamp.from + 5 + i * 4)
     const mean = (all: { v: number; turned: number }[]) => ({ v: all.reduce((sum, a) => sum + a.v, 0) / all.length, turned: all.reduce((sum, a) => sum + a.turned, 0) / all.length })
     const flat = at(30)
-    const steep = mean(Array.from({ length: 9 }, (_, i) => at(road.top - 40 + i)))
-    const trail = mean(places.map((d) => at(d, road.trailAt(d))))
-    const bog = mean(places.map((d) => at(d, road.trailAt(d) + (road.trailAt(d) > 0 ? -2 : 2))))
+    // The road also waves by itself, so the hill is taken on several roads.
+    const steep = mean(seeds.flatMap((seed) => Array.from({ length: 5 }, (_, i) => at(roadOf(seed).top - 51 + 2 * i, 0, seed))))
+    const muddy = (beside: number) =>
+      mean(
+        seeds.flatMap((seed) => {
+          const { sections, trailAt } = roadOf(seed)
+          const { from } = sections.find((s) => s.place === 'swamp')!
+          return Array.from({ length: 11 }, (_, i) => from + 5 + i * 16).map((d) => at(d, trailAt(d) + (trailAt(d) > 0 ? -beside : beside), seed))
+        }),
+      )
+    const [trail, bog] = [muddy(0), muddy(2)]
     expect(flat.v).toBeGreaterThan(9)
     expect(flat.turned).toBeGreaterThan(2.3)
     expect(steep.v).toBeLessThan(flat.v * 0.65)

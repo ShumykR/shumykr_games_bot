@@ -1,9 +1,10 @@
 /** The rider's own part of the bicycle: a crank to turn, a grip to pull, a bear to lean. Drawn by React once, moved by `Panel` every frame. */
 import { useEffect, useRef } from 'react'
 import type { Part } from '../../bear/parts'
-import { LEAN, TURN_OUT, type Pull } from '../../bear/ride'
+import { knock, LEAN, shaking, TURN_OUT, type Pull } from '../../bear/ride'
 import type { OwnPull } from '../../shared/bearProtocol'
 import type { View } from './online'
+import { tap } from '../telegram'
 import { T } from './text'
 
 /** What the panel moves. A foot is turned, everything else is held at a place. */
@@ -14,6 +15,7 @@ export interface Rider {
 }
 
 const TURN = 0.75 // radians of the bars at full pull
+const SHAKES = 90 // units of the picture for a metre of the wheel
 const LEANS = 24 // degrees of the bear on the panel at full lean
 const deg = 180 / Math.PI
 const clip = (v: number) => Math.max(-1, Math.min(1, v))
@@ -56,6 +58,8 @@ export class Panel {
   private readonly keys = new Set<string>()
   private readonly q: <E extends SVGElement>(name: string) => E | null
   private springs: Partial<Record<'hand' | 'body', number>> = {}
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  private tappedAt = 0
 
   constructor(
     root: HTMLElement,
@@ -171,7 +175,17 @@ export class Panel {
     set('ring', 'transform', `rotate(${s.crank * deg} 85 90)`)
     set('chain', 'stroke-dashoffset', (-s.crank * 37) % 14)
     this.q('ring')?.classList.toggle('even', s.pace > 0.6 && this.parts.length < 4)
-    set('wheel', 'transform', `rotate(${s.bars * TURN * deg} 100 92)`)
+    // What the wheels meet comes up into the hands and the feet.
+    const { front, rear } = this.calm ? { front: 0, rear: 0 } : shaking(s)
+    const jump = (y: number) => Math.max(-16, Math.min(16, -y * SHAKES))
+    set('wheel', 'transform', `translate(0 ${jump(front)}) rotate(${s.bars * TURN * deg} 100 92)`)
+    set('axle', 'transform', `translate(0 ${jump(rear)})`)
+    const now = performance.now()
+    const hard = knock(s)
+    if (!this.calm && hard > 1 && now - this.tappedAt > 140) {
+      this.tappedAt = now
+      tap(hard > 1.8)
+    }
     // A paw shows where each finger pulls.
     const paw = (name: string, at: Point, on: boolean) => {
       set(name, 'cx', at[0])
@@ -217,15 +231,16 @@ function Crank({ parts }: { parts: readonly Part[] }) {
   )
   return (
     <svg data-p="crank" data-testid="bear-crank" viewBox="0 0 170 180" role="img" aria-label={T.how.feet}>
-      <path data-p="chain" d="M80 54H-20M80 126H-20" stroke="#8b8170" strokeWidth="7" strokeDasharray="9 5" />
-      <g data-p="ring">
-        <circle className="teeth" cx="85" cy="90" r="37" fill="none" stroke="#f6bf2f" strokeWidth="7" strokeDasharray="6 5.620" />
-        <circle cx="85" cy="90" r="32" fill="#f6bf2f" />
-        <g fill="#22211f">
-          <circle cx="85" cy="71" r="7.500" />
-          <circle cx="101.500" cy="99.500" r="7.500" />
-          <circle cx="68.500" cy="99.500" r="7.500" />
-        </g>
+      <g data-p="axle">
+        <path data-p="chain" d="M80 54H-20M80 126H-20" stroke="#8b8170" strokeWidth="7" strokeDasharray="9 5" />
+        <g data-p="ring">
+          <circle className="teeth" cx="85" cy="90" r="37" fill="none" stroke="#f6bf2f" strokeWidth="7" strokeDasharray="6 5.620" />
+          <circle cx="85" cy="90" r="32" fill="#f6bf2f" />
+          <g fill="#22211f">
+            <circle cx="85" cy="71" r="7.500" />
+            <circle cx="101.500" cy="99.500" r="7.500" />
+            <circle cx="68.500" cy="99.500" r="7.500" />
+          </g>
       </g>
       <path data-p="arm" stroke="#fff3d3" strokeWidth="11" strokeLinecap="round" />
       <circle cx="85" cy="90" r="9" fill="#dc3a26" stroke="#fff3d3" strokeWidth="3" />
@@ -236,6 +251,7 @@ function Crank({ parts }: { parts: readonly Part[] }) {
       <g className="hint">
         <path d="M127 30A73 73 0 0 1 158 92" fill="none" stroke="#fff3d3" strokeWidth="4" />
         <path d="M150 86l8 12 7-13z" fill="#fff3d3" />
+      </g>
       </g>
     </svg>
   )

@@ -27,6 +27,11 @@ const DRIVE = 5.2 // what full pedals give, in metres a second each second
 /** How the pedals turn: with the wheel, and by themselves as far as the feet are stronger than what holds them. */
 export const GEAR = 0.85 // radians a metre
 const YIELD = 9 // radians a second
+/** What the road does to the bicycle where it slopes to a side, as in a rut or at the edge of a pit: the wheel rolls down, and turns the bars there. */
+const ROLL = 2 // metres a second across, on the steepest slope
+const KICK = 7 // of the full turn of the bars a second
+/** And the pedals jerk back when the rear wheel climbs, and forward when it drops. */
+const JOLT = 5 // radians a second
 
 export type FallKind = 'bale' | 'cow' | 'tipped' | 'bushes' | 'river'
 export interface Ride {
@@ -134,6 +139,13 @@ export const knock = (s: Ride): number => (s.down > 0 ? 0 : Math.max(...[FRONT, 
 /** Both feet drive all the way round, a little harder on the way down. */
 const force = (lead: Pull, down: number) => (lead === null ? 0 : lead > 0 ? Math.min(0.8, lead * 1.1) * (0.85 + 0.3 * Math.max(0, down)) : Math.max(-0.7, lead * 0.8))
 
+/** What the hands and the feet feel: how high the front and the rear wheel are, in metres, with the grain too fine for the relief. */
+export function shaking(s: Ride): { front: number; rear: number } {
+  if (s.down > 0) return { front: 0, rear: 0 }
+  const grain = 0.005 * roadFor(s).surfaceAt(s.d).shake * Math.min(1, s.v / 4)
+  return { front: under(s, FRONT).y + grain * Math.sin(s.t * 71), rear: under(s, -REAR).y + grain * Math.sin(s.t * 63 + 1) }
+}
+
 /** One step of DT. */
 export function step(before: Ride, pulls: Pulls): Ride {
   const s: Ride = { ...before }
@@ -171,6 +183,8 @@ export function step(before: Ride, pulls: Pulls): Ride {
   const one = p.leftHand ?? p.rightHand
   s.quarrel = both ? Math.abs(p.leftHand! - p.rightHand!) : 0
   const bars = both ? (p.leftHand! + p.rightHand!) / 2 : one === null ? 0 : 0.5 * one + 0.16 * Math.sin(s.t * 6.3) * Math.min(1, s.v / 4)
+  // Two hands hold the bars firmly; those that nobody holds go where the road turns them.
+  const loose = both ? 1 : one === null ? 2.2 : 1.5
   s.bars += (bars - s.bars) * (0.16 - 0.05 * Math.min(1, s.quarrel)) + Math.max(0, s.quarrel - 0.35) * 0.045 * Math.sin(s.t * 21)
   s.slowBars += (s.bars - s.slowBars) * 0.04
   s.body += ((p.body ?? 0) - s.body) * 0.12
@@ -186,17 +200,20 @@ export function step(before: Ride, pulls: Pulls): Ride {
   const aside = front.aside * 0.6 + rear.aside * 0.4
   const fast = Math.min(1, s.v / 4)
   if (wetAt(s.x + Math.sin(s.dir) * FRONT - middle(s.d + FRONT), s.d + FRONT)) s.wet = 0.6
+  // Soft mud gives way under the edge of the wheel instead.
+  const side = front.aside * fast * (1 - 0.6 * sunk)
+  s.bars = clamp(s.bars - KICK * loose * side * DT, -1.4, 1.4)
   // Uphill and in the mud the pedals are heavy: the same finger gives less, and they turn slowly under it.
   const heavy = Math.min(0.8, clamp((slope - 0.015) * 8, 0, 0.7) + 0.75 * sunk)
   const work = s.push > 0 ? s.push * (1 - 0.5 * heavy) : s.push
   // A foot that nobody turns drags hard, or one friend would do for two; feet out of step cost less.
   const missing = p.leftFoot === null || p.rightFoot === null
   s.v = Math.max(0, s.v + (work * DRIVE - 0.1 * s.v - 0.02 * s.v * s.v - (missing ? 1.1 : 0.45) * s.limp * s.v - slope * 9 - 0.45 * sunk * sunk * s.v - ((front.y - rear.y) / (FRONT + REAR)) * 2.5 - 3.5 * climb * s.v - (off ? 0.66 : ground.drag) * s.v - (s.wet > 0 ? 0.15 * s.v : 0)) * DT)
-  s.crank += (s.v * GEAR + Math.max(0, s.push) * YIELD * (1 - heavy)) * DT
+  s.crank += (s.v * GEAR + Math.max(0, s.push) * YIELD * (1 - heavy) - JOLT * rear.along * fast) * DT
   s.wet = Math.max(0, s.wet - DT)
   // A slope across the way pulls the front wheel down it: into a rut, or off a stone.
   s.dir = clamp(s.dir + ((s.bars * (s.wet > 0 ? 0.3 : ground.grip) * s.v * 0.2) / (1 + s.v * 0.05) - 0.35 * front.aside * fast) * DT, -1.2, 1.2)
-  s.x += Math.sin(s.dir) * s.v * DT
+  s.x += (Math.sin(s.dir) * s.v - ROLL * side) * DT
   s.d = Math.max(0, s.d + Math.cos(s.dir) * s.v * DT)
 
   // A bear that stands still never stands quite straight.
@@ -205,9 +222,9 @@ export function step(before: Ride, pulls: Pulls): Ride {
   // A wheel deep in the mud is also held by it.
   s.dw += (tipping(s.v, s.since) * (s.v < STEADY_V ? 1 - 0.85 * sunk : 1) * s.w - JERK * (s.bars - s.slowBars) * Math.min(1, s.v / 3) - TURN_OUT * s.bars * s.v + LEAN * s.body - 2 * s.dw + (s.wet > 0 ? 2.5 * s.w : 0) + tug + shiver + bumps) * DT
   s.w += s.dw * DT
-  s.dsway += (-26 * s.sway - 2.2 * s.dsway - 1.7 * s.bars * s.v + 0.8 * s.body * s.v - 1.2 * s.dw + 2 * bumps + 18 * rear.along ** 2 * s.v * (Math.sign(s.sway) || 1)) * DT
+  s.dsway += (-26 * s.sway - 2.2 * s.dsway - 1.7 * (0.35 * s.bars + 0.65 * s.slowBars) * s.v + 0.8 * s.body * s.v - 1.2 * s.dw + 2 * bumps + 18 * rear.along ** 2 * s.v * (Math.sign(s.sway) || 1)) * DT
   s.sway += s.dsway * DT
-  if (Math.abs(s.sway) > 0.62 && s.cargo) {
+  if (Math.abs(s.sway) > 0.74 && s.cargo) {
     s.cargo--
     s.sway *= 0.3
     s.dsway = 0

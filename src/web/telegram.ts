@@ -22,6 +22,7 @@ interface WebApp {
   setBottomBarColor(color: string): void
   openTelegramLink(url: string): void
   requestWriteAccess(answer: (granted: boolean) => void): void
+  HapticFeedback?: { impactOccurred(style: 'light' | 'heavy'): void }
   BackButton: { show(): void; hide(): void; onClick(run: () => void): void }
 }
 
@@ -73,6 +74,12 @@ export async function openMiniApp(name: string, url: string): Promise<void> {
   await loadBot()
   if (app && bot) app.openTelegramLink(`https://t.me/${bot.username}/${name}`)
   else location.assign(url)
+}
+
+/** A knock in the hand. An iPhone gives it to a page only through Telegram. */
+export function tap(hard: boolean): void {
+  if (app?.isVersionAtLeast('6.1') && app.HapticFeedback) app.HapticFeedback.impactOccurred(hard ? 'heavy' : 'light')
+  else navigator.vibrate?.(hard ? 25 : 10)
 }
 
 /** Asks, once, to let the bot write to the player. */

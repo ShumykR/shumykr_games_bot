@@ -3,7 +3,7 @@ import type { Ride } from './ride'
 import { LENGTH } from './road'
 
 /** Every second saved before this one is worth so many points. */
-export const PAR_S = 240
+export const PAR_S = 320
 const SECOND = 5
 
 /** At the fair, and not given up on the way. */

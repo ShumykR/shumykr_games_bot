@@ -61,17 +61,17 @@ export interface Section {
   to: number
 }
 const PLAN: Record<Place, { long: number; ground: Ground; things: ThingKind[] }> = {
-  village: { long: 95, ground: 'asphalt', things: ['goose', 'bale', 'dog'] },
-  sunflowers: { long: 150, ground: 'dirt', things: ['bale', 'bale', 'bale', 'hole', 'hole', 'hedgehog', 'stones', 'dog'] },
-  swamp: { long: 140, ground: 'mud', things: ['goose', 'goose', 'goose', 'goose', 'puddle', 'puddle', 'puddle', 'cow'] },
-  bridge: { long: 120, ground: 'cobbles', things: ['hole', 'puddle', 'goose', 'bale'] },
-  hill: { long: 150, ground: 'gravel', things: ['stones', 'stones', 'bale', 'bale', 'hole', 'hedgehog', 'cow'] },
-  fair: { long: 95, ground: 'cobbles', things: ['goose', 'goose', 'dog'] },
+  village: { long: 120, ground: 'asphalt', things: ['goose', 'bale', 'dog', 'goose'] },
+  sunflowers: { long: 205, ground: 'dirt', things: ['bale', 'bale', 'bale', 'bale', 'hole', 'hole', 'hole', 'hedgehog', 'stones', 'dog'] },
+  swamp: { long: 185, ground: 'mud', things: ['goose', 'goose', 'goose', 'goose', 'puddle', 'puddle', 'puddle', 'puddle', 'cow', 'hedgehog'] },
+  bridge: { long: 165, ground: 'cobbles', things: ['hole', 'hole', 'puddle', 'goose', 'bale', 'dog'] },
+  hill: { long: 205, ground: 'gravel', things: ['stones', 'stones', 'stones', 'bale', 'bale', 'hole', 'hole', 'hedgehog', 'cow'] },
+  fair: { long: 120, ground: 'cobbles', things: ['goose', 'goose', 'dog', 'puddle'] },
 }
 const MIDDLE: readonly Place[] = ['sunflowers', 'swamp', 'bridge', 'hill']
 export const LENGTH = Object.values(PLAN).reduce((sum, { long }) => sum + long, 0)
 export const BRIDGE = 15 // metres of planks each way from the middle of the river
-const HILL = 4.5 // metres high
+const HILL = 7.6 // metres high
 
 export interface Road {
   seed: number
@@ -234,11 +234,11 @@ function make(seed: number): Road {
   }
   const either = () => (more() < 0.5 ? -1 : 1)
   dig(find('village'), 1, (d) => ({ kind: 'hump', d, off: 0, wide: VERGE, long: 0.4, deep: -0.09 }))
-  dig(find('village'), 3, (d) => ({ kind: 'hole', d, off: either() * (0.2 + more() * 1.3), wide: 0.4 + more() * 0.2, long: 0.4 + more() * 0.25, deep: 0.08 + more() * 0.04 }))
-  dig(find('sunflowers'), 4, (d) => ({ kind: 'puddle', d, off: either() * RUT + rutAt(d, q), wide: 0.45, long: 1 + more() * 0.6, deep: 0.08 })) // the water stands in a rut
-  dig(find('swamp'), 4, (d) => ({ kind: 'puddle', d, off: trail(d, q) + either() * (1.6 + more()), wide: 0.7 + more() * 0.7, long: 0.7 + more() * 0.6, deep: 0.1 }))
-  dig(find('bridge'), 4, (d) => ({ kind: 'hole', d, off: either() * more() * 1.6, wide: 0.5 + more() * 0.5, long: 0.5 + more() * 0.5, deep: 0.07 + more() * 0.05 })) // sunken stones
-  dig(find('hill'), 4, (d) => ({ kind: 'hole', d, off: either() * (0.3 + more() * 1.3), wide: 0.4 + more() * 0.2, long: 0.5 + more() * 0.3, deep: 0.15 + more() * 0.05 }))
+  dig(find('village'), 4, (d) => ({ kind: 'hole', d, off: either() * (0.2 + more() * 1.3), wide: 0.4 + more() * 0.2, long: 0.4 + more() * 0.25, deep: 0.08 + more() * 0.04 }))
+  dig(find('sunflowers'), 6, (d) => ({ kind: 'puddle', d, off: either() * RUT + rutAt(d, q), wide: 0.45, long: 1 + more() * 0.6, deep: 0.08 })) // the water stands in a rut
+  dig(find('swamp'), 5, (d) => ({ kind: 'puddle', d, off: trail(d, q) + either() * (1.6 + more()), wide: 0.7 + more() * 0.7, long: 0.7 + more() * 0.6, deep: 0.1 }))
+  dig(find('bridge'), 6, (d) => ({ kind: 'hole', d, off: either() * more() * 1.6, wide: 0.5 + more() * 0.5, long: 0.5 + more() * 0.5, deep: 0.07 + more() * 0.05 })) // sunken stones
+  dig(find('hill'), 6, (d) => ({ kind: 'hole', d, off: either() * (0.3 + more() * 1.3), wide: 0.4 + more() * 0.2, long: 0.5 + more() * 0.3, deep: 0.15 + more() * 0.05 }))
   dig(find('fair'), 2, (d) => ({ kind: 'puddle', d, off: either() * more() * 1.5, wide: 0.6 + more() * 0.3, long: 0.6 + more() * 0.3, deep: 0.07 }))
 
   const stones: Stone[] = []

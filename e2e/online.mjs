@@ -1433,7 +1433,7 @@ async function bearFair() {
       finish.done = true
       const names = ['Соломія', 'Дуже-Дуже-Довге-Ім’я', 'Тарас', 'Оля']
       const players = [...room.players, ...names.map((nick, i) => ({ nick, avatar: i + 1, online: true, parts: ['body'] }))]
-      ws.send(JSON.stringify({ t: 'room', room: { ...room, players, phase: 'over', medals: ['motor', 'dreamyFoot', 'ownMind', 'ringer', 'dancer'], ride: { ...room.ride, d: 750.05, x: 0, v: 5, t: 171.4, falls: 1, cargo: 2, done: true, ...end } } }))
+      ws.send(JSON.stringify({ t: 'room', room: { ...room, players, phase: 'over', medals: ['motor', 'dreamyFoot', 'ownMind', 'ringer', 'dancer'], ride: { ...room.ride, d: 1000.05, x: 0, v: 5, t: 251.4, falls: 1, cargo: 2, done: true, ...end } } }))
     }
     ws.onMessage((data) => {
       if (JSON.parse(data).t === 'again') finish.done = false
@@ -1448,14 +1448,14 @@ async function bearFair() {
   finish()
   await screen(a.page, 'bear-over')
   const text = await a.page.getByTestId('bear-over').innerText()
-  assert.match(text, /2190 очок[\s\S]*Вулик і мед удома[\s\S]*Падінь: 1\. Час: 2:51[\s\S]*750 за дорогу \+ 345 за час[\s\S]*Нога-мотор[\s\S]*Тулуб-танцюрист/)
+  assert.match(text, /2690 очок[\s\S]*Вулик і мед удома[\s\S]*Падінь: 1\. Час: 4:11[\s\S]*1000 за дорогу \+ 345 за час[\s\S]*Нога-мотор[\s\S]*Тулуб-танцюрист/)
   await a.page.waitForTimeout(500)
   await shot(a.page, '64-bear-fair')
   const box = await a.page.getByTestId('bear-again').boundingBox()
   assert.ok(box.y + box.height <= 640, 'the buttons are on a small screen even with five riders')
   // The same after a last fall on the way: nothing to celebrate, and no points.
   finish({ d: 312.4, down: 1, falls: 4, cargo: 0 })
-  await until('the ride has ended on the way', async () => /Приїхали[\s\S]*\b0 очок[\s\S]*438 м/.test(await a.page.getByTestId('bear-over').innerText()))
+  await until('the ride has ended on the way', async () => /Приїхали[\s\S]*\b0 очок[\s\S]*688 м/.test(await a.page.getByTestId('bear-over').innerText()))
   await a.page.waitForTimeout(700)
   await shot(a.page, '67-bear-broken')
   await a.context.close()
