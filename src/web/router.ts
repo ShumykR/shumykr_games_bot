@@ -17,7 +17,7 @@ export type Route =
   | { name: 'bear'; code?: string; friend?: string }
   | { name: 'crowd'; code?: string; friend?: string; seed?: number; seconds?: number }
   | { name: 'rail'; code?: string; friend?: string; seed?: number }
-  | { name: 'kitchen'; code?: string; friend?: string; seed?: number }
+  | { name: 'kitchen'; code?: string; friend?: string; seed?: number; seconds?: number }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -37,7 +37,7 @@ export function parseRoute(pathname: string, search: string): Route {
     if (name !== 'crowd' && name !== 'rail' && name !== 'kitchen') return { name }
     // A round against the computer, or a ride with its help, can be staged, to be shown again.
     const number = (key: string) => (/^\d{1,9}$/.test(query.get(key) ?? '') ? { [key]: Number(query.get(key)) } : {})
-    return name !== 'crowd' ? { name, ...number('seed') } : { name, ...number('seed'), ...number('seconds') }
+    return name === 'rail' ? { name, ...number('seed') } : { name, ...number('seed'), ...number('seconds') }
   }
   switch (pathname) {
     case '/new': {

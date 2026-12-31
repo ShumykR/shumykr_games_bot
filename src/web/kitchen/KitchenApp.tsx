@@ -38,7 +38,7 @@ async function newRoom(): Promise<string> {
 }
 
 /** An evening with two cooks of the computer, and the way to the friends. */
-function Alone({ seed }: { seed?: number }) {
+function Alone({ seed, seconds }: { seed?: number; seconds?: number }) {
   const [game, setGame] = useState<LocalKitchen | null>(null)
   const [phase, setPhase] = useState<Phase>({ k: 'start' })
   const [results, setResults] = useState<Result[]>([])
@@ -60,7 +60,7 @@ function Alone({ seed }: { seed?: number }) {
     }
   }
   const begin = () => {
-    setGame(new LocalKitchen(seed === undefined ? Math.random : seeded(seed)))
+    setGame(new LocalKitchen(seed === undefined ? Math.random : seeded(seed), seconds))
     setResults([])
     setPhase({ k: 'brief' })
     sound.door()
@@ -215,7 +215,7 @@ function CallFriend({ friend }: { friend: string }) {
   return failed ? <Notice testid="kitchen-call-failed" title={T.title} text={T.createFailed} /> : <Connecting />
 }
 
-export default function KitchenApp({ code, friend, seed }: { code?: string; friend?: string; seed?: number }) {
+export default function KitchenApp({ code, friend, seed, seconds }: { code?: string; friend?: string; seed?: number; seconds?: number }) {
   if (code) return <Room key={code} code={code} />
-  return friend ? <CallFriend key={friend} friend={friend} /> : <Alone seed={seed} />
+  return friend ? <CallFriend key={friend} friend={friend} /> : <Alone seed={seed} seconds={seconds} />
 }

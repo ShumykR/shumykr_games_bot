@@ -11,7 +11,8 @@ export const ME = 0
 export class LocalKitchen {
   readonly party: Party
   n = 0
-  constructor(private readonly rng: Rng) {
+  /** `length`: of your shifts, for a test on a slow machine. */
+  constructor(private readonly rng: Rng, private readonly length?: number) {
     this.party = newParty(COOKS, rng)
   }
   get dish(): number {
@@ -28,7 +29,7 @@ export class LocalKitchen {
     return this.n ? this.party.done[this.dish][this.n - 1].cook : ME
   }
   get seconds(): number {
-    return secondsAt(this.party, this.n)
+    return this.length ?? secondsAt(this.party, this.n)
   }
   get last(): boolean {
     return isLast(this.party, this.n)

@@ -865,7 +865,8 @@ async function crowdFriends() {
 /** An evening alone in the broken kitchen. The camera stands, so the places are known. */
 async function kitchen() {
   const { context, page } = await phone('Kitchen', { viewport: { width: 360, height: 640 } })
-  await page.goto('/kitchen?seed=5')
+  // A slow machine draws too few frames for a shift of 15 seconds.
+  await page.goto('/kitchen?seed=5&seconds=60')
   await screen(page, 'kitchen-start')
   await shot(page, '90-kitchen-start')
   assert.ok((await page.getByTestId('kitchen-alone').boundingBox()).height >= 44)

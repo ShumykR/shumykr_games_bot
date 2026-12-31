@@ -89,7 +89,7 @@ function Screens() {
       return (
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
-            <KitchenApp code={route.code} friend={route.friend} seed={route.seed} />
+            <KitchenApp code={route.code} friend={route.friend} seed={route.seed} seconds={route.seconds} />
           </Suspense>
         </PhoneBoundary>
       )
