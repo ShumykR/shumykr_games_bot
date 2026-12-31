@@ -2,7 +2,7 @@
 import { seededRng } from '../../src/engine/testRng'
 import { help } from '../../src/rail/helper'
 import { Pilot } from '../../src/rail/pilot'
-import { newRide, TICK, tick, leadOf } from '../../src/rail/ride'
+import { newRide, paceFor, TICK, tick, leadOf } from '../../src/rail/ride'
 
 const arg = (name: string, otherwise: number) => (process.argv.includes(`--${name}`) ? Number(process.argv[process.argv.indexOf(`--${name}`) + 1]) : otherwise)
 const rides = arg('rides', 40)
@@ -14,7 +14,7 @@ for (const slow of [0.3, 0.8, 1.5, 2.5]) {
   let [time, idle, crashes, laid, near, petted] = [0, 0, 0, 0, 0, 0]
   for (let seed = 1; seed <= rides; seed++) {
     const rng = seededRng(seed)
-    const r = newRide(players, bots, rng, arg('haste', 1))
+    const r = newRide(players, bots, rng, arg('haste', 1) * paceFor(players))
     const pilots = Array.from({ length: players }, (_, i) => new Pilot(i, slow))
     let ticks = 0
     let least = 99

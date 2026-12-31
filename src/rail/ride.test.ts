@@ -10,7 +10,7 @@ const nobody = () => null
 function bare(things: Record<string, Thing> = {}, bots = 0) {
   const rng = seededRng(1)
   const r = newRide(1, bots, rng)
-  Object.assign(r, { cells: things, pre: Array.from({ length: 6 }, (_, i) => [4, 30 + i]), waits: 1e9, catAt: Infinity })
+  Object.assign(r, { cells: things, pre: Array.from({ length: 6 }, (_, i) => [4, 30 + i]), waits: 1e9, catAt: 1e9 })
   const heard: RideEvent[] = []
   const run = (seconds: number, think = nobody as typeof help) => {
     for (let i = 0; i < seconds / TICK; i++) tick(r, rng, think)
@@ -86,7 +86,7 @@ describe('the work', () => {
   it('takes a finger a little off for the thing beside it', () => {
     const { r, me } = bare({ '6,7': 'tree' })
     touch(r, 0, 5.4, 7)
-    expect(me.jobs).toEqual([{ k: 'cut', x: 6, y: 7 }])
+    expect(me.jobs).toEqual([{ k: 'cut', x: 6, y: 7, what: 'tree' }])
   })
 
   it('bridges water with a log, fetched from the wagon if the hands have none', () => {
@@ -120,6 +120,43 @@ describe('the work', () => {
     run(2)
     expect(endOf(r)).toEqual([4, 8])
     expect(me.n).toBe(2)
+  })
+})
+
+describe('a company', () => {
+  const two = (things: Record<string, Thing>) => {
+    const t = bare(things)
+    t.r.units.push({ ...structuredClone(t.me), x: 7, from: [7, 6] })
+    return t
+  }
+  it('sends whoever comes second to the next tree', () => {
+    const { r, run } = two({ '6,8': 'tree', '6,9': 'tree', '0,12': 'tree' })
+    touch(r, 0, 6, 8)
+    touch(r, 1, 6, 8)
+    run(5)
+    expect(r.units.map((u) => u.n)).toEqual([1, 1])
+    expect(r.cells).toEqual({ '0,12': 'tree' })
+    // Nothing of the kind is near: the job is gone, and nobody runs across the carpet.
+    expect(r.units.map((u) => u.jobs)).toEqual([[], []])
+  })
+
+  it('leaves the rail in the hands of whoever comes second to a place', () => {
+    const { r, run } = two({})
+    for (const u of r.units) Object.assign(u, { hand: 'rail', n: 1 })
+    touch(r, 0, 4, 9)
+    touch(r, 1, 4, 9)
+    run(4)
+    expect(r.track).toHaveLength(10)
+    expect(r.units.map((u) => u.n).sort()).toEqual([0, 1])
+  })
+
+  it('brings one without work after the train', () => {
+    const { r, me, run } = bare()
+    r.track.push(...Array.from({ length: 12 }, (_, i): Cell => [4, 9 + i]))
+    r.s = 16
+    run(6)
+    expect(me.y).toBeGreaterThan(12)
+    expect(r.cells).toEqual({})
   })
 })
 

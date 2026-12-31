@@ -66,7 +66,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   its screens and editor, loaded only when opened.
   A chain is forwarded as one picture drawn by the player's app; in Telegram `server/album.ts` has the bot send it to
   that same player, and keeps nothing.
-- Games for a company (the phone, submarines, the bear, the crowd) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
+- Games for a company (the phone, submarines, the bear, the crowd, the railway) share `party.ts` (seats, coming back, the host), `PartyRoomDO` (sockets, storage, alarm)
   and `PartyInvites` (several invitations per room; `PARTY_GAMES` holds each game's words, address and stored keys).
 - Submarines: `src/sub` is pure rules (both orders of a turn come together), `crew.ts` (who works which instrument), the tracing paper and
   the computer captain, which gets only `viewFor`. `SubRoomCore` keeps one shared order per boat and takes from each player only what is in
@@ -80,8 +80,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   players: nothing in the view may tell them apart (tested). `CrowdRoomCore` plays three rounds, sends what is new since the last beat (`newsFor`), and during a round tells nobody
   who has come or gone: `lead` gives the guest to the computer. `src/web/crowd/session.ts` is a round without a server, `online.ts` one in a room, both a `Game` for `Stage.tsx`;
   `scene.ts` is the pop-up book in three.js.
-- The railway (`/rail`, not in the list of games yet: no rooms so far): `src/rail/field.ts` makes the carpet, `ride.ts` is the ride in ticks of 0.1 s, moved only by
-  `touch`, `draw` and `goOn`, `helper.ts` the computer's helper, `pilot.ts` plays by touches for tests and the simulation. `src/web/rail/session.ts` is a ride without a server.
+- The railway (`/rail`, not in the list of games yet, but its rooms work by link): `src/rail/field.ts` makes the carpet, `ride.ts` is the ride in ticks of 0.1 s, moved only by
+  `touch`, `draw` and `goOn`, `helper.ts` the computer's helper, `pilot.ts` plays by touches for tests and the simulation. `src/web/rail/session.ts` is a ride without a server,
+  `online.ts` one in a room, both a `Game` for `Stage.tsx`. `RailRoomCore` ticks the ride and sends what is new (`news.ts`); the phone shows it 0.15 s later and marks its own touches at once.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - When the server is in trouble: `limits.ts` limits new rooms from one address, `index.ts` answers 503 if objects fail, and
@@ -114,6 +115,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The crowd: times, points, dance, false bell, habits | `src/crowd/fair.ts`; how guests behave is `think` there, how sharp the rivals are `NERVE` in `rival.ts`; then `npm run simulate:crowd` |
 | The crowd: any text | `src/web/crowd/text.ts`, Ukrainian only |
 | The railway: speed, trees, stones, rivers of each leg | `TOWNS` in `src/rail/field.ts`, then `npm run simulate:rail` |
+| The railway: how much faster the train is with more players | `paceFor` in `src/rail/ride.ts`, then `npm run simulate:rail -- --players 4` |
 | The railway: any text, and what the player is told when | `src/web/rail/text.ts`, `hint.ts` |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
@@ -155,7 +157,7 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
   never reach another player.
 - `src/engine` and `src/bot` import nothing from web, server, DOM or Node. Randomness only through `Rng`.
 - Rooms outlive deployments. New fields in `RoomData` or `GameState` must be optional, and an installed app may
-  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v6`.
+  talk to a newer server. A new Durable Object class needs a new migration in `wrangler.jsonc`; never edit `v1`–`v7`.
 - Head Bash (`ShumykR/head-bash`) is a separate game with its own server; its API contract is `docs/integration` there. Both know the
   same key: `HBA_API_KEY` here, `BOT_API_KEY` there. Its `server/wrangler.toml` names the bot.
 - Do not rename the Worker (`name` in `wrangler.jsonc`): that changes the address, and players, the bot and

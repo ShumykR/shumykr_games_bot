@@ -36,7 +36,8 @@ export class Pilot {
     if (u.n >= capOf(r)) return cart()
     if (what !== 'water' && !u.n && r.stock.rail >= (leadOf(r) < 5 ? 1 : 3)) return cart()
     const load = u.hand ?? (what === 'water' || r.stock.wood <= r.stock.iron ? 'wood' : 'iron')
-    const job = nearest(r, this.seat, load) ?? (load === 'wood' && r.stock.wood < 2 ? oldRail(r) : null)
+    // Where the stones are shut in by the wood, it cuts a way to them.
+    const job = nearest(r, this.seat, load) ?? (load === 'wood' && r.stock.wood < 2 ? oldRail(r) : null) ?? (u.n ? null : nearest(r, this.seat, load === 'wood' ? 'iron' : 'wood'))
     if (job) tap(job.x, job.y)
     else if (u.n) cart()
   }

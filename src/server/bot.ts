@@ -53,16 +53,17 @@ const COMPANY: Record<string, { called: string; enter: string; path: string }> =
   s_: { called: '⚓ Вас кличуть у «Тихий хід»', enter: '⚓ На борт', path: '/sub' },
   b_: { called: '🐻 Вас кличуть до ведмедя на велосипед', enter: '🐻 На велосипед', path: '/bear' },
   c_: { called: '🎪 Вас кличуть у «Натовп на ярмарку»', enter: '🎪 На ярмарок', path: '/crowd' },
+  k_: { called: '🚂 Вас кличуть у «Колію»', enter: '🚂 На потяг', path: '/rail' },
 }
 /** The buttons that decline a call to them. */
-const DECLINES: Record<string, PartyId | undefined> = { pn: 'phone', sn: 'sub', bn: 'bear', cn: 'crowd' }
+const DECLINES: Record<string, PartyId | undefined> = { pn: 'phone', sn: 'sub', bn: 'bear', cn: 'crowd', kn: 'rail' }
 
 /** The answer to an update: a Bot API call that Telegram makes from the webhook's response, or null. */
 export function answer(update: Update, origin: string, friends: Friend[] = []): object | null {
   const { chat, text } = update.message ?? {}
   // A button that opens the game directly is allowed only in a private chat.
   if (chat?.type !== 'private' || typeof chat.id !== 'number' || typeof text !== 'string') return null
-  const [, prefix, code] = /^\/start (p_|s_|b_|c_)?([A-Za-z0-9]{1,16})$/.exec(text) ?? []
+  const [, prefix, code] = /^\/start (p_|s_|b_|c_|k_)?([A-Za-z0-9]{1,16})$/.exec(text) ?? []
   const room = code?.toUpperCase()
   const said = !room
     ? menu(origin, friends)
@@ -101,7 +102,7 @@ async function pressed(query: NonNullable<Update['callback_query']>, env: Env, o
     const bot = await botInfo(env)
     return reply(ARENA_ANSWERS[bot ? await hubOf(env).arenaInvite(id, call[1] ?? null, bot.username) : 'unavailable'])
   }
-  const [, action, value] = /^(no|bl|ub|hn|hx|pn|sn|bn|cn):([A-Za-z0-9]{1,16})$/.exec(query.data) ?? []
+  const [, action, value] = /^(no|bl|ub|hn|hx|pn|sn|bn|cn|kn):([A-Za-z0-9]{1,16})$/.exec(query.data) ?? []
   const message = query.message?.message_id
   if (!action) return reply()
   if (action === 'no') return reply((await hubOf(env).decline(id, value)) ? undefined : GONE)

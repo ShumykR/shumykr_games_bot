@@ -8,6 +8,7 @@ export const hurries = (r: Ride) => r.phase === 'ride' && !r.linked && r.down ==
 export function hint(r: Ride, seat: number): string {
   const u = r.units[seat]
   const h = T.hint
+  if (!u) return h.watch
   if (r.down !== null) return h.raise
   if (r.linked) return h.linked
   if (u.jobs[0]?.k === 'pet' && u.works) return h.pet

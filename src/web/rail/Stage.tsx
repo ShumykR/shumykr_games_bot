@@ -27,18 +27,18 @@ interface Shown {
   hot: boolean
   hint: string
 }
-const shownOf = (r: Ride, me: number): Shown => ({
+const shownOf = (r: Ride, me: number, rests = false): Shown => ({
   phase: r.phase,
   to: T.to[r.towns[r.leg]],
   left: r.linked ? T.linked : T.left(missing(r)),
   ...r.stock,
   make: Math.round(r.make * 12) / 12,
   lack: r.linked ? null : lacks(r),
-  hand: r.units[me].hand,
-  n: r.units[me].n,
+  hand: r.units[me]?.hand ?? null,
+  n: r.units[me]?.n ?? 0,
   cap: capOf(r),
   hot: hurries(r) || r.down !== null,
-  hint: hint(r, me),
+  hint: rests ? T.hint.rest : hint(r, me),
 })
 
 /** The recipe of a rail, with what lies in the wagon: one glance tells what to bring. */
@@ -95,6 +95,7 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
     let before = performance.now()
     let text = ''
     let [stood, told, strokes, alarm, clack] = [0, 0, 0, 0, 0]
+    let crew: { name: string | null; led: boolean }[] = []
     let request = 0
 
     const hear = (e: RideEvent, g: Game) => {
@@ -146,30 +147,45 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
       request = requestAnimationFrame(frame)
       const took = Math.max(0, (at - before) / 1000)
       before = at
-      const g = played.current ?? quiet
+      const g: Game = played.current ?? quiet
       const r = g.ride
       if (g !== drawn) {
         drawn = g
         named = ''
         picture.restart()
         stood = 0
+        crew = []
       }
       if (g !== quiet) g.advance(took)
       const events = g.heard()
-      picture.draw(r, g.now, g.me, Math.min(0.1, took), g === quiet)
+      picture.draw(r, g.now, g.me, Math.min(0.1, took), g === quiet, g.names)
       if (named !== `${r.leg}`) {
         named = `${r.leg}`
         picture.name(r, T.town[r.towns[r.leg]])
       }
       if (g === quiet) return
       events.forEach((e) => hear(e, g))
+      // Who has gone and who is back: else nobody knows why a friend works without a word.
+      const names = g.names ?? []
+      const next = names.map((name, i) => ({ name, led: !!r.units[i]?.bot }))
+      if (crew.length)
+        next.forEach(({ name, led }, i) => {
+          if (!name || i === g.me) return
+          const was = crew[i]
+          const news = was?.name !== name ? T.joined(name) : was.led === led ? null : led ? T.led(name) : T.returned(name)
+          if (!news) return
+          led ? sound.no() : sound.bell()
+          told = 4
+          setNote(news)
+        })
+      crew = next
       if (told > 0 && (told -= took) <= 0) setNote('')
       if (r.phase === 'ride') {
         if (stood) setStands(false)
         stood = 0
       } else if (stood < LAST_LOOK_S && (stood += took) >= LAST_LOOK_S) setStands(true)
       const mine = r.units[g.me]
-      if (mine.works && mine.jobs[0]?.k === 'cut') {
+      if (mine?.works && mine.jobs[0]?.k === 'cut') {
         if ((strokes += took) > 0.25) {
           strokes = 0
           const { x, y } = mine.jobs[0]
@@ -187,11 +203,11 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
         clack = r.linked ? 0.16 : 1.1
         sound.clack()
       }
-      const next = shownOf(r, g.me)
-      const id = JSON.stringify(next)
+      const now = shownOf(r, g.me, g.rests)
+      const id = JSON.stringify(now)
       if (id !== text) {
         text = id
-        setShown(next)
+        setShown(now)
       }
     }
     request = requestAnimationFrame(frame)
@@ -209,7 +225,7 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
     if (import.meta.env.DEV) Object.assign(window, { rail: { game, scene } })
     setStands(false)
     setNote('')
-    setShown(game && shownOf(game.ride, game.me))
+    setShown(game && shownOf(game.ride, game.me, game.rests))
   }, [game])
 
   // A touch gives a job; a finger drawn from the end of the track lays rails.
@@ -256,7 +272,7 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
           </header>
           <footer className={`rail-foot rail-plank${shown.hot ? ' hot' : ''}`}>
             <span className="rail-hand" role="img" aria-label={`${T.hands}: ${shown.hand ? `${T[shown.hand]} ${shown.n}` : 0}`} data-testid="rail-hand">
-              {Array.from({ length: shown.cap }, (_, i) => (
+              {game.me >= 0 && Array.from({ length: shown.cap }, (_, i) => (
                 <span key={i}>{shown.hand && i < shown.n && <Icon of={shown.hand} />}</span>
               ))}
             </span>

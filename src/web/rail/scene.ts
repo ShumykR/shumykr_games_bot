@@ -465,6 +465,30 @@ function label(text: string, what: Icon | null, paper = CREAM): CanvasTexture {
     })))
   return map
 }
+/** One's own marks are yellow squares with numbers, so the doll that has them elsewhere takes the mark of this player. */
+const markOf = (i: number, me: number) => (i === me ? 0 : i === 0 && me > 0 ? me : i)
+/** The name of a player, in the colour of their marks; pale and dashed while the computer leads the doll. */
+const tag = (name: string, color: string, led: boolean) =>
+  canvas(256, 64, (q) => {
+    let size = 38
+    do q.font = `700 ${size}px ${FONT}`
+    while (q.measureText(name).width > 212 && --size > 24)
+    let text = name
+    while (q.measureText(text).width > 212) text = `${text.slice(0, -2)}…`
+    const wide = q.measureText(text).width
+    q.globalAlpha = led ? 0.72 : 1
+    q.fillStyle = '#3a2015'
+    q.strokeStyle = color
+    q.lineWidth = 5
+    if (led) q.setLineDash([12, 9])
+    q.beginPath()
+    q.roundRect(128 - wide / 2 - 14, 6, wide + 28, 52, 16)
+    q.fill()
+    q.stroke()
+    q.fillStyle = CREAM
+    q.textBaseline = 'middle'
+    q.fillText(text, 128 - wide / 2, 34)
+  })
 /** What the wagon lacks for a rail: the pieces it has are filled, the others empty and marked. */
 const need = (wood: boolean, iron: boolean) =>
   canvas(320, 124, (q) => {
@@ -512,6 +536,7 @@ export class RailScene {
   private readonly cat: Cat
   private dolls: Doll[] = []
   private cows: Mesh[] = []
+  private tags: { name: Sprite; idle: Sprite; id: string }[] = []
   private readonly marks: Mesh[]
   private readonly theirs: Mesh[]
   private readonly open: Mesh[]
@@ -711,6 +736,8 @@ export class RailScene {
     for (const s of this.signs) s.age = 9
     for (const d of this.dolls) this.scene.remove(d.group)
     this.dolls = []
+    for (const t of this.tags) this.scene.remove(t.name, t.idle)
+    this.tags = []
   }
   /** The sign with the name of the town; its words come from the screen. */
   name(r: Ride, text: string): void {
@@ -764,7 +791,33 @@ export class RailScene {
     }
   }
 
-  draw(r: Ride, now: number, me: number, took: number, title: boolean): void {
+  /** Whose doll it is, under its feet; dots over one who has nothing to do. */
+  private people(r: Ride, now: number, me: number, names: readonly (string | null)[]): void {
+    while (this.tags.length < names.length) {
+      const [name, idle] = [sprite(1.9, 0.475), sprite(1.7, 0.6375)]
+      idle.material.map = label('…', null)
+      this.scene.add(name, idle)
+      this.tags.push({ name, idle, id: '' })
+    }
+    this.tags.forEach((t, i) => {
+      const u = r.units[i]
+      const who = names[i]
+      t.name.visible = !!u && !!who && i !== me
+      t.idle.visible = !!u && !!who && !u.bot && r.phase === 'ride' && !r.linked && !u.jobs.length && now - u.until > 2
+      if (!u || !who) return
+      const at = this.dolls[i].group.position
+      t.name.position.set(at.x, 0.05, at.z + 0.62)
+      t.idle.position.set(at.x, 1.9, at.z)
+      const id = `${who}|${!!u.bot}|${markOf(i, me)}`
+      if (t.id === id) return
+      t.id = id
+      t.name.material.map?.dispose()
+      t.name.material.map = tag(who, MARKS[markOf(i, me)][0], !!u.bot)
+      t.name.material.needsUpdate = true
+    })
+  }
+
+  draw(r: Ride, now: number, me: number, took: number, title: boolean, names: readonly (string | null)[] = []): void {
     this.seconds += took
     this.build(r)
     const { o, calm } = this
@@ -785,6 +838,7 @@ export class RailScene {
       d.group.visible = i < r.units.length
       if (d.group.visible) d.show(r, i, now, took, i === me && !title, calm)
     })
+    this.people(r, now, me, names)
     while (this.cows.length < r.cows.length) this.cows.push(solid(this.scene, COW()))
     this.cows.forEach((m, i) => {
       const c = r.cows[i]
@@ -818,8 +872,11 @@ export class RailScene {
     })
     this.many.ghost.count = ghosts
     this.many.ghost.instanceMatrix.needsUpdate = true
-    this.theirs.forEach((m, i) => {
-      const job = i !== me && !title && r.phase === 'ride' ? r.units[i]?.jobs[0] : undefined
+    this.theirs.forEach((m) => (m.visible = false))
+    r.units.forEach((u, i) => {
+      const job = i !== me && !title && r.phase === 'ride' ? u.jobs[0] : undefined
+      const m = this.theirs[markOf(i, me)]
+      if (!m) return
       m.visible = !!job
       if (job) m.position.set(X(job.x), 0.12, Z(job.y))
     })
@@ -901,8 +958,15 @@ export class RailScene {
 
   dispose(): void {
     this.scene.traverse((o) => {
+      if (!(o instanceof Mesh || o instanceof Sprite)) return
       if (o instanceof Mesh) o.geometry.dispose()
+      for (const m of [o.material].flat() as (MeshLambertMaterial | SpriteMaterial)[]) {
+        m.map?.dispose()
+        m.dispose()
+      }
     })
+    for (const map of this.needMaps.values()) map.dispose()
+    this.sun.dispose()
     this.renderer.dispose()
   }
 }

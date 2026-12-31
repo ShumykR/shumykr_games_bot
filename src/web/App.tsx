@@ -80,7 +80,7 @@ function Screens() {
       return (
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
-            <RailApp seed={route.seed} />
+            <RailApp code={route.code} friend={route.friend} seed={route.seed} />
           </Suspense>
         </PhoneBoundary>
       )

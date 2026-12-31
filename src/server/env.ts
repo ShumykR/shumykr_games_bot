@@ -4,6 +4,7 @@ import type { HubDO } from './HubDO'
 import type { PartyId } from './PartyInvites'
 import type { PhoneRoomDO } from './PhoneRoomDO'
 import type { QueueDO } from './QueueDO'
+import type { RailRoomDO } from './RailRoomDO'
 import type { RoomDO } from './RoomDO'
 import type { SubRoomDO } from './SubRoomDO'
 
@@ -15,6 +16,7 @@ export interface Env {
   SUB_ROOMS: DurableObjectNamespace<SubRoomDO>
   BEAR_ROOMS: DurableObjectNamespace<BearRoomDO>
   CROWD_ROOMS: DurableObjectNamespace<CrowdRoomDO>
+  RAIL_ROOMS: DurableObjectNamespace<RailRoomDO>
   ASSETS: Fetcher
   NEW_ROOMS?: Pick<RateLimit, 'limit'>
   /** Secret. Without it the game works, only not as a Telegram Mini App. */
@@ -31,4 +33,4 @@ export interface Env {
 export const hubOf = (env: Env) => env.HUB.get(env.HUB.idFromName('hub'))
 
 /** The rooms of a game for a company. */
-export const partyRooms = (env: Env, game: PartyId) => ({ phone: env.PHONE_ROOMS, sub: env.SUB_ROOMS, bear: env.BEAR_ROOMS, crowd: env.CROWD_ROOMS })[game]
+export const partyRooms = (env: Env, game: PartyId) => ({ phone: env.PHONE_ROOMS, sub: env.SUB_ROOMS, bear: env.BEAR_ROOMS, crowd: env.CROWD_ROOMS, rail: env.RAIL_ROOMS })[game]

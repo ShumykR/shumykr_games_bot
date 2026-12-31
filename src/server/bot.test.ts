@@ -76,6 +76,7 @@ describe('the bot', () => {
     expect(button(answer(say('/start s_ab12cd'), 'https://game'))).toBe('https://game/sub/r/AB12CD')
     expect(button(answer(say('/start b_ab12cd'), 'https://game'))).toBe('https://game/bear/r/AB12CD')
     expect(button(answer(say('/start c_ab12cd'), 'https://game'))).toBe('https://game/crowd/r/AB12CD')
+    expect(button(answer(say('/start k_ab12cd'), 'https://game'))).toBe('https://game/rail/r/AB12CD')
   })
 
   const friends = Array.from({ length: 8 }, (_, i) => ({ ref: `ref${i}`, nick: `Друг ${i}`, avatar: 0, reachable: true }))
@@ -126,7 +127,8 @@ describe('the bot', () => {
     expect((await press(7, 'sn')).text).toBeUndefined()
     expect((await press(7, 'bn')).text).toBeUndefined()
     expect((await press(7, 'cn')).text).toBeUndefined()
-    expect(heard).toEqual([['phone', 7, 'ABC234'], ['phone', 8, 'ABC234'], ['sub', 7, 'ABC234'], ['bear', 7, 'ABC234'], ['crowd', 7, 'ABC234']])
+    expect((await press(7, 'kn')).text).toBeUndefined()
+    expect(heard).toEqual([['phone', 7, 'ABC234'], ['phone', 8, 'ABC234'], ['sub', 7, 'ABC234'], ['bear', 7, 'ABC234'], ['crowd', 7, 'ABC234'], ['rail', 7, 'ABC234']])
   })
 
   it('passes the buttons of invitations and a blocked bot on to the hub', async () => {

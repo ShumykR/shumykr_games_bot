@@ -8,7 +8,7 @@ export interface Game {
   readonly ride: Ride
   /** The moment to draw: the ride itself goes tick by tick. */
   readonly now: number
-  /** The unit of this player. */
+  /** The unit of this player; -1 for one who only looks on until the next station. */
   readonly me: number
   advance(seconds: number): void
   /** What has happened since the last question. */
@@ -17,6 +17,10 @@ export interface Game {
   /** A finger drawn over the carpet; true if a rail is planned there. */
   draw(x: number, y: number): boolean
   choose(tool: Tool): void
+  /** The names of the players by their dolls; null for a helper. Nobody has a name in a ride alone. */
+  readonly names?: readonly (string | null)[]
+  /** The ride waits until somebody touches the carpet. */
+  readonly rests?: boolean
 }
 
 export class LocalRail implements Game {

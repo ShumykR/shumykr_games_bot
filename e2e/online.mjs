@@ -866,7 +866,8 @@ async function railway() {
   await screen(a.page, 'rail-start')
   await a.page.waitForTimeout(700)
   await shot(a.page, '80-rail-start')
-  for (const id of ['rail-solo', 'rail-fast']) assert.ok((await a.page.getByTestId(id).boundingBox()).height >= 44)
+  for (const id of ['rail-create', 'rail-alone']) assert.ok((await a.page.getByTestId(id).boundingBox()).height >= 44)
+  await a.page.getByTestId('rail-alone').click()
   await a.page.getByTestId('rail-solo').click()
   await screen(a.page, 'rail-ride')
   const hand = (what) => a.page.locator(`[data-testid=rail-hand][aria-label*="${what}"]`)
@@ -902,6 +903,76 @@ async function railway() {
   await a.context.close()
   step('the railway: a log and an ingot become a rail, and a finger lays it')
 }
+/** Two on one carpet: a rail laid by one is seen by the other; one goes and comes back. */
+async function railFriends() {
+  const phones = await Promise.all(['Rail A', 'Rail B'].map((name) => phone(name, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1 })))
+  const [a, b] = phones
+  // The carpet of a room is made by lot, so the test asks each phone what it has been told, and touches cells.
+  const wires = phones.map(() => ({ server: null, ride: null, room: null }))
+  await Promise.all(phones.map(({ page }, i) => page.routeWebSocket('**/api/rail/rooms/*/ws', (ws) => {
+    const wire = wires[i]
+    wire.server = ws.connectToServer()
+    wire.server.onMessage((data) => {
+      const msg = JSON.parse(data)
+      if (msg.t === 'room') Object.assign(wire, { room: msg.room, ride: msg.room.ride })
+      if (msg.t === 'news') {
+        Object.assign(wire.ride, msg.news.set)
+        for (const [n, unit] of msg.news.units ?? []) wire.ride.units[n] = unit
+        for (const [k, what] of msg.news.cells ?? []) wire.ride.cells[k] = what
+        if (msg.news.track) wire.ride.track.splice(msg.news.track[0], Infinity, ...msg.news.track[1])
+      }
+      ws.send(data)
+    })
+  })))
+  let n = Date.now()
+  const touch = (i, x, y) => wires[i].server.send(JSON.stringify({ t: 'touch', n: ++n, x, y }))
+  await a.page.goto('/rail')
+  await a.page.getByTestId('rail-create').click()
+  await screen(a.page, 'rail-lobby')
+  const link = await a.page.getByTestId('rail-link').inputValue()
+  await b.page.goto(link, { waitUntil: 'commit' })
+  await b.page.getByTestId('rail-join').click()
+  await screen(b.page, 'rail-lobby')
+  await until('both are in the lobby', async () => (await a.page.locator('.rail-crew li').count()) === 2)
+  await a.page.getByTestId('rail-helper').click() // the server answers with the change
+  await until('there is no helper', async () => !(await a.page.getByTestId('rail-helper').isChecked()))
+  await shot(a.page, '83-rail-lobby')
+  for (const button of await a.page.locator('.rail-card button').all()) assert.ok((await button.boundingBox()).height >= 44)
+  await a.page.getByTestId('rail-begin').click()
+  for (const { page } of phones) await screen(page, 'rail-ride')
+  await until('there are two dolls', () => wires.every((w) => w.ride?.units.length === 2))
+
+  // One brings a log, the other an ingot; what is laid is on both carpets.
+  const nearest = (what) => Object.keys(wires[0].ride.cells).filter((k) => wires[0].ride.cells[k] === what).map((k) => k.split(',').map(Number)).sort((p, q) => p[1] - q[1])[0]
+  const cart = () => wires[0].ride.track[Math.floor(wires[0].ride.s - 1.15)]
+  const bring = async (i, what) => {
+    touch(i, ...nearest(what))
+    await until(`${i} has ${what}`, () => wires[i].ride.units[i].n > 0)
+    touch(i, ...cart())
+    await until(`${i} has given it`, () => !wires[i].ride.units[i].jobs.length)
+  }
+  await Promise.all([bring(0, 'tree'), bring(1, 'rock')])
+  await until('a rail is made', () => wires[0].ride.stock.rail > 0 || wires[0].ride.units.some((u) => u.hand === 'rail'))
+  if (!wires[0].ride.units[0].n) touch(0, ...cart())
+  await until('A has the rail', () => wires[0].ride.units[0].hand === 'rail' || wires[0].ride.units[1].hand === 'rail')
+  const layer = wires[0].ride.units.findIndex((u) => u.hand === 'rail')
+  const [ex, ey] = wires[0].ride.track.at(-1)
+  await until('no job is left', () => !wires[0].ride.units[layer].jobs.length)
+  touch(layer, ex, ey + 1)
+  await until('both see the rail', () => wires.every((w) => w.ride.track.at(-1)[1] === ey + 1))
+  await a.page.waitForTimeout(400)
+  await shot(b.page, '84-rail-two')
+
+  await b.page.goto('about:blank')
+  await until('A reads that the computer works for B', async () => /Поки що працює комп/.test(await a.page.getByTestId('rail-hint').innerText()))
+  await shot(a.page, '85-rail-led')
+  await b.page.goBack({ waitUntil: 'commit' })
+  await screen(b.page, 'rail-ride')
+  await until('A reads that B is back', async () => /знову тут/.test(await a.page.getByTestId('rail-hint').innerText()))
+  await until('B has the doll again', () => !wires[0].ride.units[1].bot)
+  for (const { context } of phones) await context.close()
+  step('the railway with a friend: one carpet for two, a friend gone and back')
+}
 async function offline() {
   const o = await phone('O')
   await o.page.goto('/')
@@ -928,6 +999,7 @@ async function offline() {
   await o.page.getByTestId('crowd-night').click()
   await screen(o.page, 'crowd-play')
   await o.page.goto('/rail?seed=7')
+  await o.page.getByTestId('rail-alone').click()
   await o.page.getByTestId('rail-solo').click()
   await screen(o.page, 'rail-ride')
   await o.page.goto('/')
@@ -1639,7 +1711,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1, 2 and 3 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram, railFriends], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

@@ -16,7 +16,7 @@ export type Route =
   | { name: 'sub'; code?: string; friend?: string }
   | { name: 'bear'; code?: string; friend?: string }
   | { name: 'crowd'; code?: string; friend?: string; seed?: number; seconds?: number }
-  | { name: 'rail'; seed?: number }
+  | { name: 'rail'; code?: string; friend?: string; seed?: number }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -27,19 +27,17 @@ export function parseRoute(pathname: string, search: string): Route {
   if (room) return { name: 'room', code: room[1].toUpperCase() }
   const friend = /^\/play\/([a-z0-9]{1,16})\/?$/.exec(pathname)
   if (friend) return { name: 'play', friend: friend[1] }
-  // The games for a company: /phone, /sub, /bear and /crowd, their rooms and calls.
-  const party = /^\/(phone|sub|bear|crowd)(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
+  // The games for a company: /phone, /sub, /bear, /crowd and /rail, their rooms and calls.
+  const party = /^\/(phone|sub|bear|crowd|rail)(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
   if (party) {
-    const name = party[1] as 'phone' | 'sub' | 'bear' | 'crowd'
+    const name = party[1] as 'phone' | 'sub' | 'bear' | 'crowd' | 'rail'
     if (party[2]) return { name, code: party[2].toUpperCase() }
     if (party[3]) return { name, friend: party[3] }
-    if (name !== 'crowd') return { name }
-    // A round against the computer can be staged, to be shown again.
+    if (name !== 'crowd' && name !== 'rail') return { name }
+    // A round against the computer, or a ride with its help, can be staged, to be shown again.
     const number = (key: string) => (/^\d{1,9}$/.test(query.get(key) ?? '') ? { [key]: Number(query.get(key)) } : {})
-    return { name, ...number('seed'), ...number('seconds') }
+    return name === 'rail' ? { name, ...number('seed') } : { name, ...number('seed'), ...number('seconds') }
   }
-  // The railway has no rooms yet: a ride with a helper.
-  if (/^\/rail\/?$/.test(pathname)) return { name: 'rail', ...(/^\d{1,9}$/.test(query.get('seed') ?? '') ? { seed: Number(query.get('seed')) } : {}) }
   switch (pathname) {
     case '/new': {
       const mode = query.get('mode')
