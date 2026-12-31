@@ -6,13 +6,14 @@ import {
 import { FOODS, POTS, type Food, type Pot } from '../../kitchen/food'
 import { browned, isBurnt, isReady, type Item, type Kitchen, type Spice, type Vessel } from '../../kitchen/stove'
 import { ball, box, food, lathe, lots, paint, ring, rod, solid, type State } from './models'
+import { T } from './text'
 
 const BACK = -2.25
 const X: Record<Pot, number> = { pot: -1.22, pan: 1.28 }
 const BOARD = new Vector3(-1.3, 0.12, 0.3)
 export type Tool = Spice | 'taste'
 const TOOLS: Record<Tool, number> = { water: 0.3, salt: 0.98, sugar: 1.6, taste: 2.2 }
-const PLACE = Object.fromEntries(FOODS.map((f, i) => [f, new Vector3((-2 + (i % 5)) * (i < 5 ? 0.97 : 0.9), 0, i < 5 ? 1.6 : 2.62)])) as Record<Food, Vector3>
+const PLACE = Object.fromEntries(FOODS.map((f, i) => [f, new Vector3((-2 + (i % 5)) * (i < 5 ? 0.95 : 0.88), 0, i < 5 ? 1.62 : 2.84)])) as Record<Food, Vector3>
 /** The table with the plate stands far away. */
 const FAR = 40
 
@@ -66,9 +67,9 @@ export class KitchenScene {
     this.hobs = { pot: this.hob('pot'), pan: this.hob('pan') }
     this.tools = {
       water: this.tool('water', solid([[lathe([[0, 0], [0.28, 0], [0.34, 0.35], [0.24, 0.62], [0.29, 0.74], [0.25, 0.74], [0.2, 0.62], [0, 0.6]]), '#eaf4f5'], [ring(0.17, 0.04, 16), '#eaf4f5', -0.29, 0.4], [rod(0.21, 0.02), '#7fb4c4', 0, 0.62]])),
-      salt: this.tool('salt', solid([[lathe([[0, 0], [0.24, 0], [0.19, 0.42], [0, 0.42]]), '#fff6e6'], [ball(0.2, 1, 0.75), '#8c97a6', 0, 0.43]]), 'сіль', '#27457f'),
-      sugar: this.tool('sugar', solid([[lathe([[0, 0], [0.27, 0], [0.33, 0.4], [0.28, 0.4], [0, 0.36]]), '#f0b1bb'], [ball(0.28, 1, 0.45), '#fffcf6', 0, 0.38]]), 'цукор', '#7c1230'),
-      taste: this.tool('taste', solid([[box(0.07, 0.07, 0.95), '#a5683a', 0, 0.06, 0.1], [ball(0.17, 1, 0.3, 1.3), '#c08550', 0, 0.08, -0.48]])),
+      salt: this.tool('salt', solid([[lathe([[0, 0], [0.24, 0], [0.19, 0.42], [0, 0.42]]), '#fff6e6'], [ball(0.2, 1, 0.75), '#8c97a6', 0, 0.43]])),
+      sugar: this.tool('sugar', solid([[lathe([[0, 0], [0.27, 0], [0.33, 0.4], [0.28, 0.4], [0, 0.36]]), '#f0b1bb'], [ball(0.28, 1, 0.45), '#fffcf6', 0, 0.38]])),
+      taste: this.tool('taste', solid([[box(0.07, 0.07, 0.78), '#a5683a', 0, 0.06, 0.01], [ball(0.17, 1, 0.3, 1.3), '#c08550', 0, 0.08, -0.48]])),
     }
     this.add(solid([[box(1.9, 0.12, 1.25), '#eac28e', BOARD.x, 0.06, BOARD.z], [rod(0.09, 0.02, 16), '#99583a', BOARD.x - 0.78, 0.125, BOARD.z]]))
     const blade = new Mesh(solid([[box(0.03, 0.2, 0.72), '#eef3f4', 0, 0.06, -0.3], [box(0.09, 0.12, 0.42), '#4a2a20', 0, 0.09, 0.27]]), paint())
@@ -83,6 +84,7 @@ export class KitchenScene {
       const mesh = this.add(food(f))
       mesh.position.set(x, 0.05, z)
       mesh.scale.setScalar(0.94)
+      this.tag(T.food[f], x, z + 0.59, 0.82)
     }
     // The plate for the guest, under a silver lid.
     this.plate.position.set(FAR, 0, 0)
@@ -148,33 +150,39 @@ export class KitchenScene {
     group.add(liquid)
     return { group, knob, flames, liquid, was: { water: 0, salt: 0, sugar: 0 } }
   }
-  private tool(id: Tool, geometry: BufferGeometry, word?: string, ink = ''): Group {
+  private tool(id: Tool, geometry: BufferGeometry): Group {
     const g = new Group()
     this.add(geometry, g)
-    if (word) {
-      const c = document.createElement('canvas')
-      c.width = 256
-      c.height = 96
-      const map = new CanvasTexture(c)
-      const write = () => {
-        const q = c.getContext('2d')!
-        q.clearRect(0, 0, 256, 96)
-        q.font = "400 70px 'Yeseva One', serif"
-        q.fillStyle = ink
-        q.textAlign = 'center'
-        q.fillText(word, 128, 68)
-        map.needsUpdate = true
-      }
-      write()
-      void document.fonts?.ready.then(write)
-      const m = new Mesh(new PlaneGeometry(0.52, 0.195), new MeshBasicMaterial({ map, transparent: true }))
-      m.position.set(0, 0.28, 0.36)
-      m.rotation.x = -0.75
-      g.add(m)
-    }
     g.position.set(TOOLS[id], 0, 0.3)
     this.scene.add(g)
+    this.tag(T.tool[id], TOOLS[id], 0.9, 0.56)
     return g
+  }
+  /** A slip of paper on the table with the name of what stands behind it. */
+  private tag(word: string, x: number, z: number, wide: number): void {
+    const c = document.createElement('canvas')
+    c.height = 84
+    c.width = Math.round((c.height * wide) / 0.25)
+    const map = new CanvasTexture(c)
+    const write = () => {
+      const q = c.getContext('2d')!
+      q.fillStyle = '#fbf0de'
+      q.beginPath()
+      q.roundRect(0, 0, c.width, c.height, 16)
+      q.fill()
+      q.font = "700 68px 'Alegreya Sans', sans-serif"
+      q.fillStyle = '#4a2338'
+      q.textAlign = 'center'
+      q.fillText(word, c.width / 2, 62, c.width - 12)
+      map.needsUpdate = true
+    }
+    write()
+    // The canvas does not wait for its font by itself.
+    void document.fonts?.load("700 68px 'Alegreya Sans'", word).then(write, () => {})
+    const m = new Mesh(new PlaneGeometry(wide, 0.25), new MeshBasicMaterial({ map, transparent: true }))
+    m.position.set(x, 0.06, z)
+    m.rotation.x = -Math.PI / 2 + 0.25
+    this.scene.add(m)
   }
   private cloud(): CanvasTexture {
     const c = document.createElement('canvas')
@@ -260,7 +268,7 @@ export class KitchenScene {
     for (const to of POTS) if (near(X[to], -0.72, 0.5)) return { k: 'knob', to }
     for (const [tool, tx] of Object.entries(TOOLS) as [Tool, number][]) if (Math.abs(p.x - tx) < 0.33 && Math.abs(p.z - 0.15) < 0.68) return { k: 'tool', tool }
     if (this.onBoard(x, y)) return { k: 'board' }
-    const f = FOODS.find((f) => Math.abs(p.x - PLACE[f].x) < 0.485 && Math.abs(p.z - PLACE[f].z) < 0.52)
+    const f = FOODS.find((f) => Math.abs(p.x - PLACE[f].x) < 0.475 && p.z > PLACE[f].z - 0.52 && p.z < PLACE[f].z + 0.74)
     if (f) return { k: 'food', food: f }
     const to = this.over(x, y)
     return to && { k: 'pot', to }
