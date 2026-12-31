@@ -439,6 +439,7 @@ export class KitchenScene {
       v.items.forEach((item) => {
         const b = this.bits.get(item)
         if (!b) return
+        b.mesh.visible = true // it was hidden while the finger carried it from the board
         const p = Math.min(1, (now - b.at) * 2.4)
         const { position } = b.mesh
         position.lerpVectors(b.from, b.to, p)
