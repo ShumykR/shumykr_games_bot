@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { GAMES } from './games'
+import { ABOUT, GAMES, SHORT_ABOUT } from './games'
 
 describe('the games', () => {
   it('have pictures of their own, so nothing is loaded from other sites', () => {
@@ -14,7 +14,7 @@ describe('the games', () => {
   })
 
   it('fit into what Telegram lets a bot say about itself (scripts/telegram-setup.ts)', () => {
-    expect(`Ігри з друзями: ${GAMES.map((g) => g.name).join(', ')}.`.length).toBeLessThanOrEqual(120)
-    expect(`Ігри з друзями: покличте їх і грайте.\n\n${GAMES.map((g) => `${g.emoji} ${g.name} — ${g.about.uk}`).join('\n')}`.length).toBeLessThanOrEqual(512)
+    expect(SHORT_ABOUT.length).toBeLessThanOrEqual(120)
+    expect(ABOUT.length).toBeLessThanOrEqual(512)
   })
 })

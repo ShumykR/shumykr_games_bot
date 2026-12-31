@@ -939,7 +939,8 @@ async function kitchen() {
 async function kitchenFriends() {
   const phones = await Promise.all(['Cook A', 'Cook B', 'Cook C'].map((name) => phone(name, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1 })))
   const [a, b, c] = phones.map((p) => p.page)
-  await a.goto('/kitchen')
+  await a.goto('/games')
+  await a.locator('[data-game=kitchen]').click()
   await a.getByTestId('kitchen-create').click()
   await screen(a, 'kitchen-lobby')
   const link = await a.getByTestId('kitchen-link').inputValue()

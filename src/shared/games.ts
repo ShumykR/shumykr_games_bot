@@ -43,7 +43,7 @@ export const PHONE: Game & { home: { path: string } } = {
   emoji: '📞',
   cover: '/covers/phone.svg',
   players: [2, 8],
-  about: { uk: 'Малюйте фрази друзів і вгадуйте, що вийшло', en: 'Draw and guess with friends (in Ukrainian)' },
+  about: { uk: 'Малюйте фрази й вгадуйте, що вийшло', en: 'Draw and guess with friends (in Ukrainian)' },
   home: { path: '/phone' },
   call: { kind: 'page', friend: '/phone/play/', stranger: '/phone' },
 }
@@ -54,7 +54,7 @@ export const SUB: Game & { home: { path: string } } = {
   emoji: '⚓',
   cover: '/covers/sub.webp',
   players: [2, 8],
-  about: { uk: 'Два підводні човни полюють один на одного наосліп', en: 'Two submarines hunt each other blind (in Ukrainian)' },
+  about: { uk: 'Два підводні човни полюють наосліп', en: 'Two submarines hunt each other blind (in Ukrainian)' },
   home: { path: '/sub' },
   call: { kind: 'page', friend: '/sub/play/', stranger: '/sub' },
 }
@@ -92,4 +92,19 @@ export const RAIL: Game & { home: { path: string } } = {
   call: { kind: 'page', friend: '/rail/play/', stranger: '/rail' },
 }
 
-export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR, CROWD, RAIL]
+export const KITCHEN: Game & { home: { path: string } } = {
+  id: 'kitchen',
+  name: 'Зламана кухня',
+  emoji: '🍲',
+  cover: '/covers/kitchen.webp',
+  players: [1, 8],
+  about: { uk: 'Доготуйте чужу страву, не знаючи, що це', en: 'Finish a dish somebody else began, not knowing what it is (in Ukrainian)' },
+  home: { path: '/kitchen' },
+  call: { kind: 'page', friend: '/kitchen/play/', stranger: '/kitchen' },
+}
+
+export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR, CROWD, RAIL, KITCHEN]
+
+/** What the bot says about itself, in the 120 and 512 characters Telegram gives it. The names of all games no longer fit into the first. */
+export const SHORT_ABOUT = `${GAMES.map((g) => g.emoji).join('')} Ігри з друзями просто в Telegram: покличте їх і грайте. Або самі, проти комп’ютера.`
+export const ABOUT = `Ігри з друзями:\n\n${GAMES.map((g) => `${g.emoji} ${g.name} — ${g.about.uk}`).join('\n')}`

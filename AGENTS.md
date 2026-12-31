@@ -1,10 +1,11 @@
 # Guide for AI agents
 
 Conquest is a turn-based strategy game for two, played by link, by quick match or against an offline bot, in the
-browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to five
+browser and as a Telegram Mini App. It is the first game of a hub: the bot and the screen `/games` also lead to Head Bash and to six
 games that live here too, Ukrainian only: the broken phone («Зламаний телефон», 2–8 players draw and guess), submarines
 («Тихий хід», two boats with crews of 1–4), the bear («Ведмідь на велосипеді», 1–5 players move one bear in 3D), the crowd («Натовп на
-ярмарку», up to 10 players hide among forty guests and expose one another) and the railway («Колія», 1–6 players lay rails before a moving train).
+ярмарку», up to 10 players hide among forty guests and expose one another), the railway («Колія», 1–6 players lay rails before a moving train)
+and the kitchen («Зламана кухня», 1–8 players finish one another's dishes without knowing what they are).
 Live: https://shumykr-games.headbash.workers.dev, bot [@shumykr_games_bot](https://t.me/shumykr_games_bot).
 
 **A push to `main` publishes to real players** once CI passes. Work on a branch, and do not push to `main`
@@ -22,7 +23,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | The crowd («Натовп»): rules and why | [design](docs/superpowers/specs/2026-12-31-crowd-design.md) |
 | The railway («Колія»): rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
-| The broken kitchen («Зламана кухня»): at `/kitchen`, not in the bot yet | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
+| The broken kitchen («Зламана кухня»): rules and why | [design](docs/superpowers/specs/2026-12-31-kitchen-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |

@@ -1,7 +1,7 @@
 // Points the bot at a deployed game: node scripts/telegram-setup.ts https://address
 // The token comes from TELEGRAM_BOT_TOKEN. Safe to run again: every call only sets a value.
 import { webhookSecret } from '../src/server/initData.ts'
-import { GAMES } from '../src/shared/games.ts'
+import { ABOUT, SHORT_ABOUT } from '../src/shared/games.ts'
 
 const token = process.env.TELEGRAM_BOT_TOKEN
 const origin = process.argv[2] && new URL(process.argv[2]).origin
@@ -27,8 +27,8 @@ const me = await call('getMe')
 await call('setWebhook', { url: `${origin}/api/telegram/webhook`, secret_token: await webhookSecret(token), allowed_updates: ['message', 'callback_query', 'my_chat_member'] })
 await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Грати', web_app: { url: `${origin}/games` } } })
 await call('setMyCommands', { commands: [{ command: 'start', description: 'Грати або покликати друга' }] })
-await call('setMyShortDescription', { short_description: `Ігри з друзями: ${GAMES.map((g) => g.name).join(', ')}.` })
-await call('setMyDescription', { description: `Ігри з друзями: покличте їх і грайте.\n\n${GAMES.map((g) => `${g.emoji} ${g.name} — ${g.about.uk}`).join('\n')}` })
+await call('setMyShortDescription', { short_description: SHORT_ABOUT })
+await call('setMyDescription', { description: ABOUT })
 
 console.log(`@${me.username} opens ${origin}`)
 if (!me.has_main_web_app) {
