@@ -67,9 +67,12 @@
 .bear-panel .even .teeth { stroke: var(--b-paper); }
 .bear-panel .hint { transition: opacity 0.4s; }
 .bear-panel .used .hint { opacity: 0; }
-.bear-over { grid-row: 3; background: var(--b-paper); border-top: 4px solid var(--b-ink); max-height: 62vh; overflow-y: auto; touch-action: pan-y; padding: 12px max(14px, var(--safe-right)) calc(12px + var(--safe-bottom)) max(14px, var(--safe-left)); display: grid; gap: 8px; justify-content: center; grid-template-columns: minmax(0, 480px); }
+.bear-over { grid-row: 3; background: var(--b-paper); border-top: 4px solid var(--b-ink); max-height: 68vh; overflow-y: auto; touch-action: pan-y; padding: 10px max(14px, var(--safe-right)) calc(12px + var(--safe-bottom)) max(14px, var(--safe-left)); display: grid; gap: 8px; justify-content: center; grid-template-columns: minmax(0, 480px); }
 .bear-over h1 { font-size: 26px; }
 .bear-over p { font-size: 16px; line-height: 1.25; }
+.bear-over header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.bear-over header b { font: 400 22px/1.1 'Dela Gothic One', sans-serif; color: var(--b-red); }
+.bear .bear-over .bear-sum { font-size: 14px; margin-top: -4px; }
 .bear-over ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .bear-over li { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 1.15; }
 .bear-over li b { display: block; font-size: 17px; }

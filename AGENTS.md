@@ -98,6 +98,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The bear: the shape of each surface, mud (`sinkAt`), pits, puddles and stones | `SHAPES` and `make` in `src/bear/road.ts`; how the wheels take it is `under` and `step` in `ride.ts`, how it looks `src/web/bear/ground.ts` |
 | The bear: who holds what, and changing places | `src/bear/parts.ts` |
 | The bear: medals at the fair | `src/bear/medals.ts`, their names in `text.ts` |
+| The bear: points, and when a ride ends | `src/bear/points.ts`; a fall with an empty rack is the last (`fall` in `ride.ts`) |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 

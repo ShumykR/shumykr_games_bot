@@ -43,7 +43,7 @@ describe('the ride', () => {
   it('needs both feet, both hands and the body', () => {
     for (const seed of seeds) {
       expect(ride(people({ rightFoot: null }, seed)).d, 'one foot').toBeLessThan(40)
-      expect(ride(people({ rightHand: null }, seed)).done, 'one hand').toBe(false)
+      expect(ride(people({ rightHand: null }, seed)).d, 'one hand').toBeLessThan(LENGTH)
       expect(ride(people({ body: 0 }, seed)).d, 'a stiff body').toBeLessThan(200)
       // Nobody steers, and the faster bicycle gets further before it leaves the road: a third of the way at most.
       expect(ride(people({ rightHand: (s, part) => -autopilot(s, part) }, seed)).d, 'hands apart').toBeLessThan(LENGTH / 3)
@@ -170,6 +170,19 @@ describe('the ride', () => {
     expect(bog.v).toBeLessThan(trail.v * 0.75)
     expect(bog.turned).toBeLessThan(trail.turned * 0.75)
     expect(bog.v, 'but nobody is stuck').toBeGreaterThan(2)
+  })
+
+  it('is over after a fall with an empty rack', () => {
+    const stiff = people({ body: 0 })
+    let s: Ride = { ...newRide(), cargo: 1 }
+    while (!s.falls) s = step(s, stiff(s))
+    expect(s).toMatchObject({ cargo: 0, done: false })
+    while (s.down > 0) s = step(s, stiff(s))
+    expect(s.done, 'the last thing is lost, and the bear rides on').toBe(false)
+    while (!s.done && s.t < 100) s = step(s, stiff(s))
+    expect(s).toMatchObject({ falls: 2, done: true, cargo: 0 })
+    expect(s.d).toBeLessThan(LENGTH)
+    expect(step(s, stiff(s))).toEqual(s)
   })
 
   it('drops into the river beside the planks', () => {

@@ -5,6 +5,7 @@ import {
   type Material,
 } from 'three'
 import { CARGO, FALL_S, FRONT, GEAR, REAR, thingX, type Ride } from '../../bear/ride'
+import { isHome } from '../../bear/points'
 import { BRIDGE, isAnimal, LENGTH, smooth, VERGE, type Ground, type Place, type Road, type ThingKind } from '../../bear/road'
 import { RoadSurface } from './ground'
 
@@ -725,16 +726,18 @@ export class BearScene {
   draw(ride: Ride, now: number, calm: boolean): void {
     const { things, middle, height, relief } = this.road
     // A ride that was over before the page opened is shown at its end.
-    this.arrived = ride.done ? (this.arrived ?? (this.before || calm ? now : now - 10_000)) : null
+    // After the last fall the bear stays where it lies.
+    const home = isHome(ride)
+    this.arrived = home ? (this.arrived ?? (this.before || calm ? now : now - 10_000)) : null
     const passed = this.arrived === null ? 0 : calm ? 10 : (now - this.arrived) / 1000
-    const s = ride.done ? this.rollOut(ride, passed) : ride
+    const s = home ? this.rollOut(ride, passed) : ride
     this.watchPace(now - this.last)
     const dt = Math.min(0.05, (now - this.last) / 1000)
     this.last = now
     this.follow(s)
     this.fly(dt)
     if (!calm) this.sails.rotation.z = now / 1600
-    if (ride.done && !calm) this.celebrate(s, now)
+    if (home && !calm) this.celebrate(s, now)
     const { rig, tilt, bars, torso, head } = this
     const ground = height(s.d)
     // Down quickly, up again at the end of the rest.

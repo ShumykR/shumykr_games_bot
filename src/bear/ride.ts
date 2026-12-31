@@ -44,7 +44,8 @@ export interface Ride {
   hit: number[] // things already run into
   heard: Record<number, [at: number, x: number, side: number]> // animals that have heard the bell: when, where they were, on which side
   pace: number; limp: number; quarrel: number // feet in step, a foot missing, hands apart: 0 to 1 (the last to 2)
-  done: boolean
+  last?: boolean // fell with nothing left to lose: this fall ends the ride
+  done: boolean // at the fair, or after the last fall
 }
 
 export const newRide = (seed = 0): Ride => ({
@@ -106,6 +107,7 @@ function fall(s: Ride, why: FallKind): void {
   s.down = FALL_S
   s.side = Math.sign(s.w) || 1
   s.falls++
+  if (!s.cargo) s.last = true
   s.cargo = Math.max(0, s.cargo - 1)
 }
 
@@ -141,6 +143,7 @@ export function step(before: Ride, pulls: Pulls): Ride {
   if (s.down > 0) {
     s.down -= DT
     s.v *= 0.94
+    if (s.down <= 0 && s.last) return { ...s, down: FALL_S / 2, v: 0, done: true } // stays on the ground
     if (s.down <= 0) getUp(s)
     return s
   }

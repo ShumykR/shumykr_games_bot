@@ -6,6 +6,7 @@ import '@fontsource/fira-sans-condensed/cyrillic-700.css'
 import '@fontsource/fira-sans-condensed/latin-500.css'
 import '@fontsource/fira-sans-condensed/latin-700.css'
 import { useEffect, useRef, useState } from 'react'
+import { isHome } from '../../bear/points'
 import type { BearSnapshot } from '../../shared/bearProtocol'
 import { Avatar } from '../avatars'
 import { myProfile } from '../profile'
@@ -199,6 +200,7 @@ function Connected({ code }: { code: string }) {
     return () => next.stop()
   }, [code])
   const phase = state?.room?.phase
+  const home = !!state?.room?.ride && isHome(state.room.ride)
   const fatal = state?.fatal
   useEffect(() => {
     if (phase !== 'lobby' || alone !== code) return
@@ -208,9 +210,9 @@ function Connected({ code }: { code: string }) {
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
     if (phase) setLastRoom('bear', code)
-    if (phase === 'over') (sound.arrived(), sound.cheer())
+    if (phase === 'over' && home) (sound.arrived(), sound.cheer())
     if (fatal && fatal !== 'replaced') setLastRoom('bear', null)
-  }, [phase, fatal, code])
+  }, [phase, home, fatal, code])
 
   if (fatal) {
     const [title, text] = T[fatal === 'not_found' ? 'notFound' : fatal]
