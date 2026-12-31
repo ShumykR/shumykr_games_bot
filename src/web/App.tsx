@@ -17,6 +17,7 @@ import { showBack, tintBars } from './telegram'
 const PhoneApp = lazy(() => import('./phone/PhoneApp'))
 const BearApp = lazy(() => import('./bear/BearApp'))
 const CrowdApp = lazy(() => import('./crowd/CrowdApp'))
+const RailApp = lazy(() => import('./rail/RailApp'))
 const SubApp = lazy(() => import('./sub/SubApp'))
 
 /** Over any screen: the trouble is with the server, not with the player's network. */
@@ -72,6 +73,14 @@ function Screens() {
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
             <CrowdApp code={route.code} friend={route.friend} seed={route.seed} seconds={route.seconds} />
+          </Suspense>
+        </PhoneBoundary>
+      )
+    case 'rail':
+      return (
+        <PhoneBoundary>
+          <Suspense fallback={<PhoneLoading />}>
+            <RailApp seed={route.seed} />
           </Suspense>
         </PhoneBoundary>
       )

@@ -13,12 +13,14 @@
     "simulate": "node scripts/simulate.ts",
     "simulate:sub": "node scripts/simulate-sub.ts",
     "simulate:crowd": "node scripts/simulate-crowd.ts",
+    "simulate:rail": "node scripts/simulate-rail.ts",
     "dev:server": "vite build && WRANGLER_SEND_METRICS=false wrangler dev --ip 127.0.0.1 --port 8787",
     "smoke:server": "node scripts/server-smoke.mjs",
     "e2e": "vite build && node e2e/online.mjs",
     "crowd": "node e2e/crowd.mjs"
   },
   "dependencies": {
+    "@fontsource/balsamiq-sans": "^6.0.2",
     "@fontsource/dela-gothic-one": "^6.0.1",
     "@fontsource/fira-sans-condensed": "^6.0.2",
     "@fontsource/nunito-sans": "^6.0.2",

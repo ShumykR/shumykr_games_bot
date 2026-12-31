@@ -859,6 +859,49 @@ async function crowdFriends() {
   step('the crowd: three friends, one is exposed and rings, one comes back, the next round')
 }
 
+/** A ride with the helper. The same seed gives the same carpet, and the camera stands until the train goes, so the places are known. */
+async function railway() {
+  const a = await phone('Rail', { viewport: { width: 360, height: 640 } })
+  await a.page.goto('/rail?seed=7')
+  await screen(a.page, 'rail-start')
+  await a.page.waitForTimeout(700)
+  await shot(a.page, '80-rail-start')
+  for (const id of ['rail-solo', 'rail-fast']) assert.ok((await a.page.getByTestId(id).boundingBox()).height >= 44)
+  await a.page.getByTestId('rail-solo').click()
+  await screen(a.page, 'rail-ride')
+  const hand = (what) => a.page.locator(`[data-testid=rail-hand][aria-label*="${what}"]`)
+  const [tree, stone, cart, end] = [[290, 278], [178, 162], [178, 498], [178, 306]]
+  const left = () => a.page.getByTestId('rail-left').innerText()
+  assert.match(await a.page.getByTestId('rail-hint').innerText(), /дерева/)
+  await a.page.waitForTimeout(500)
+  await a.page.mouse.click(...tree)
+  await hand('дерево 1').waitFor()
+  await a.page.mouse.click(...cart)
+  await hand('0').waitFor()
+  await a.page.mouse.click(...stone)
+  await a.page.mouse.click(...cart)
+  await shot(a.page, '81-rail-work')
+  await hand('залізо').waitFor()
+  await until('the wagon has made a rail', async () => +(await a.page.locator('.rail-top [data-load=rail] b').innerText()) > 0)
+  // The hands may still be on the way with iron: the first touch gives it, the next takes the rails.
+  await until('rails are in the hands', async () => {
+    if (await hand('рейки').count()) return true
+    await a.page.mouse.click(...cart)
+    await a.page.waitForTimeout(1200)
+    return (await hand('рейки').count()) > 0
+  })
+  const before = await left()
+  await a.page.mouse.move(...end)
+  await a.page.mouse.down()
+  await a.page.mouse.move(178, 280, { steps: 4 })
+  await a.page.mouse.up()
+  await until('a rail is laid by a drawn finger', async () => (await left()) !== before)
+  await shot(a.page, '82-rail-laid')
+  const box = await a.page.locator('.rail-mute').boundingBox()
+  assert.ok(box.width >= 44 && box.height >= 44 && box.x + box.width <= 360 && box.y + box.height <= 640)
+  await a.context.close()
+  step('the railway: a log and an ingot become a rail, and a finger lays it')
+}
 async function offline() {
   const o = await phone('O')
   await o.page.goto('/')
@@ -875,6 +918,8 @@ async function offline() {
   // Opened once, it is there without the network too.
   await o.page.goto('/crowd')
   await screen(o.page, 'crowd-start')
+  await o.page.goto('/rail')
+  await screen(o.page, 'rail-start')
 
   await stopWrangler()
   await o.context.setOffline(true)
@@ -882,6 +927,9 @@ async function offline() {
   await o.page.getByTestId('crowd-solo').click()
   await o.page.getByTestId('crowd-night').click()
   await screen(o.page, 'crowd-play')
+  await o.page.goto('/rail?seed=7')
+  await o.page.getByTestId('rail-solo').click()
+  await screen(o.page, 'rail-ride')
   await o.page.goto('/')
   await screen(o.page, 'home')
   await o.page.getByTestId('offline-note').waitFor()
@@ -1591,7 +1639,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1, 2 and 3 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd, railway], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

@@ -21,6 +21,7 @@ unless the owner has agreed to it. The owner writes in Ukrainian: answer in Ukra
 | The bear on a bicycle: rules and why | [design](docs/superpowers/specs/2026-12-30-bear-design.md) |
 | Submarines («Тихий хід»): rules and why | [design](docs/superpowers/specs/2026-12-30-submarines-design.md) |
 | The crowd («Натовп»): rules and why | [design](docs/superpowers/specs/2026-12-31-crowd-design.md) |
+| The railway («Колія»), being made: rules and why | [design](docs/superpowers/specs/2026-12-31-rail-design.md) |
 | Ideas for new games, not agreed yet | [ideas](docs/superpowers/specs/2026-12-30-game-ideas.md) |
 | Balance results and rejected ideas | [docs/balance.md](docs/balance.md) |
 | Building or adding maps | [scripts/maps/README.md](scripts/maps/README.md) |
@@ -41,6 +42,7 @@ npm run crowd                # a full evening on this machine: 10 bears, 20 ride
 npm run dev:server           # the built game with its server on :8787; `npm run dev` adds live reload
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
 npm run simulate:crowd       # rounds of the crowd between computer players: how many accusations are wrong
+npm run simulate:rail        # rides of the railway by players who think for so long: do they arrive
 npm run simulate:sub         # the same for submarines; --a and --b take wolf or cadet
 ```
 
@@ -78,6 +80,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   players: nothing in the view may tell them apart (tested). `CrowdRoomCore` plays three rounds, sends what is new since the last beat (`newsFor`), and during a round tells nobody
   who has come or gone: `lead` gives the guest to the computer. `src/web/crowd/session.ts` is a round without a server, `online.ts` one in a room, both a `Game` for `Stage.tsx`;
   `scene.ts` is the pop-up book in three.js.
+- The railway (`/rail`, not in the list of games yet: no rooms so far): `src/rail/field.ts` makes the carpet, `ride.ts` is the ride in ticks of 0.1 s, moved only by
+  `touch`, `draw` and `goOn`, `helper.ts` the computer's helper, `pilot.ts` plays by touches for tests and the simulation. `src/web/rail/session.ts` is a ride without a server.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
   newest state, never the one on screen.
 - When the server is in trouble: `limits.ts` limits new rooms from one address, `index.ts` answers 503 if objects fail, and
@@ -109,6 +113,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The bear: points, and when a ride ends | `src/bear/points.ts`; a fall with an empty rack is the last (`fall` in `ride.ts`) |
 | The crowd: times, points, dance, false bell, habits | `src/crowd/fair.ts`; how guests behave is `think` there, how sharp the rivals are `NERVE` in `rival.ts`; then `npm run simulate:crowd` |
 | The crowd: any text | `src/web/crowd/text.ts`, Ukrainian only |
+| The railway: speed, trees, stones, rivers of each leg | `TOWNS` in `src/rail/field.ts`, then `npm run simulate:rail` |
+| The railway: any text, and what the player is told when | `src/web/rail/text.ts`, `hint.ts` |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |
 

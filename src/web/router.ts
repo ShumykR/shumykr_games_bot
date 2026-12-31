@@ -16,6 +16,7 @@ export type Route =
   | { name: 'sub'; code?: string; friend?: string }
   | { name: 'bear'; code?: string; friend?: string }
   | { name: 'crowd'; code?: string; friend?: string; seed?: number; seconds?: number }
+  | { name: 'rail'; seed?: number }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -37,6 +38,8 @@ export function parseRoute(pathname: string, search: string): Route {
     const number = (key: string) => (/^\d{1,9}$/.test(query.get(key) ?? '') ? { [key]: Number(query.get(key)) } : {})
     return { name, ...number('seed'), ...number('seconds') }
   }
+  // The railway has no rooms yet: a ride with a helper.
+  if (/^\/rail\/?$/.test(pathname)) return { name: 'rail', ...(/^\d{1,9}$/.test(query.get('seed') ?? '') ? { seed: Number(query.get('seed')) } : {}) }
   switch (pathname) {
     case '/new': {
       const mode = query.get('mode')

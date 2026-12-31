@@ -20,7 +20,7 @@ function back() {
   const menu = document.querySelector<HTMLElement>('.menu-button')
   if (menu) return menu.click()
   const { name } = parseRoute(location.pathname, '')
-  navigate(name === 'home' || name === 'phone' || name === 'sub' || name === 'bear' || name === 'crowd' ? '/games' : '/')
+  navigate(name === 'home' || name === 'phone' || name === 'sub' || name === 'bear' || name === 'crowd' || name === 'rail' ? '/games' : '/')
 }
 
 dropOld()
