@@ -43,6 +43,10 @@ export abstract class PartyCore<ClientMsg, ServerMsg, S extends Seat, D extends 
 
   protected abstract readonly maxPlayers: number
   protected abstract status(): PartyReport['status']
+  /** Whether a new player may take a seat. */
+  protected open(): boolean {
+    return this.status() === 'waiting'
+  }
   /** What a seat holds besides the player: of the one at `seat`, or for a new one. */
   protected abstract place(seat: number): Omit<S, keyof Seat>
   protected abstract broadcast(now: number): Out<ServerMsg>[]
@@ -92,7 +96,7 @@ export abstract class PartyCore<ClientMsg, ServerMsg, S extends Seat, D extends 
       if (found >= 0) seat = found
     }
     if (seat === null) {
-      if (this.status() !== 'waiting') return { seat: null, error: 'started', out: [] }
+      if (!this.open()) return { seat: null, error: 'started', out: [] }
       if (d.seats.length >= this.maxPlayers) return { seat: null, error: 'full', out: [] }
       seat = d.seats.length
     }

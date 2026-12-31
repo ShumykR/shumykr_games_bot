@@ -2,6 +2,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Rng } from '../engine/types'
 import type { BearServerMsg } from '../shared/bearProtocol'
+import type { CrowdServerMsg } from '../shared/crowdProtocol'
 import type { PhoneServerMsg } from '../shared/phoneProtocol'
 import type { Profile } from '../shared/protocol'
 import type { SubServerMsg } from '../shared/subProtocol'
@@ -199,7 +200,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
 
   protected deliver(out: Out<unknown>[]): void {
     const seats = this.room!.toJSON().seats
-    for (const { to, msg } of out) for (const ws of this.socketsOf(seats[to].token)) send(ws, msg as PhoneServerMsg | SubServerMsg | BearServerMsg)
+    for (const { to, msg } of out) for (const ws of this.socketsOf(seats[to].token)) send(ws, msg as PhoneServerMsg | SubServerMsg | BearServerMsg | CrowdServerMsg)
   }
 
   /** The match does not wait for the hub, nor depend on it. */

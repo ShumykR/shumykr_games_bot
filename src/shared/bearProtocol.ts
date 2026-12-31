@@ -1,5 +1,5 @@
 /** The wire contract of the bear. Nothing is secret between the riders but their tokens. */
-import type { Part } from '../bear/parts'
+import type { Part, Split } from '../bear/parts'
 import type { Medal } from '../bear/medals'
 import type { Pull, Pulls, Ride } from '../bear/ride'
 import type { Profile } from './protocol'
@@ -15,6 +15,7 @@ export type BearClientMsg =
   | { t: 'hello'; token: string; profile: Profile; tg?: string }
   | { t: 'start' } | { t: 'leave' } | { t: 'again' }
   | { t: 'swap'; on: boolean } // the host, before the ride: whether the riders change places on the way
+  | { t: 'split'; split: Split } // the host, before the ride: how two share the bear
   | { t: 'pull'; n: number; pull: OwnPull } // n grows; about ten a second during a ride, so that silence means gone
   | { t: 'bell' }
 
@@ -26,6 +27,7 @@ export interface BearSnapshot {
   players: BearPlayer[]
   ride: Ride | null
   swap?: boolean // they change places on the way
+  split?: Split // how two share the bear; without it as by default
   medals?: Medal[] // of each player, once the ride is over
   declined?: string[]
 }

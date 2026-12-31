@@ -1,9 +1,12 @@
 /** A player led by the computer. It gets only what a player sees, and looks only at what fits on a screen round its own guest. */
 import type { Rng } from '../engine/types'
 import { BELL_S, REACH, STAND_S, WALK, type FairView } from './fair'
-import { apart, endOf, GATE, openSpot, placeAt, placeOf, PLACES, targetOf, whereIs, type PlaceId, type Point } from './field'
+import { apart, dances, danceSpot, endOf, GATE, openSpot, placeAt, placeOf, PLACES, targetOf, whereIs, type PlaceId, type Point } from './field'
 
 const SIGHT = 24
+/** Braver ones than this take everybody for a player. */
+export const NERVE = 1.15
+export const BOTS = ['Олена', 'Марко', 'Тарас']
 export interface Move {
   go?: { to: Point; run: boolean }
   expose?: number
@@ -24,9 +27,12 @@ export class Rival {
   private idle = 1
   private heard = -1
   private wasWet = false
+  /** How long the dance has gone on. */
+  private danced = 0
+  private joined = false
   private strolls = 0
   private aim: { guest: number; at: number } | null = null
-  constructor(rng: Rng, nerve = 1) {
+  constructor(rng: Rng, nerve = NERVE) {
     this.nerve = nerve * (0.85 + rng() * 0.3)
     this.idle = 1 + rng() * 6
   }
@@ -60,6 +66,7 @@ export class Rival {
         k.to = v.t
       }
       if (walks && g.leg.speed > WALK && !v.wet && !this.wasWet) k.doubt += 0.12
+      if (v.dance && this.danced > 5 && !dances(p)) k.doubt += 0.03
       if (!walks && v.wet && v.t - endOf(g.leg) > 2.5 && !placeOfRoof(p)) k.doubt += 0.1
     })
     for (const e of v.events) {
@@ -69,8 +76,10 @@ export class Rival {
       const could = [...this.known.values()].filter((k) => k.place === e.place && k.to >= far && k.from + STAND_S <= near)
       for (const k of could) k.doubt += 1.1 / could.length
     }
+    const before = this.heard < 0 ? v.t : this.heard
     this.heard = v.t
     this.wasWet = v.wet
+    this.danced = v.dance ? this.danced + v.t - before : 0
   }
 
   private choose(v: FairView, rng: Rng): number | null {
@@ -101,6 +110,12 @@ export class Rival {
       return { go: { to: [roof.x, roof.y], run: true } }
     }
     if (!v.wet) this.wet = false
+    if (!v.dance) this.joined = false
+    else if (!this.joined && this.danced > 1) {
+      this.joined = true
+      this.idle = 6 + rng() * 5
+      return { go: { to: danceSpot([], rng), run: false } }
+    }
     if (v.t < arrives + this.idle) return {}
     const left = v.me.errands.filter((e) => !e.done)
     const hurry = v.closes - v.t < 25 + left.length * 16

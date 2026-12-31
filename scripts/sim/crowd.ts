@@ -1,12 +1,12 @@
 /** Rounds of the crowd between computer players: do guests hide them, and do they have the time? */
 import { beat, BEAT, expose, go, newFair, pointsOf, viewFor, type Fair } from '../../src/crowd/fair'
-import { Rival } from '../../src/crowd/rival'
+import { NERVE, Rival } from '../../src/crowd/rival'
 import { seededRng } from '../../src/engine/testRng'
 
 const arg = (name: string, otherwise: number) => Number(process.argv[process.argv.indexOf(`--${name}`) + 1]) || otherwise
 const rounds = arg('rounds', 200)
 const players = arg('players', 4)
-const nerve = arg('nerve', 1)
+const nerve = arg('nerve', NERVE)
 let [missed, found, errands, left, out, time, first] = [0, 0, 0, 0, 0, 0, 0]
 const started = performance.now()
 for (let seed = 1; seed <= rounds; seed++) {

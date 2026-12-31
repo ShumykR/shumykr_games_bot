@@ -5,7 +5,7 @@ import {
   SphereGeometry, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderer, type Material,
 } from 'three'
 import { COATS, GUESTS, HATS, type Guest } from '../../crowd/fair'
-import { apart, GATE, LONG, placeAt, placeOf, PLACES, whereIs, WIDE, type Place, type PlaceId, type Point } from '../../crowd/field'
+import { apart, dances, GATE, LONG, placeAt, placeOf, PLACES, whereIs, WIDE, type Place, type PlaceId, type Point } from '../../crowd/field'
 
 // The colours are those of dyed paper: they are meant as written, without a conversion for light.
 ColorManagement.enabled = false
@@ -13,7 +13,9 @@ export const C = { ink: '#351a52', mag: '#cf2b78', mint: '#4fbf9f', org: '#ff8b3
 const COAT = ['#8c5bb8', '#e07aa6', '#5a7fcf', '#e59a5b', '#63ab93']
 const HAT = ['#fffafd', '#351a52', '#ffd34f']
 /** The players at the end: the first is the one who looks. */
-export const TRACES = [C.mag, C.blue, C.org, C.leaf]
+export const TRACES = [C.mag, C.blue, '#d9661a', C.leaf, '#8a3fc4', '#a3162a', '#0f7f9c', '#7a5a12', C.ink, '#5d7a16']
+/** Names over the fair at the end: of the players, and of guests that walked as they do. */
+const TAGS = 13
 const TAU = Math.PI * 2
 /** A page is wider than the field by a margin for the trees. */
 const PAGE = 47
@@ -321,6 +323,7 @@ export interface Picture {
   wet: boolean
   tap: { at: Point; age: number } | null
   /** The lines of the players at the end. */
+  dance: boolean
   traces: { line: Point[]; color: string; name: string }[] | null
 }
 
@@ -453,7 +456,7 @@ export class FairScene {
     this.ink = (this.linesMap.image as HTMLCanvasElement).getContext('2d')!
     this.lines = add(scene, new PlaneGeometry(PAGE * 2, PAGE_LONG).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: this.linesMap, transparent: true, depthWrite: false }), 0, 0.09)
     this.lines.castShadow = false
-    this.tags = TRACES.map(() => {
+    this.tags = Array.from({ length: TAGS }, () => {
       const tag = new Sprite(new SpriteMaterial({ depthTest: false }))
       tag.scale.set(15, 3.9, 1)
       scene.add(tag)
@@ -612,7 +615,7 @@ export class FairScene {
     }
   }
 
-  private people({ guests, t }: Picture, dt: number, calm: boolean): void {
+  private people({ guests, t, dance }: Picture, dt: number, calm: boolean): void {
     const here = this.open > 0.75
     this.figures.forEach((f, i) => {
       const guest = guests[i]
@@ -626,7 +629,8 @@ export class FairScene {
       if (walks) f.step += dt * guest.leg.speed * 1.84
       const swing = walks && !calm ? Math.sin(f.step) : 0
       f.body.material = this.looks[(guest.coat + guest.hat * COATS) * 2 + (Math.sin(way) < -0.25 ? 1 : 0)]
-      f.g.position.set(p[0], Math.abs(swing) * 0.25, p[1])
+      const hop = dance && !walks && !calm && dances(p) ? Math.abs(Math.sin(this.seconds * 5.2 + i)) * 0.9 : 0
+      f.g.position.set(p[0], Math.abs(swing) * 0.25 + hop, p[1])
       f.g.rotation.set(-0.16, Math.atan2(this.eye.x - p[0], this.eye.z - p[1]) * 0.8, swing * 0.07)
       const size = ease((this.open - 0.75) * 4) * f.shown
       f.g.scale.set(Math.max(0.01, size) * (Math.cos(way) < 0 ? -1 : 1), Math.max(0.01, size), Math.max(0.01, size))

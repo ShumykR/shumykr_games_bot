@@ -71,7 +71,7 @@ function Screens() {
       return (
         <PhoneBoundary>
           <Suspense fallback={<PhoneLoading />}>
-            <CrowdApp seed={route.seed} seconds={route.seconds} />
+            <CrowdApp code={route.code} friend={route.friend} seed={route.seed} seconds={route.seconds} />
           </Suspense>
         </PhoneBoundary>
       )

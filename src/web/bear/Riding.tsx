@@ -24,6 +24,12 @@ class Voice {
   private told = [0, 0] // the latest change of places that is announced, and that has come
   constructor(private readonly say: (text: string, ms: number) => void) {}
 
+  /** What is worth hearing out: the small talk waits. */
+  news(text: string, now: number): void {
+    this.quietUntil = now + 2800
+    this.say(text, 2800)
+  }
+
   hear(s: Ride, now: number, room: BearSnapshot): void {
     const alone = room.players.length === 1
     const { before } = this
@@ -35,7 +41,7 @@ class Voice {
       return this.say(T.go, 1400)
     }
     if (room.swap && !alone) {
-      const own = (turn: number) => partName(partsOn(room.players.length, turn)[room.you])
+      const own = (turn: number) => partName(partsOn(room.players.length, turn, room.split)[room.you])
       const [soon, now] = turns
       // The ride on the phone may slip back a little, so each is said once.
       if (now > this.told[1]) {
@@ -89,6 +95,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
   const stats = useRef<HTMLParagraphElement>(null)
   const [banner, setBanner] = useState('')
   const [flat, setFlat] = useState(false) // this device cannot draw in 3D
+  const [led, setLed] = useState<boolean[]>([]) // whose parts the computer moves
   const [silent, setSilent] = useState(isMuted)
   const parts = room.players[room.you].parts
   const seed = room.ride?.seed ?? 0
@@ -117,6 +124,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
     })
     let shown = ''
     let rests = false
+    let gone: boolean[] = []
     let request = 0
     const frame = (now: number) => {
       request = requestAnimationFrame(frame)
@@ -129,6 +137,17 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
         setBanner(rests ? T.resting : '')
       }
       voice.hear(ride, now, crew.current)
+      const left = session.led(gone)
+      if (left.join() !== gone.join()) {
+        const { players } = crew.current
+        const who = left.findIndex((is, i) => is !== !!gone[i])
+        if (who >= 0 && players[who]) {
+          left[who] ? sound.gone() : sound.returned()
+          voice.news((left[who] ? T.gone : T.returned)(players[who].nick), now)
+        }
+        gone = left
+        setLed(left)
+      }
       scene.draw(ride, now, calm)
       if (!ride.done) panel.current?.draw(view)
       bar.current!.style.width = `${Math.min(100, (100 * ride.d) / LENGTH)}%`
@@ -179,9 +198,9 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
       {!over && room.players.length > 1 && (
         <div key={`crew${turn}`} className={turn ? 'bear-crew swapped' : 'bear-crew'}>
           {room.players.map((p, i) => (
-            <span key={i} className={`${i === room.you ? 'you' : ''}${p.online ? '' : ' away'}`}>
+            <span key={i} className={i === room.you ? 'you' : led[i] ? 'led' : undefined}>
               <b>{i === room.you ? T.you : p.nick}</b>
-              {partName(p.parts)}
+              {led[i] ? T.led : partName(p.parts)}
             </span>
           ))}
         </div>

@@ -92,6 +92,15 @@ export class OnlineBear {
     return this.state.room?.phase === 'ride' && this.ride !== null && this.state.connection === 'ok' && this.platform.now() - this.toldAt > NEWS_LATE_MS
   }
 
+  /** Whose parts the bear moves by itself now, because their phone is gone or silent; `before` is the last answer. */
+  led(before: readonly boolean[]): boolean[] {
+    const { room } = this.state
+    if (room?.phase !== 'ride') return []
+    // Just after a change of places the bear helps everybody, which says nothing of anyone.
+    const helped = helpedAt(this.ride?.t ?? 0, room.swap)
+    return room.players.map((p, i) => i !== room.you && (!p.online || (helped ? !!before[i] : p.parts.every((part) => this.pulls[part] === 'auto'))))
+  }
+
   /** Moves the ride up to now; call before every frame. */
   advance(): View | null {
     const now = this.platform.now()

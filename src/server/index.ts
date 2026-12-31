@@ -4,7 +4,7 @@ import { sendAlbum } from './album'
 import { ALL_MAP_IDS } from '../maps'
 import { MAX_MESSAGE_BYTES, parseCreateRoom, parseFriends, parseInvite } from '../shared/validate'
 import { botInfo, webhook } from './bot'
-import { hubOf, type Env } from './env'
+import { hubOf, partyRooms, type Env } from './env'
 import { telegramUser } from './initData'
 import { mayMakeRoom, TOO_MANY } from './limits'
 import { createPartyRoom } from './PartyRoomDO'
@@ -13,6 +13,7 @@ import { withAbsolutePreview } from './preview'
 import { createRoom } from './RoomDO'
 
 export { BearRoomDO } from './BearRoomDO'
+export { CrowdRoomDO } from './CrowdRoomDO'
 export { HubDO } from './HubDO'
 export { PhoneRoomDO } from './PhoneRoomDO'
 export { QueueDO } from './QueueDO'
@@ -23,10 +24,8 @@ const ROOM_SOCKET = /^\/api\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 const ROOM_INFO = /^\/api\/rooms\/([A-Za-z0-9]{1,16})$/
 const QUEUE_SOCKET = '/api/queue/ws'
 /** The games for a company: their rooms, sockets and calls have the same addresses. */
-const PARTY_CALL = /^\/api\/(phone|sub|bear)\/(rooms|invite)$/
-const PARTY_SOCKET = /^\/api\/(phone|sub|bear)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
-
-const partyRooms = (env: Env, game: string) => (game === 'phone' ? env.PHONE_ROOMS : game === 'sub' ? env.SUB_ROOMS : env.BEAR_ROOMS)
+const PARTY_CALL = /^\/api\/(phone|sub|bear|crowd)\/(rooms|invite)$/
+const PARTY_SOCKET = /^\/api\/(phone|sub|bear|crowd)\/rooms\/([A-Za-z0-9]{1,16})\/ws$/
 
 const status = (code: number, text: string) => new Response(text, { status: code })
 
@@ -84,7 +83,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   const party = request.method === 'POST' ? PARTY_CALL.exec(url.pathname) : null
-  if (party?.[2] === 'rooms') return Response.json({ code: await createPartyRoom(partyRooms(env, party[1])) })
+  if (party?.[2] === 'rooms') return Response.json({ code: await createPartyRoom(partyRooms(env, party[1] as PartyId)) })
 
   if (url.pathname === '/api/phone/album' && request.method === 'POST') return sendAlbum(request, env)
 
@@ -105,7 +104,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const company = PARTY_SOCKET.exec(url.pathname)
   if (company) {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return status(426, 'expected a websocket')
-    const rooms = partyRooms(env, company[1])
+    const rooms = partyRooms(env, company[1] as PartyId)
     return rooms.get(rooms.idFromName(company[2].toUpperCase()) as never).fetch(request)
   }
 

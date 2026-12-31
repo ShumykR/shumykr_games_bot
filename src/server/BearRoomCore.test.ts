@@ -189,5 +189,40 @@ describe('what a rider may send', () => {
     expect(parseBearMsg('{"t":"bell","n":1}')).toEqual({ t: 'bell' })
     expect(parseBearMsg('{"t":"swap","on":true}')).toEqual({ t: 'swap', on: true })
     expect(parseBearMsg('{"t":"swap","on":1}')).toBeNull()
+    expect(parseBearMsg('{"t":"split","split":"roles"}')).toEqual({ t: 'split', split: 'roles' })
+    expect(parseBearMsg('{"t":"split","split":"x"}')).toBeNull()
+  })
+})
+
+describe('how two share the bear', () => {
+  const parts = (t: ReturnType<typeof table>) => t.see(0).players.map((p) => p.parts.join())
+  it('is by halves unless the host chooses the pedals and the bars', () => {
+    const t = table(2)
+    expect(parts(t)).toEqual(['leftFoot,leftHand', 'rightFoot,rightHand'])
+    t.send(1, { t: 'split', split: 'roles' })
+    t.send(0, { t: 'split', split: 'roles' })
+    expect(parts(t)).toEqual(['leftFoot,rightFoot', 'leftHand,rightHand'])
+    // Both at once only make sense while they change places.
+    t.send(0, { t: 'split', split: 'both' })
+    expect(t.see(0).split).toBe('halves')
+    t.send(0, { t: 'swap', on: true })
+    expect(t.see(0).split).toBe('both')
+  })
+
+  it('changes only within the way that is chosen', () => {
+    const t = table(2)
+    t.send(0, { t: 'swap', on: true })
+    t.send(0, { t: 'split', split: 'roles' })
+    t.send(0, { t: 'start' })
+    expect(parts(t)).toEqual(['leftFoot,rightFoot', 'leftHand,rightHand'])
+    t.pass(SWAP_S * 1000 + 500, [0, 1])
+    t.drop(1)
+    expect(parts(t)).toEqual(['leftHand,rightHand', 'leftFoot,rightFoot'])
+  })
+
+  it('says nothing to three', () => {
+    const t = table(3)
+    t.send(0, { t: 'split', split: 'roles' })
+    expect(parts(t)).toEqual(['leftFoot,leftHand', 'rightFoot,rightHand', 'body'])
   })
 })

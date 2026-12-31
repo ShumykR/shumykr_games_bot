@@ -1,45 +1,53 @@
 /** A round against the computer, on this device alone. The screen gets only the view of its player, as it will from a server. */
-import { beat, BEAT, expose, go, newFair, pointsOf, ROUND_S, viewFor, type Fair, type FairEvent, type FairView } from '../../crowd/fair'
-import { endOf, type Leg, type Point } from '../../crowd/field'
-import { Rival } from '../../crowd/rival'
+import { beat, BEAT, expose, go, habitOf, likesOf, newFair, resultsOf, ROUND_S, viewFor, type Fair, type FairEvent, type FairView, type Habit, type Result } from '../../crowd/fair'
+import { endOf, type Leg, type PlaceId, type Point } from '../../crowd/field'
+import { BOTS, Rival } from '../../crowd/rival'
 import type { Rng } from '../../engine/types'
 
-export const RIVALS = ['Олена', 'Марко', 'Тарас']
-/** Braver ones than this take everybody for a player. */
-const NERVE = 1.15
 export const ME = 0
 
-/** One player at the end, when nothing is a secret any more. */
-export interface Result {
-  seat: number
-  guest: number
-  errands: number
-  end?: 'out' | 'left'
-  first: boolean
-  found: number[]
-  missed: number
-  points: number
-  walks: Leg[]
-  /** When the player left the fair, or the round ended. */
-  until: number
+/** A round as the screen sees it, whoever leads it: this device or a server. */
+export interface Game {
+  readonly view: FairView
+  /** The moment to draw: the fair itself goes beat by beat. */
+  readonly now: number
+  /** The seat of this player, and the names of all. */
+  readonly me: number
+  nameOf(seat: number): string
+  advance(seconds: number): void
+  /** What has happened since the last question. */
+  heard(): FairEvent[]
+  go(to: Point, run: boolean): void
+  /** False if they may not. */
+  expose(guest: number): boolean
+  ring(place: PlaceId): void
+  /** Once the round is over, in the order of the seats. */
+  results(): Result[] | null
+  /** Guests that walked as somebody had walked before, and whose habit it was: a seat, or a name of one who sits out. */
+  likes(): [guest: number, who: number | string][]
 }
 
-export class LocalCrowd {
+export class LocalCrowd implements Game {
+  readonly me = ME
   private readonly fair: Fair
   private readonly rivals: Rival[]
   private clock = 0
   private told = 0
   view: FairView
 
-  constructor(private readonly rng: Rng = Math.random, seconds = ROUND_S) {
-    this.fair = { ...newFair(RIVALS.length + 1, rng), closes: seconds }
-    this.rivals = RIVALS.map(() => new Rival(rng, NERVE))
+  /** `habit`: how the player walked in the round before. */
+  constructor(private readonly rng: Rng = Math.random, seconds = ROUND_S, habit: Habit = []) {
+    this.fair = { ...newFair(BOTS.length + 1, rng, habit.length > 2 ? [habit] : []), closes: seconds }
+    this.rivals = BOTS.map(() => new Rival(rng))
     this.view = viewFor(this.fair, ME)
   }
 
-  /** The moment to draw: the fair itself goes beat by beat. */
   get now(): number {
     return this.clock
+  }
+
+  nameOf(seat: number): string {
+    return BOTS[seat - 1] ?? ''
   }
 
   advance(seconds: number): void {
@@ -62,7 +70,6 @@ export class LocalCrowd {
     this.view = viewFor(fair, ME)
   }
 
-  /** What has happened since the last question. */
   heard(): FairEvent[] {
     const news = this.view.events.slice(this.told)
     this.told = this.view.events.length
@@ -79,22 +86,19 @@ export class LocalCrowd {
     return done
   }
 
-  results(): Result[] {
-    const { seats, guests, t } = this.fair
-    return seats
-      .map((s, seat) => ({
-        seat,
-        guest: s.guest,
-        errands: s.errands.filter((e) => e.done).length,
-        end: s.end,
-        first: s.order === 0,
-        found: s.found,
-        missed: s.missed,
-        points: pointsOf(s),
-        walks: s.walks,
-        until: guests[s.guest].gone ?? t,
-      }))
-      .sort((a, b) => b.points - a.points)
+  /** Alone, one is out of the round at once: nobody is left to be fooled. */
+  ring(): void {}
+
+  results(): Result[] | null {
+    return this.fair.over ? resultsOf(this.fair) : null
+  }
+
+  likes(): [number, number][] {
+    return likesOf(this.fair).map(([guest]) => [guest, ME])
+  }
+
+  get habit(): Habit {
+    return habitOf(this.fair.seats[ME])
   }
 }
 

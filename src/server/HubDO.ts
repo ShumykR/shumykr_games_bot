@@ -5,7 +5,7 @@ import { ALL_MAP_IDS, currentMapId, MAP_IDS } from '../maps'
 import { ArenaCore } from './ArenaCore'
 import { arenaApi, EVENTS_PAGE } from './arenaApi'
 import { callTelegram, type Reply } from './botApi'
-import type { Env } from './env'
+import { partyRooms, type Env } from './env'
 import { forgetOnce } from './forget'
 import { HubCore, type Call, type RoomReport } from './HubCore'
 import { People, type Store } from './People'
@@ -44,7 +44,7 @@ export class HubDO extends DurableObject<Env> {
     this.people = new People(store, cryptoRng)
     this.core = new HubCore(store, this.people)
     this.arena = new ArenaCore(store, this.people)
-    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub), bear: new PartyInvites(store, this.people, PARTY_GAMES.bear) }
+    this.parties = { phone: new PartyInvites(store, this.people, PARTY_GAMES.phone), sub: new PartyInvites(store, this.people, PARTY_GAMES.sub), bear: new PartyInvites(store, this.people, PARTY_GAMES.bear), crowd: new PartyInvites(store, this.people, PARTY_GAMES.crowd) }
   }
 
   /** Answers only if objects can run now. */
@@ -185,7 +185,7 @@ export class HubDO extends DurableObject<Env> {
   private withdrawParties = (from: number, to: number, except?: PartyId): Call[] => this.everyParty((party, id) => (id === except ? [] : party.withdraw(from, to)))
 
   private partyRoom(game: PartyId, code: string) {
-    const rooms = game === 'phone' ? this.env.PHONE_ROOMS : game === 'sub' ? this.env.SUB_ROOMS : this.env.BEAR_ROOMS
+    const rooms = partyRooms(this.env, game)
     return rooms.get(rooms.idFromName(code) as never)
   }
 

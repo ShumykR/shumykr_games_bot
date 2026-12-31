@@ -70,4 +70,15 @@ export const BEAR: Game & { home: { path: string } } = {
   call: { kind: 'page', friend: '/bear/play/', stranger: '/bear' },
 }
 
-export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR]
+export const CROWD: Game & { home: { path: string } } = {
+  id: 'crowd',
+  name: 'Натовп на ярмарку',
+  emoji: '🎪',
+  cover: '/covers/crowd.webp',
+  players: [1, 10],
+  about: { uk: 'Сховайтеся серед сорока гостей і викрийте друзів', en: 'Hide among forty guests and expose your friends (in Ukrainian)' },
+  home: { path: '/crowd' },
+  call: { kind: 'page', friend: '/crowd/play/', stranger: '/crowd' },
+}
+
+export const GAMES: Game[] = [CONQUEST, HEAD_BASH, PHONE, SUB, BEAR, CROWD]

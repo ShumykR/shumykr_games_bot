@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
-import { beat, BEAT, BELL_S, ERRANDS, expose, go, GUESTS, LAST_S, MARK_S, newFair, pointsOf, RAIN_S, REACH, REST_S, ROUND_S, RUN, STAND_S, viewFor, WALK, type Fair } from './fair'
-import { endOf, GATE, openSpot, placeAt, placeOf, targetOf, whereIs, type Point } from './field'
+import { dancing, habitOf, lead, likesOf, newsFor, resultsOf, ring, RING_S, withNews, beat, BEAT, BELL_S, ERRANDS, expose, go, GUESTS, LAST_S, MARK_S, newFair, pointsOf, RAIN_S, REACH, REST_S, ROUND_S, RUN, STAND_S, viewFor, WALK, type Fair } from './fair'
+import { dances, endOf, GATE, openSpot, placeAt, placeOf, targetOf, whereIs, type Point } from './field'
 import { Rival } from './rival'
 
 const rng = seededRng(11)
@@ -28,6 +28,8 @@ describe('a round of the crowd', () => {
 
   it('rings the bell some time after an errand, and does not say whose it was', () => {
     const f = newFair(2, rng)
+    // Nobody begins right at the place of an errand.
+    for (const s of f.seats) put(f, s.guest, [10, 6])
     run(f, 0, 0)
     const did = f.t
     expect(f.events.filter((e) => e.k === 'bell')).toEqual([])
@@ -143,7 +145,7 @@ describe('what a player is told', () => {
         if (g.gone === undefined) keys.add(Object.keys(g).sort().join())
         expect([WALK, RUN], `guest ${i}`).toContain(g.leg.speed)
       })
-      expect(Object.keys(v).sort()).toEqual(['closes', 'events', 'guests', 'here', 'me', 'out', 'over', 't', 'wet'])
+      expect(Object.keys(v).sort()).toEqual(['closes', 'dance', 'events', 'guests', 'here', 'me', 'out', 'over', 't', 'wet'])
       expect(Object.keys(v.me).sort()).toEqual(['end', 'errands', 'guest', 'rest', 'since'])
     }
     expect([...keys]).toEqual(['coat,hat,leg'])
@@ -156,6 +158,7 @@ describe('what a player is told', () => {
       const lot = seededRng(seed)
       const f = newFair(4, lot)
       f.rain = Infinity
+      delete f.dance
       const rivals = f.seats.map(() => new Rival(lot))
       const before = f.guests.map((g) => g.leg)
       while (!f.over) {
@@ -196,6 +199,103 @@ describe('the rivals', () => {
     const wrong = missed / (missed + found)
     expect(wrong).toBeGreaterThan(0.33)
     expect(wrong).toBeLessThan(0.67)
-    expect(errands / 160).toBeGreaterThan(2.3)
+    expect(errands / 160).toBeGreaterThan(2.6)
+  })
+})
+
+describe('what the rounds before leave', () => {
+  const walked = () => {
+    const f = newFair(1, seededRng(4))
+    const s = f.seats[0]
+    put(f, s.guest, [10, 6])
+    for (const id of ['well', 'honey', 'music'] as const) {
+      go(f, 0, [placeOf(id).x, placeOf(id).y], false, rng)
+      while (f.t < 1 || s.want || f.t < endOf(f.guests[s.guest].leg) + 5) beat(f, rng)
+    }
+    go(f, 0, GATE, false, rng)
+    pass(f, 1)
+    return habitOf(s)
+  }
+
+  it('remembers where a player went and how long they stood, but not the gate', () => {
+    const habit = walked()
+    expect(habit.map((h) => h.to)).toEqual(['well', 'honey', 'music'])
+    for (const h of habit) expect(h.stay).toBeGreaterThan(4)
+  })
+
+  it('lets a third of the guests walk so, and never a player', () => {
+    const f = newFair(4, seededRng(9), [walked()])
+    const likes = likesOf(f)
+    expect(likes).toHaveLength(13)
+    for (const [guest] of likes) expect(f.seats.some((s) => s.guest === guest)).toBe(false)
+    f.rain = 1e9
+    delete f.dance
+    const been = new Set<string>()
+    for (let i = 0; i < 240; i++) {
+      beat(f, rng)
+      const at = placeAt(targetOf(f.guests[likes[0][0]].leg))
+      if (i > 80 && at) been.add(at.id)
+    }
+    expect([...been].sort()).toEqual(['honey', 'music', 'well'])
+  })
+
+  it('calls most guests to the fiddler for a dance', () => {
+    const f = newFair(3, seededRng(2))
+    Object.assign(f, { rain: 1e9, dance: 5 })
+    pass(f, 16)
+    expect(dancing(f)).toBe(true)
+    expect(f.guests.filter((g) => dances(targetOf(g.leg))).length).toBeGreaterThan(24)
+    pass(f, 3)
+    expect(f.events.map((e) => e.k).filter((k) => k === 'dance' || k === 'still')).toEqual(['dance', 'still'])
+  })
+})
+
+describe('whoever has been exposed', () => {
+  it('rings a false bell that is told as any other, and not too often', () => {
+    const f = newFair(3, rng)
+    expect(ring(f, 1, 'well')).toBe(false)
+    put(f, f.seats[0].guest, [0, 10])
+    put(f, f.seats[1].guest, [1, 10])
+    expose(f, 0, f.seats[1].guest)
+    expect(ring(f, 1, 'well')).toBe(false) // it would be clear whose it is
+    pass(f, 4)
+    f.bells = []
+    f.events = []
+    expect(ring(f, 1, 'fate')).toBe(true)
+    expect(ring(f, 1, 'fate')).toBe(false)
+    pass(f, 1)
+    expect(f.events).toEqual([{ t: expect.any(Number), k: 'bell', place: 'fate' }])
+    pass(f, RING_S)
+    expect(ring(f, 1, 'pots')).toBe(true)
+    expect(resultsOf(f)[1].rung).toBe(2)
+  })
+})
+
+describe('the news of a beat', () => {
+  it('make the same view as the whole would, and are much shorter', () => {
+    const f = newFair(4, seededRng(8))
+    let known = viewFor(f, 2)
+    const all = JSON.stringify(known).length
+    let sent = 0
+    for (let i = 0; i < 300; i++) {
+      beat(f, rng)
+      if (i % 9 === 0) go(f, 2, openSpot(rng), false, rng)
+      const news = JSON.stringify(newsFor(known, viewFor(f, 2)))
+      sent += news.length
+      known = withNews(known, JSON.parse(news))
+      expect(known).toEqual(JSON.parse(JSON.stringify(viewFor(f, 2))))
+    }
+    expect(sent / 300).toBeLessThan(all / 8)
+  })
+
+  it('do not tell that the computer leads a guest whose player is gone', () => {
+    const f = newFair(3, seededRng(8))
+    const before = viewFor(f, 0)
+    lead(f, 1, true, rng)
+    expect(viewFor(f, 0)).toEqual(before)
+    pass(f, 25)
+    // It walks on by itself.
+    expect(f.seats[1].walks.length).toBeGreaterThan(1)
+    expect(Object.keys(viewFor(f, 0).guests[f.seats[1].guest]).sort()).toEqual(['coat', 'hat', 'leg'])
   })
 })

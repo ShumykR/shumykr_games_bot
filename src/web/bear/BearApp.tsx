@@ -6,6 +6,7 @@ import '@fontsource/fira-sans-condensed/cyrillic-700.css'
 import '@fontsource/fira-sans-condensed/latin-500.css'
 import '@fontsource/fira-sans-condensed/latin-700.css'
 import { useEffect, useRef, useState } from 'react'
+import type { Split } from '../../bear/parts'
 import { isHome } from '../../bear/points'
 import type { BearSnapshot } from '../../shared/bearProtocol'
 import { Avatar } from '../avatars'
@@ -91,7 +92,7 @@ function Start() {
   )
 }
 
-function Lobby({ room, onStart, onSwap, onLeave }: { room: BearSnapshot; onStart: () => void; onSwap: (on: boolean) => void; onLeave: () => void }) {
+function Lobby({ room, onStart, onSwap, onSplit, onLeave }: { room: BearSnapshot; onStart: () => void; onSwap: (on: boolean) => void; onSplit: (split: Split) => void; onLeave: () => void }) {
   const invitation = () => telegramInvite(room.code, undefined, 'b_')
   const [link, setLink] = useState(() => invitation() ?? `${location.origin}/bear/r/${room.code}`)
   useEffect(() => {
@@ -162,12 +163,28 @@ function Lobby({ room, onStart, onSwap, onLeave }: { room: BearSnapshot; onStart
             {copied ? T.copied : T.share}
           </button>
         </div>
+        {room.you === room.host && room.players.length === 2 && (
+          <div className="bear-split" role="group" aria-label={T.split}>
+            <b>{T.split}</b>
+            {(['halves', 'roles'] as const).map((way) => {
+              const other = way === 'halves' ? 'roles' : 'halves'
+              const on = room.split === 'both' || room.split === way
+              // While they change places, both may be on; one always is.
+              return (
+                <label key={way}>
+                  <input type={room.swap ? 'checkbox' : 'radio'} name="split" data-testid={`bear-${way}`} checked={on} onChange={() => onSplit(!room.swap ? way : room.split === 'both' ? other : on ? way : 'both')} />
+                  <span>{T.ways[way]}</span>
+                </label>
+              )
+            })}
+          </div>
+        )}
         {room.you === room.host && room.players.length > 1 && (
           <label className="bear-swap">
             <input type="checkbox" data-testid="bear-swap" checked={!!room.swap} onChange={(e) => onSwap(e.target.checked)} />
             <span>
               <b>{T.swap}</b>
-              {T.swapHint}
+              {room.players.length === 2 && room.split !== 'both' ? T.swapOne : T.swapHint}
             </span>
           </label>
         )}
@@ -238,7 +255,7 @@ function Connected({ code }: { code: string }) {
       {phase !== 'lobby' ? (
         <Riding session={session} room={room} />
       ) : (
-        <Lobby room={room} onStart={() => session.send({ t: 'start' })} onSwap={(on) => session.send({ t: 'swap', on })} onLeave={leave} />
+        <Lobby room={room} onStart={() => session.send({ t: 'start' })} onSwap={(on) => session.send({ t: 'swap', on })} onSplit={(split) => session.send({ t: 'split', split })} onLeave={leave} />
       )}
       {state.connection === 'lost' && (
         <div className="bear-lost" role="status">

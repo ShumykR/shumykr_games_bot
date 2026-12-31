@@ -734,9 +734,11 @@ async function crowd() {
   await screen(a.page, 'crowd-start')
   await a.page.waitForTimeout(800)
   await shot(a.page, '70-crowd-start')
+  await a.page.getByTestId('crowd-solo').click()
   await a.page.getByTestId('crowd-day').click()
   await screen(a.page, 'crowd-play')
   const look = a.page.getByTestId('crowd-look')
+  await look.waitFor()
   assert.equal(await a.page.getByTestId('crowd-errands').locator('li').count(), 4)
   for (const box of [await look.boundingBox(), await a.page.locator('.crowd-mute').boundingBox()]) assert.ok(box.height >= 44 && box.x + box.width <= 360 && box.y + box.height <= 640, 'the buttons fit a finger and the screen')
   await a.page.mouse.click(180, 330)
@@ -766,6 +768,97 @@ async function crowd() {
   step('the crowd: a round against the computer')
 }
 
+/** Three friends play a round: one is exposed and rings, one vanishes and comes back, and the host begins the next.
+ * Three fairs in 3D at once are slow without a graphics card, so the screens have few dots. */
+async function crowdFriends() {
+  const phones = await Promise.all(['Crowd A', 'Crowd B', 'Crowd C'].map((name) => phone(name, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1 })))
+  const [a, b, c] = phones
+  // Nobody can be told from a guest, not even by this test: it asks each phone which guest is its own.
+  const wires = phones.map(() => ({ server: null, view: null }))
+  await Promise.all(phones.map(({ page }, i) => page.routeWebSocket('**/api/crowd/rooms/*/ws', (ws) => {
+    const wire = wires[i]
+    wire.server = ws.connectToServer()
+    wire.server.onMessage((data) => {
+      const msg = JSON.parse(data)
+      if (msg.t === 'fair') wire.view = msg.view
+      if (msg.t === 'news') {
+        for (const [n, guest] of msg.news.guests ?? []) wire.view.guests[n] = guest
+        Object.assign(wire.view, { ...msg.news, guests: wire.view.guests })
+      }
+      ws.send(data)
+    })
+  })))
+  const tell = (i, msg) => wires[i].server.send(JSON.stringify(msg))
+  const guest = (i) => wires[i].view.guests[wires[i].view.me.guest]
+  await a.page.goto('/crowd')
+  await a.page.getByTestId('crowd-create').click()
+  await screen(a.page, 'crowd-lobby')
+  const link = await a.page.getByTestId('crowd-link').inputValue()
+  await Promise.all([b, c].map(async ({ page }) => {
+    await page.goto(link, { waitUntil: 'commit' })
+    await page.getByTestId('crowd-join').click()
+    await screen(page, 'crowd-lobby')
+  }))
+  await until('all are in the lobby', async () => (await a.page.locator('.crowd-list li').count()) === 3)
+  // One place is left for the computer; without it the round is shorter.
+  assert.equal(await a.page.getByTestId('crowd-bots').innerText(), '1')
+  await shot(a.page, '74-crowd-lobby')
+  await a.page.getByRole('button', { name: 'Менше' }).click()
+  await until('there are no rivals of the computer', async () => (await a.page.getByTestId('crowd-bots').innerText()) === '0')
+  await a.page.getByTestId('crowd-begin').click()
+  for (const { page } of phones) await screen(page, 'crowd-play')
+  await until('everybody knows their guest', () => wires.every((w) => w.view))
+  assert.equal(new Set(wires.map((w) => w.view.me.guest)).size, 3)
+
+  // What is said stays for three seconds, and a slow machine may look too late: so it is written down.
+  await a.page.evaluate(() => {
+    const said = (window.said = [])
+    new MutationObserver(() => said.push(document.querySelector('.crowd-say')?.textContent)).observe(document.querySelector('.crowd-say'), { childList: true, subtree: true, characterData: true })
+  })
+  const read = (text) => a.page.evaluate((text) => window.said.some((s) => s?.includes(text)), text)
+
+  // C is gone, and nobody hears of it; the round is there when they come back.
+  await c.page.goto('about:blank')
+  const expose = async (prey, name) => {
+    await until(`${name} is exposed`, async () => {
+      const way = guest(prey).leg.way
+      tell(0, { t: 'go', to: way[way.length - 1], run: true })
+      tell(0, { t: 'expose', guest: wires[prey].view.me.guest })
+      await a.page.waitForTimeout(250)
+      return wires[prey].view.me.end === 'out' // friends come in any order, so the seat is not known
+    }, 40)
+  }
+  await expose(1, 'B')
+  await b.page.getByTestId('crowd-out').waitFor()
+  await until('A reads who it was', () => read('Викрито'))
+  await shot(b.page, '75-crowd-ghost')
+  await b.page.waitForTimeout(3500)
+  await a.page.evaluate(() => (window.said.length = 0))
+  tell(1, { t: 'ring', place: 'well' })
+  await until('the false bell sounds as every other', () => read('Дзвоник біля фонтана'))
+  assert.equal(await b.page.getByTestId('crowd-canvas').count(), 1)
+  await c.page.goBack({ waitUntil: 'commit' })
+  await screen(c.page, 'crowd-play')
+  await until('C has the fair again', () => wires[2].view && wires[2].view.t >= wires[0].view.t - 1)
+  await shot(c.page, '76-crowd-back')
+  await expose(2, 'C')
+  for (const { page } of phones) await page.getByTestId('crowd-pause').waitFor({ timeout: 45_000 })
+  assert.match(await b.page.getByTestId('crowd-results').innerText(), /фальшивих дзвоників: 1/)
+  await a.page.waitForTimeout(3500)
+  await shot(a.page, '77-crowd-pause')
+  await a.page.getByTestId('crowd-fold').click()
+  await a.page.getByTestId('crowd-next').waitFor({ state: 'detached' })
+  await shot(a.page, '78-crowd-traces')
+  await a.page.getByTestId('crowd-fold').click()
+  const next = await a.page.getByTestId('crowd-next').boundingBox()
+  assert.ok(next.y + next.height <= 640 && next.height >= 44, 'the button is on a small screen')
+  await a.page.getByTestId('crowd-next').click()
+  for (const { page } of phones) await screen(page, 'crowd-play')
+  await until('the second round is announced', () => read('Раунд 2 з 3'))
+  for (const { context } of phones) await context.close()
+  step('the crowd: three friends, one is exposed and rings, one comes back, the next round')
+}
+
 async function offline() {
   const o = await phone('O')
   await o.page.goto('/')
@@ -786,6 +879,7 @@ async function offline() {
   await stopWrangler()
   await o.context.setOffline(true)
   await o.page.goto('/crowd?seed=3')
+  await o.page.getByTestId('crowd-solo').click()
   await o.page.getByTestId('crowd-night').click()
   await screen(o.page, 'crowd-play')
   await o.page.goto('/')
@@ -1368,7 +1462,15 @@ async function bear() {
   await b.page.getByTestId('bear-join').click()
   await screen(b.page, 'bear-lobby')
   assert.match(await b.page.getByTestId('bear-lobby').innerText(), /ліва половина[\s\S]*права половина/)
+  // Two may share the bear by halves or by feet and hands; one of them, until they change places on the way.
+  const [halves, roles] = ['bear-halves', 'bear-roles'].map((id) => a.page.getByTestId(id))
+  await roles.click()
+  await until('one has the feet, the other the hands', async () => /обидві ноги[\s\S]*обидві руки/.test(await b.page.getByTestId('bear-lobby').innerText()))
+  assert.equal(await halves.isChecked(), false)
   await a.page.getByTestId('bear-swap').click()
+  await until('the changes may take in both', async () => (await a.page.getByTestId('bear-swap').isChecked()) && (await roles.isChecked()))
+  await halves.click()
+  await until('both ways are on', async () => (await halves.isChecked()) && (await roles.isChecked()))
   await b.page.getByTestId('bear-swap-on').waitFor()
   await shot(a.page, '60-bear-lobby')
   // From the start: while the road is still being loaded, a silent phone would count as gone and the bear would set off alone.
@@ -1389,7 +1491,12 @@ async function bear() {
   await shot(b.page, '61-bear-ride')
   clearInterval(telling)
   // A phone that comes back finds the ride going on.
-  await b.page.reload()
+  await b.page.goto('about:blank')
+  // The friend is told that the computer rides for the one who has gone, and that they are back.
+  await until('the computer rides for B', async () => (await a.page.locator('.bear-crew .led').innerText().catch(() => '')).includes('веде комп’ютер'))
+  await a.page.waitForTimeout(300)
+  await shot(a.page, '68-bear-led')
+  await b.page.goBack()
   await screen(b.page, 'bear-ride')
   await until('the rider is back on the road', async () => (await metres(b)) >= 14)
   // They change places on the way.
@@ -1484,7 +1591,7 @@ try {
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
   // PART=1, 2 and 3 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd], [bear, bearAlone, bearFair, serverTrouble, sizes, install, offline]]
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, crowd], [bear, bearAlone, bearFair, crowdFriends, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

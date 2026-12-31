@@ -19,7 +19,8 @@
       { "name": "HUB", "class_name": "HubDO" },
       { "name": "PHONE_ROOMS", "class_name": "PhoneRoomDO" },
       { "name": "SUB_ROOMS", "class_name": "SubRoomDO" },
-      { "name": "BEAR_ROOMS", "class_name": "BearRoomDO" }
+      { "name": "BEAR_ROOMS", "class_name": "BearRoomDO" },
+      { "name": "CROWD_ROOMS", "class_name": "CrowdRoomDO" }
     ]
   },
   // New rooms from one address in a minute; see limits.ts.
@@ -29,6 +30,7 @@
     { "tag": "v2", "new_sqlite_classes": ["HubDO"] },
     { "tag": "v3", "new_sqlite_classes": ["PhoneRoomDO"] },
     { "tag": "v4", "new_sqlite_classes": ["SubRoomDO"] },
-    { "tag": "v5", "new_sqlite_classes": ["BearRoomDO"] }
+    { "tag": "v5", "new_sqlite_classes": ["BearRoomDO"] },
+    { "tag": "v6", "new_sqlite_classes": ["CrowdRoomDO"] }
   ]
 }

@@ -21,9 +21,16 @@ const HELP_S = 2 // and then the bear holds by itself what nobody has taken yet
 const PAIRS: readonly (readonly Part[])[] = [['leftFoot', 'leftHand'], ['leftFoot', 'rightFoot'], ['rightFoot', 'rightHand'], ['leftHand', 'rightHand']]
 export const turnAt = (t: number, swap: boolean | undefined) => (swap ? Math.floor(t / SWAP_S) : 0)
 export const helpedAt = (t: number, swap: boolean | undefined) => !!swap && t >= SWAP_S && t % SWAP_S < HELP_S
+/** How two riders share the bear: a side each, or one the pedals and the other the bars. Changing places, they may go through both. */
+export type Split = 'halves' | 'roles' | 'both'
+/** What holds, whatever has been chosen: without changes only one way is possible. */
+export const splitOf = (split: Split | undefined, swap: boolean | undefined): Split => (swap ? (split ?? 'both') : split === 'roles' ? 'roles' : 'halves')
 /** The parts of each rider after so many changes. */
-export function partsOn(riders: number, turn: number): readonly (readonly Part[])[] {
-  if (riders === 2) return [PAIRS[turn % 4], PAIRS[(turn + 2) % 4]]
+export function partsOn(riders: number, turn: number, split: Split = 'both'): readonly (readonly Part[])[] {
+  if (riders === 2) {
+    const round = split === 'both' ? PAIRS : PAIRS.filter((_, i) => i % 2 === (split === 'roles' ? 1 : 0))
+    return [0, round.length / 2].map((from) => round[(turn + from) % round.length])
+  }
   const seats = seatsFor(riders)
   return seats.map((_, i) => seats[(i + turn) % seats.length])
 }

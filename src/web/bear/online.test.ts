@@ -112,3 +112,17 @@ describe('two phones and one bear', () => {
     expect(phones.map((phone) => phone.resting)).toEqual([false, false])
   })
 })
+
+it('says whose parts the computer moves, and when the rider is back', () => {
+  const { phones, pass } = world([60, 60])
+  pass(500)
+  phones[0].send({ t: 'start' })
+  const both = () => phones.forEach((p) => p.advance())
+  pass(2000, both)
+  expect(phones[0].led([])).toEqual([false, false])
+  // The other phone falls silent.
+  pass(4000, () => phones[0].advance())
+  expect(phones[0].led([false, false])).toEqual([false, true])
+  pass(1000, both)
+  expect(phones[0].led([false, true])).toEqual([false, false])
+})

@@ -15,7 +15,7 @@ export type Route =
   | { name: 'phone'; code?: string; friend?: string }
   | { name: 'sub'; code?: string; friend?: string }
   | { name: 'bear'; code?: string; friend?: string }
-  | { name: 'crowd'; seed: number | null; seconds: number | null }
+  | { name: 'crowd'; code?: string; friend?: string; seed?: number; seconds?: number }
   | { name: 'queue'; map: MapId | 'any' }
   | { name: 'bot'; map: MapId; seed: number | null; first?: PlayerId; hand?: CardType[] }
 
@@ -26,18 +26,21 @@ export function parseRoute(pathname: string, search: string): Route {
   if (room) return { name: 'room', code: room[1].toUpperCase() }
   const friend = /^\/play\/([a-z0-9]{1,16})\/?$/.exec(pathname)
   if (friend) return { name: 'play', friend: friend[1] }
-  // The games for a company: /phone, /sub and /bear, their rooms and calls.
-  const party = /^\/(phone|sub|bear)(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
-  if (party) return { name: party[1] as 'phone' | 'sub' | 'bear', ...(party[2] ? { code: party[2].toUpperCase() } : {}), ...(party[3] ? { friend: party[3] } : {}) }
+  // The games for a company: /phone, /sub, /bear and /crowd, their rooms and calls.
+  const party = /^\/(phone|sub|bear|crowd)(?:\/r\/([A-Za-z0-9]{1,16})|\/play\/([a-z0-9]{1,16}))?\/?$/.exec(pathname)
+  if (party) {
+    const name = party[1] as 'phone' | 'sub' | 'bear' | 'crowd'
+    if (party[2]) return { name, code: party[2].toUpperCase() }
+    if (party[3]) return { name, friend: party[3] }
+    if (name !== 'crowd') return { name }
+    // A round against the computer can be staged, to be shown again.
+    const number = (key: string) => (/^\d{1,9}$/.test(query.get(key) ?? '') ? { [key]: Number(query.get(key)) } : {})
+    return { name, ...number('seed'), ...number('seconds') }
+  }
   switch (pathname) {
     case '/new': {
       const mode = query.get('mode')
       return { name: 'new', mode: mode === 'quick' || mode === 'bot' ? mode : 'friend' }
-    }
-    // Not in the list of games yet: only against the computer so far. A round can be staged, to be shown again.
-    case '/crowd': {
-      const number = (name: string) => (/^\d{1,9}$/.test(query.get(name) ?? '') ? Number(query.get(name)) : null)
-      return { name: 'crowd', seed: number('seed'), seconds: number('seconds') }
     }
     case '/games':
       return { name: 'games' }

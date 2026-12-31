@@ -45,6 +45,9 @@ export const sound = {
   /** The places will change; and they have. */
   soon: () => [0, 1, 2].forEach((at) => tone(660, 655, 0.12, 0.08, 'triangle', at)),
   swap: () => [660, 990].forEach((f, i) => tone(f, f, 0.18, 0.1, 'triangle', i * 0.1)),
+  /** A friend is gone; a friend is back. */
+  gone: () => [520, 390].forEach((f, i) => tone(f, f * 0.98, 0.22, 0.09, 'triangle', i * 0.14)),
+  returned: () => [390, 520].forEach((f, i) => tone(f, f, 0.16, 0.09, 'triangle', i * 0.1)),
   bump: () => tone(140, 60, 0.16, 0.16, 'triangle'),
   splash: () => tone(900, 250, 0.25, 0.05, 'triangle'),
   fall: () => (tone(260, 50, 0.5, 0.18, 'triangle'), tone(120, 45, 0.3, 0.14, 'square', 0.15)),

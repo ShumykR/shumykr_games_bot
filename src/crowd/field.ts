@@ -65,6 +65,23 @@ export function spotAt(place: Place, others: readonly Point[], rng: Rng, close =
   return standable(best)
 }
 
+/** A place in the ring of those who dance round the fiddler. */
+export function danceSpot(others: readonly Point[], rng: Rng): Point {
+  const { x, y } = placeOf('music')
+  let best: Point = GATE
+  let room = -1
+  for (let i = 0; i < 6; i++) {
+    const a = rng() * 2 * Math.PI
+    const r = 8.6 + rng() * 4.4
+    const p = standable([x + Math.cos(a) * r, y + Math.sin(a) * r])
+    const free = Math.min(9, ...others.map((o) => apart(o, p)))
+    if (free > room) [best, room] = [p, free]
+  }
+  return best
+}
+/** Near enough to the fiddler to be one of the dancers. */
+export const dances = (p: Point) => apart(p, [placeOf('music').x, placeOf('music').y]) < 14.5
+
 export function openSpot(rng: Rng): Point {
   return standable([(rng() - 0.5) * (WIDE - 8), -LONG / 2 + 9 + rng() * (LONG - 14)])
 }

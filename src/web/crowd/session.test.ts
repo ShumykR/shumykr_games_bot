@@ -10,13 +10,12 @@ const play = (seed: number, seconds: number, each: (c: LocalCrowd) => void = () 
 }
 
 describe('a round on this device', () => {
-  it('ends for everybody, and gives points from the most to the least', () => {
+  it('ends for everybody, and gives points', () => {
     const c = play(3, 200)
     expect(c.view.over).toBe(true)
-    const results = c.results()
-    expect(results).toHaveLength(4)
-    expect(results.map((r) => r.points)).toEqual(results.map((r) => r.points).sort((a, b) => b - a))
-    expect(results.find((r) => r.seat === ME)!.errands).toBeGreaterThanOrEqual(0)
+    const results = c.results()!
+    expect(results.map((r) => r.seat)).toEqual([0, 1, 2, 3])
+    expect(results[ME].errands).toBeGreaterThanOrEqual(0)
   })
 
   it('tells of every event once', () => {

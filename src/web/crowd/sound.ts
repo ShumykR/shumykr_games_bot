@@ -40,6 +40,7 @@ export const sound = {
   found: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.22, 0.1, 'triangle', i * 0.08)),
   wrong: () => (tone(330, 190, 0.35, 0.12, 'square'), tone(220, 120, 0.4, 0.1, 'square', 0.18)),
   rain: () => Array.from({ length: 24 }, (_, i) => tone(1800 + ((i * 377) % 1600), 700, 0.07, 0.018, 'triangle', i * 0.3)),
+  dance: () => [587, 740, 880, 740, 587].forEach((f, i) => tone(f, f * 1.01, 0.2, 0.05, 'sawtooth', i * 0.13)),
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.3, 0.09, 'triangle', i * 0.13)),
   lose: () => [440, 370, 294].forEach((f, i) => tone(f, f * 0.97, 0.4, 0.1, 'triangle', i * 0.2)),
   fiddle: (near: number) => TUNE[phrase++ % TUNE.length].forEach((f, i) => tone(f, f * 1.01, 0.26, 0.028 * near, 'sawtooth', i * 0.24)),

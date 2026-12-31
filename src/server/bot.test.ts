@@ -75,6 +75,7 @@ describe('the bot', () => {
     expect(button(answer(say('/start p_ab12cd'), 'https://game'))).toBe('https://game/phone/r/AB12CD')
     expect(button(answer(say('/start s_ab12cd'), 'https://game'))).toBe('https://game/sub/r/AB12CD')
     expect(button(answer(say('/start b_ab12cd'), 'https://game'))).toBe('https://game/bear/r/AB12CD')
+    expect(button(answer(say('/start c_ab12cd'), 'https://game'))).toBe('https://game/crowd/r/AB12CD')
   })
 
   const friends = Array.from({ length: 8 }, (_, i) => ({ ref: `ref${i}`, nick: `Друг ${i}`, avatar: 0, reachable: true }))
@@ -83,7 +84,7 @@ describe('the bot', () => {
     const rows = (answer(say('/start'), 'https://game', friends) as any).reply_markup.inline_keyboard
     expect(rows[0].map((b: any) => b.web_app.url)).toEqual(['https://game/conquest', 'https://shumykr.github.io/head-bash/'])
     expect(rows[1].map((b: any) => b.web_app.url)).toEqual(['https://game/phone', 'https://game/sub'])
-    expect(rows[2].map((b: any) => b.web_app.url)).toEqual(['https://game/bear'])
+    expect(rows[2].map((b: any) => b.web_app.url)).toEqual(['https://game/bear', 'https://game/crowd'])
     expect(rows.slice(3).map((r: any) => r.map((b: any) => b.callback_data))).toEqual([['f:ref0', 'f:ref1'], ['f:ref2', 'f:ref3'], ['f:ref4', 'f:ref5'], ['fnew']])
     expect(rows[3][0].text).toContain('Друг 0')
   })
@@ -102,9 +103,9 @@ describe('the bot', () => {
     expect(await press('f:ref7')).toEqual({ method: 'answerCallbackQuery', callback_query_id: 'q' })
     expect(calls.at(-1)).toMatchObject(['editMessageText', { chat_id: 7, message_id: 5 }])
     expect(calls.at(-1)[1].text).toContain('Друг 7')
-    expect(targets()).toEqual(['https://game/play/ref7', 'hb:ref7', 'https://game/phone/play/ref7', 'https://game/sub/play/ref7', 'https://game/bear/play/ref7', 'menu'])
+    expect(targets()).toEqual(['https://game/play/ref7', 'hb:ref7', 'https://game/phone/play/ref7', 'https://game/sub/play/ref7', 'https://game/bear/play/ref7', 'https://game/crowd/play/ref7', 'menu'])
     await press('fnew')
-    expect(targets()).toEqual(['https://game/new?mode=friend', 'hbnew', 'https://game/phone', 'https://game/sub', 'https://game/bear', 'menu'])
+    expect(targets()).toEqual(['https://game/new?mode=friend', 'hbnew', 'https://game/phone', 'https://game/sub', 'https://game/bear', 'https://game/crowd', 'menu'])
     await press('menu')
     expect(targets()).toContain('f:ref0')
     expect(calls).toHaveLength(3)
@@ -124,7 +125,8 @@ describe('the bot', () => {
     expect((await press(8)).text).toBeTruthy()
     expect((await press(7, 'sn')).text).toBeUndefined()
     expect((await press(7, 'bn')).text).toBeUndefined()
-    expect(heard).toEqual([['phone', 7, 'ABC234'], ['phone', 8, 'ABC234'], ['sub', 7, 'ABC234'], ['bear', 7, 'ABC234']])
+    expect((await press(7, 'cn')).text).toBeUndefined()
+    expect(heard).toEqual([['phone', 7, 'ABC234'], ['phone', 8, 'ABC234'], ['sub', 7, 'ABC234'], ['bear', 7, 'ABC234'], ['crowd', 7, 'ABC234']])
   })
 
   it('passes the buttons of invitations and a blocked bot on to the hub', async () => {

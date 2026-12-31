@@ -25,6 +25,8 @@ export function parseBearMsg(raw: unknown): BearClientMsg | null {
     }
     case 'swap':
       return typeof msg.on === 'boolean' ? { t: 'swap', on: msg.on } : null
+    case 'split':
+      return msg.split === 'halves' || msg.split === 'roles' || msg.split === 'both' ? { t: 'split', split: msg.split } : null
     case 'start':
     case 'leave':
     case 'again':

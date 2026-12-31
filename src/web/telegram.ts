@@ -48,12 +48,12 @@ export const telegramNick = () => nickFrom(app?.initDataUnsafe.user)
 export const telegramPhoto = () => app?.initDataUnsafe.user?.photo_url || undefined
 
 /**
- * Where a Mini App just opened should be, or null to stay: the room of `startapp` (`p_CODE` is the broken phone, `s_CODE` the submarines, `b_CODE` the bear),
+ * Where a Mini App just opened should be, or null to stay: the room of `startapp` (`p_CODE` is the broken phone, `s_CODE` the submarines, `b_CODE` the bear, `c_CODE` the crowd),
  * else the list of games, when the address is the bare one that the Main Mini App has in @BotFather.
  */
 export function launchPath(startParam: string | undefined, pathname: string): string | null {
-  const room = /^(p_|s_|b_)?([A-Za-z0-9]{1,16})$/.exec(startParam ?? '')
-  if (room) return `${room[1] ? { p_: '/phone', s_: '/sub', b_: '/bear' }[room[1]] : ''}/r/${room[2].toUpperCase()}`
+  const room = /^(p_|s_|b_|c_)?([A-Za-z0-9]{1,16})$/.exec(startParam ?? '')
+  if (room) return `${room[1] ? { p_: '/phone', s_: '/sub', b_: '/bear', c_: '/crowd' }[room[1]] : ''}/r/${room[2].toUpperCase()}`
   return pathname === '/' ? '/games' : null
 }
 

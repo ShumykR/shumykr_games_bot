@@ -1,10 +1,11 @@
 /** Helpers for hibernatable WebSockets. */
 import type { BearServerMsg } from '../shared/bearProtocol'
+import type { CrowdServerMsg } from '../shared/crowdProtocol'
 import type { PhoneServerMsg } from '../shared/phoneProtocol'
 import type { QueueMsg, ServerMsg } from '../shared/protocol'
 import type { SubServerMsg } from '../shared/subProtocol'
 
-export function send(ws: WebSocket, msg: ServerMsg | QueueMsg | PhoneServerMsg | SubServerMsg | BearServerMsg): void {
+export function send(ws: WebSocket, msg: ServerMsg | QueueMsg | PhoneServerMsg | SubServerMsg | BearServerMsg | CrowdServerMsg): void {
   try {
     ws.send(JSON.stringify(msg))
   } catch {
