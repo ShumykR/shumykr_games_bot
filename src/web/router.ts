@@ -9,7 +9,6 @@ export type Route =
   | { name: 'home' }
   | { name: 'games' }
   | { name: 'new'; mode: PickMode }
-  | { name: 'profile' }
   | { name: 'rules' }
   | { name: 'room'; code: string }
   | { name: 'play'; friend: string }
@@ -36,8 +35,6 @@ export function parseRoute(pathname: string, search: string): Route {
     }
     case '/games':
       return { name: 'games' }
-    case '/profile':
-      return { name: 'profile' }
     case '/rules':
       return { name: 'rules' }
     case '/queue':

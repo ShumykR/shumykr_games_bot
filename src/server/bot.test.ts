@@ -3,7 +3,8 @@ import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answer, webhook } from './bot'
 import type { Env } from './env'
-import { MAX_AGE_S, shownProfile, telegramId, telegramUser, webhookSecret } from './initData'
+import { MAX_AGE_S, telegramId, telegramUser, webhookSecret } from './initData'
+import { shownProfile } from './shown'
 
 const TOKEN = '123456:test-token'
 const NOW = 1_800_000_000_000
@@ -33,14 +34,21 @@ describe('launch data', () => {
   })
 
   it('tells whether the player lets the bot write', async () => {
-    expect(await telegramUser(sign(fields()), TOKEN, NOW)).toEqual({ id: 5_000_000_001, canWrite: false })
+    expect(await telegramUser(sign(fields()), TOKEN, NOW)).toEqual({ id: 5_000_000_001, canWrite: false, name: { first_name: 'Оля & Ко' } })
     const user = JSON.stringify({ id: 9, allows_write_to_pm: true })
-    expect(await telegramUser(sign(fields({ user })), TOKEN, NOW)).toEqual({ id: 9, canWrite: true })
+    expect(await telegramUser(sign(fields({ user })), TOKEN, NOW)).toEqual({ id: 9, canWrite: true, name: {} })
     const photo = async (url: unknown) => (await telegramUser(sign(fields({ user: JSON.stringify({ id: 9, photo_url: url }) })), TOKEN, NOW))!.photo
     expect(await photo('https://t.me/i/userpic/320/a.svg')).toBe('https://t.me/i/userpic/320/a.svg')
     for (const bad of ['javascript:alert(1)', 'http://t.me/a', `https://t.me/${'a'.repeat(300)}`, 5]) expect(await photo(bad)).toBeUndefined()
-    expect(shownProfile({ nick: 'А', avatar: 1 }, 'https://t.me/a')).toEqual({ nick: 'А', avatar: 1, photo: 'https://t.me/a' })
-    expect(shownProfile({ nick: 'А', avatar: 1, drawn: true }, 'https://t.me/a')).toEqual({ nick: 'А', avatar: 1 })
+  })
+
+  it('shows a player as Telegram knows them, whatever the app says', () => {
+    const said = { nick: 'Адмін', avatar: 1 }
+    const user = { id: 9, canWrite: false, name: { first_name: 'Оля' } }
+    expect(shownProfile(said, { ...user, photo: 'https://t.me/a' })).toEqual({ nick: 'Оля', avatar: 1, photo: 'https://t.me/a' })
+    expect(shownProfile(said, user)).toEqual({ nick: 'Оля', avatar: 1 })
+    expect(shownProfile(said, { ...user, name: {} })).toEqual(said)
+    expect(shownProfile(said, null)).toEqual(said)
   })
 
   it('refuses data that is old, from the future or undated', async () => {

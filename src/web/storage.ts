@@ -1,11 +1,11 @@
 /** What the device remembers. Every call works without storage too, for as long as the tab lives. */
-import type { OwnProfile } from '../shared/protocol'
 
 const memory = new Map<string, string>()
 const AVATARS = 12
 const ROOMS_KEPT = 10
 /** A match cannot outlast this, so an older one is no longer worth offering. */
 const RESUME_MS = 45 * 60 * 1000
+const ROOM_MS = 60 * 60 * 1000
 
 export function read(key: string): string | null {
   try {
@@ -51,26 +51,24 @@ function json<T>(key: string): T | null {
   }
 }
 
-/** The photo is not kept: Telegram tells it at every start. */
-export const saveProfile = ({ photo: _, ...profile }: OwnProfile) => write('profile', JSON.stringify(profile))
+/** Who the player is without Telegram: a drawing and a name for it, made once. `names` are in the order of the drawings. */
+export function guest(names: string[]): { nick: string; avatar: number } {
+  const saved = json<{ avatar: number; number: number }>('guest')
+  const { avatar, number } = saved && Number.isInteger(saved.avatar) && Number.isInteger(saved.number) ? saved : { avatar: Math.floor(Math.random() * AVATARS), number: 10 + Math.floor(Math.random() * 90) }
+  if (!saved) write('guest', JSON.stringify({ avatar, number }))
+  return { nick: `${names[avatar % names.length]} ${number}`, avatar }
+}
 
-/** A nick as `loadProfile` makes them, not one that a player has typed. */
-const GENERATED = /^(Кіт|Жаба|Робот|Лис|Сова|Панда|Лицар|Прибулець|Пінгвін|Ведмідь|Восьминіг|Привид|Cat|Frog|Robot|Fox|Owl|Panda|Knight|Alien|Penguin|Bear|Octopus|Ghost) [1-9]\d$/
+/** The room of a game for a company that the player was in last, or null once it must be gone: rooms do not live longer. */
+export function lastRoom(game: string): string | null {
+  const saved = json<{ code: string; at: number }>(`${game}.last`)
+  return saved && Date.now() - saved.at < ROOM_MS ? saved.code : null
+}
+export const setLastRoom = (game: string, code: string | null) => write(`${game}.last`, code && JSON.stringify({ code, at: Date.now() }))
 
-/** The saved profile, or on the first visit a new one: `known` as the nick, else a generated one. `names` are indexed like the avatars. */
-export function loadProfile(names: string[], known: string | null = null): OwnProfile {
-  const saved = json<OwnProfile>('profile')
-  if (saved && typeof saved.nick === 'string' && saved.nick.trim() && Number.isInteger(saved.avatar)) {
-    if (!known || !GENERATED.test(saved.nick)) return saved
-    // Before Telegram has told the name.
-    const named = { ...saved, nick: known }
-    saveProfile(named)
-    return named
-  }
-  const avatar = Math.floor(Math.random() * AVATARS)
-  const profile = { nick: known ?? `${names[avatar % names.length]} ${10 + Math.floor(Math.random() * 90)}`.slice(0, 16), avatar }
-  saveProfile(profile)
-  return profile
+/** What older versions kept: nicks and drawings that players chose, and rooms without a time. */
+export function dropOld(): void {
+  for (const key of ['profile', 'phone.room', 'sub.room', 'bear.room']) write(key, null)
 }
 
 export const knowsRoom = (code: string) => (json<string[]>('rooms') ?? []).includes(code)

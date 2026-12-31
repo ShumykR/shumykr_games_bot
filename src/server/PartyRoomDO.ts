@@ -3,12 +3,13 @@ import { DurableObject } from 'cloudflare:workers'
 import type { Rng } from '../engine/types'
 import type { BearServerMsg } from '../shared/bearProtocol'
 import type { PhoneServerMsg } from '../shared/phoneProtocol'
-import type { OwnProfile, Profile } from '../shared/protocol'
+import type { Profile } from '../shared/protocol'
 import type { SubServerMsg } from '../shared/subProtocol'
 import type { Env } from './env'
-import { shownProfile, telegramUser } from './initData'
+import { telegramUser } from './initData'
 import type { Joined, Out, PartyData, PartyReport } from './party'
 import { cryptoRng, roomCode } from './random'
+import { shownProfile } from './shown'
 import { close, send, upgrade } from './socket'
 
 interface Attachment {
@@ -19,7 +20,7 @@ interface Attachment {
 interface Hello {
   t: 'hello'
   token: string
-  profile: OwnProfile
+  profile: Profile
   tg?: string
 }
 
@@ -132,7 +133,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
       out = room.handle(seat, msg, now, cryptoRng)
     } else {
       if (!hello) return send(ws, { t: 'error', code: 'bad_message' })
-      const joined = room.join(hello.token, shownProfile(hello.profile, user?.photo), now, user?.id)
+      const joined = room.join(hello.token, shownProfile(hello.profile, user), now, user?.id)
       if (joined.seat === null) return this.refuse(ws, joined.error)
       // The same seat in another tab, or on another device of the same account.
       for (const other of this.ctx.getWebSockets()) {

@@ -5,7 +5,7 @@ import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { browser, socketUrl } from '../session/platform'
 import { makeRoom } from '../server'
-import { knowsRoom, rememberRoom, token, write } from '../storage'
+import { knowsRoom, rememberRoom, setLastRoom, token } from '../storage'
 import { askToWrite, initData, inTelegram } from '../telegram'
 import { useOnline } from '../useOnline'
 import { Avatar } from '../avatars'
@@ -37,9 +37,6 @@ export function You() {
         <small>{T.youPlayAs}</small>
         <strong>{profile.nick}</strong>
       </span>
-      <button type="button" onClick={() => navigate('/profile', { state: { inApp: true } })}>
-        {T.change}
-      </button>
     </div>
   )
 }
@@ -91,8 +88,8 @@ function Connected({ code }: { code: string }) {
   const phase = state?.room?.phase
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
-    if (phase) write('sub.room', code)
-    if (fatal === 'full' || fatal === 'not_found' || fatal === 'started') write('sub.room', null)
+    if (phase) setLastRoom('sub', code)
+    if (fatal === 'full' || fatal === 'not_found' || fatal === 'started') setLastRoom('sub', null)
     setMenu(false)
   }, [phase, fatal, code])
 
@@ -107,7 +104,7 @@ function Connected({ code }: { code: string }) {
   const open = () => setMenu(true)
   const quit = () => {
     session.send({ t: 'leave' })
-    write('sub.room', null)
+    setLastRoom('sub', null)
     toGames()
   }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { launchPath, nickFrom, telegramInvite } from './telegram'
+import { nickFrom } from '../shared/nick'
+import { launchPath, telegramInvite } from './telegram'
 
 describe('Telegram', () => {
   it('makes a nick the server accepts from any name', () => {

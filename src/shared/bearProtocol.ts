@@ -2,7 +2,7 @@
 import type { Part } from '../bear/parts'
 import type { Medal } from '../bear/medals'
 import type { Pull, Pulls, Ride } from '../bear/ride'
-import type { OwnProfile, Profile } from './protocol'
+import type { Profile } from './protocol'
 
 /** What one rider pulls. The server takes only the parts that are theirs. */
 export interface OwnPull {
@@ -12,7 +12,7 @@ export interface OwnPull {
 }
 
 export type BearClientMsg =
-  | { t: 'hello'; token: string; profile: OwnProfile; tg?: string }
+  | { t: 'hello'; token: string; profile: Profile; tg?: string }
   | { t: 'start' } | { t: 'leave' } | { t: 'again' }
   | { t: 'swap'; on: boolean } // the host, before the ride: whether the riders change places on the way
   | { t: 'pull'; n: number; pull: OwnPull } // n grows; about ten a second during a ride, so that silence means gone

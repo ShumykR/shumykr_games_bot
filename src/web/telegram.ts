@@ -2,6 +2,7 @@
  * The game as a Telegram Mini App. Telegram opens the page with launch data in the address;
  * only then is its script loaded, so the game in a plain browser is untouched.
  */
+import { nickFrom } from '../shared/nick'
 import type { BotInfo } from '../shared/protocol'
 import { read, write } from './storage'
 
@@ -34,7 +35,6 @@ const SDK = 'https://telegram.org/js/telegram-web-app.js?65'
 const SDK_WAIT_MS = 6000
 const FLAG = 'conquest.telegram'
 const INK = '#2e2a2b'
-const NICK_MAX = 16
 
 let app: WebApp | null = null
 let bot: BotInfo | null = null
@@ -42,18 +42,6 @@ let bot: BotInfo | null = null
 export const inTelegram = () => app !== null
 /** Signed by Telegram; the server learns from it who is playing. */
 export const initData = () => app?.initData || undefined
-
-/** A nick made of the player's name in Telegram. */
-export function nickFrom(user: { first_name?: string; username?: string } | undefined): string | null {
-  for (const name of [user?.first_name, user?.username]) {
-    let nick = ''
-    // By whole characters: half an emoji is not a name.
-    for (const char of name?.trim() ?? '') if (nick.length + char.length <= NICK_MAX) nick += char
-      else break
-    if (nick.trim()) return nick.trim()
-  }
-  return null
-}
 
 export const telegramNick = () => nickFrom(app?.initDataUnsafe.user)
 export const telegramPhoto = () => app?.initDataUnsafe.user?.photo_url || undefined

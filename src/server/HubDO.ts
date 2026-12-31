@@ -6,6 +6,7 @@ import { ArenaCore } from './ArenaCore'
 import { arenaApi, EVENTS_PAGE } from './arenaApi'
 import { callTelegram, type Reply } from './botApi'
 import type { Env } from './env'
+import { forgetOnce } from './forget'
 import { HubCore, type Call, type RoomReport } from './HubCore'
 import { People, type Store } from './People'
 import type { PartyReport } from './party'
@@ -39,6 +40,7 @@ export class HubDO extends DurableObject<Env> {
       delete: (key) => void kv.delete(key),
       list: <T>(prefix: string) => [...kv.list<T>({ prefix })],
     }
+    forgetOnce(store)
     this.people = new People(store, cryptoRng)
     this.core = new HubCore(store, this.people)
     this.arena = new ArenaCore(store, this.people)

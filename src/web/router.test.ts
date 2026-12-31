@@ -13,7 +13,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/new', '?mode=zzz')).toEqual({ name: 'new', mode: 'friend' })
     expect(parseRoute('/queue', '?map=any')).toEqual({ name: 'queue', map: 'any' })
     expect(parseRoute('/queue', '?map=mars')).toEqual({ name: 'queue', map: 'any' })
-    expect(parseRoute('/profile', '')).toEqual({ name: 'profile' })
+    expect(parseRoute('/profile', ''), 'a link of older versions').toEqual({ name: 'home' })
     expect(parseRoute('/bot', '?seed=7&map=ukraine')).toEqual({ name: 'bot', map: 'ukraine', seed: 7 })
     expect(parseRoute('/bot', '')).toEqual({ name: 'bot', map: 'ukraine', seed: null })
     expect(parseRoute('/nothing/here', '')).toEqual({ name: 'home' })

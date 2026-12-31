@@ -33,27 +33,36 @@ describe('storage', () => {
     vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse })
     const storage = await load()
     expect(storage.token()).toBe(storage.token())
-    storage.saveProfile({ nick: 'Кіт', avatar: 1 })
-    expect(storage.loadProfile(['x'])).toEqual({ nick: 'Кіт', avatar: 1 })
+    expect(storage.guest(['x'])).toEqual(storage.guest(['x']))
   })
 
-  it('generates a valid nick on the first visit and keeps it', async () => {
+  it('makes a guest on the first visit and keeps them', async () => {
     vi.stubGlobal('localStorage', memory())
-    const { loadProfile } = await load()
+    const { guest } = await load()
     const names = ['Кіт', 'Жаба', 'Робот', 'Лис', 'Сова', 'Панда', 'Лицар', 'Прибулець', 'Пінгвін', 'Ведмідь', 'Восьминіг', 'Привид']
-    const profile = loadProfile(names)
+    const profile = guest(names)
     expect(profile.nick.startsWith(names[profile.avatar])).toBe(true)
     expect(profile.nick.length).toBeLessThanOrEqual(16)
-    expect(loadProfile(names)).toEqual(profile)
+    expect(guest(names)).toEqual(profile)
   })
 
-  it('puts the name from Telegram over a generated nick, but not over a chosen one', async () => {
-    vi.stubGlobal('localStorage', memory())
+  it('offers the last room of a game only while it can exist, and drops what older versions kept', async () => {
+    const storage = memory()
+    vi.stubGlobal('localStorage', storage)
+    for (const key of ['profile', 'bear.room']) storage.setItem(`conquest.${key}`, 'ABC234')
     const s = await load()
-    s.saveProfile({ nick: 'Лис 42', avatar: 3 })
-    expect(s.loadProfile(['x'], 'Оля')).toEqual({ nick: 'Оля', avatar: 3 })
-    s.saveProfile({ nick: 'Лисиця', avatar: 3, drawn: true, photo: 'https://t.me/x.jpg' })
-    expect(s.loadProfile(['x'], 'Оля')).toEqual({ nick: 'Лисиця', avatar: 3, drawn: true })
+    s.dropOld()
+    for (const key of ['profile', 'bear.room']) expect(s.read(key)).toBeNull()
+    vi.useFakeTimers()
+    s.setLastRoom('bear', 'ABC234')
+    expect(s.lastRoom('bear')).toBe('ABC234')
+    expect(s.lastRoom('sub')).toBeNull()
+    vi.advanceTimersByTime(61 * 60 * 1000)
+    expect(s.lastRoom('bear')).toBeNull()
+    s.setLastRoom('bear', 'ABC234')
+    s.setLastRoom('bear', null)
+    expect(s.lastRoom('bear')).toBeNull()
+    vi.useRealTimers()
   })
 
   it('remembers joined rooms and the one to resume', async () => {

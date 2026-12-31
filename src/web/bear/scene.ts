@@ -4,7 +4,7 @@ import {
   IcosahedronGeometry, InstancedMesh, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, Scene, TorusGeometry, Vector3, WebGLRenderer,
   type Material,
 } from 'three'
-import { CARGO, FALL_S, FRONT, REAR, thingX, type Ride } from '../../bear/ride'
+import { CARGO, FALL_S, FRONT, GEAR, REAR, thingX, type Ride } from '../../bear/ride'
 import { BRIDGE, isAnimal, LENGTH, smooth, VERGE, type Ground, type Place, type Road, type ThingKind } from '../../bear/road'
 import { RoadSurface } from './ground'
 
@@ -180,8 +180,8 @@ function details(scene: Scene, road: Road): void {
   stones.forEach((spots, i) => many(scene, [[new ConeGeometry(0.33, 0.07, 6, 1, true).scale(0.93, 1, 0.76), [0xbdb199, 0xaca08a, 0xcbc0aa][i], 0.03]], spots))
   // Beside the road only: the stones on it are real, and `RoadSurface` draws them.
   many(scene, [[pebble(0.07), C.stone, 0.03]], [...on('gravel', 0.7, 2.8, 4, 3000), ...on('dirt', 0.9, 2.8, 3.6, 5000)])
-  many(scene, [[new ConeGeometry(0.1, 0.4, 4), 0x6f9440, 0.16]], [...on('meadow', 0.18, 1.6, 7.5, 7000), ...on('dirt', 0.8, 2.9, 4, 8000)])
-  for (const [seed, color] of [[9000, C.red], [9500, C.paper], [9900, C.pink]]) many(scene, [[tube(0.015, 0.015, 0.3, 3), 0x6f9440, 0.15], [pebble(0.07), color, 0.32]], on('meadow', 1.4, 1.8, 7.5, seed))
+  many(scene, [[new ConeGeometry(0.1, 0.4, 4), 0x6f9440, 0.16]], [...on('mud', 0.18, 1.6, 7.5, 7000), ...on('dirt', 0.8, 2.9, 4, 8000)])
+  for (const [seed, color] of [[9000, C.red], [9500, C.paper], [9900, C.pink]]) many(scene, [[tube(0.015, 0.015, 0.3, 3), 0x6f9440, 0.15], [pebble(0.07), color, 0.32]], on('mud', 1.4, 1.8, 7.5, seed))
 }
 
 /** A plain disc of water lying on the land. */
@@ -698,7 +698,7 @@ export class BearScene {
   private rollOut(s: Ride, passed: number): Ride {
     const left = Math.exp(-passed / ROLL_S)
     const way = s.v * ROLL_S * (1 - left)
-    return { ...s, down: 0, d: s.d + way, x: s.x * left, dir: s.dir * left, bars: s.bars * left, w: s.w * left, sway: s.sway * left, push: 0, v: s.v * left, crank: s.crank + way * 0.85 }
+    return { ...s, down: 0, d: s.d + way, x: s.x * left, dir: s.dir * left, bars: s.bars * left, w: s.w * left, sway: s.sway * left, push: 0, v: s.v * left, crank: s.crank + way * GEAR }
   }
 
   private celebrate(s: Ride, now: number): void {

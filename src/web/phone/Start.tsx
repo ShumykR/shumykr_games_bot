@@ -5,7 +5,7 @@ import { myProfile } from '../profile'
 import { navigate } from '../router'
 import { Screen } from '../screens/Screen'
 import { makeRoom } from '../server'
-import { read, rememberRoom } from '../storage'
+import { lastRoom, rememberRoom } from '../storage'
 import { toGames } from './common'
 import { T } from './text'
 
@@ -18,9 +18,6 @@ function You() {
         <small>{T.youPlayAs}</small>
         <strong>{profile.nick}</strong>
       </div>
-      <button type="button" className="copy" onClick={() => navigate('/profile', { state: { inApp: true } })}>
-        {T.change}
-      </button>
     </div>
   )
 }
@@ -37,7 +34,7 @@ export async function newRoom(): Promise<string> {
 export function Start() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const last = read('phone.room')
+  const last = lastRoom('phone')
   const create = async () => {
     setBusy(true)
     setFailed(false)

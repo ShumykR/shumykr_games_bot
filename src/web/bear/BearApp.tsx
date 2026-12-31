@@ -16,7 +16,7 @@ import { FriendRow } from '../screens/FriendRow'
 import { copyText } from '../screens/Lobby'
 import { browser, socketUrl } from '../session/platform'
 import { makeRoom } from '../server'
-import { knowsRoom, read, rememberRoom, token, write } from '../storage'
+import { knowsRoom, lastRoom, rememberRoom, setLastRoom, token } from '../storage'
 import { askToWrite, initData, inTelegram, loadBot, shareInTelegram, telegramInvite } from '../telegram'
 import { useOnline } from '../useOnline'
 import './bear.css'
@@ -60,7 +60,7 @@ function Connecting() {
 function Start() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const last = read('bear.room')
+  const last = lastRoom('bear')
   const create = async (withFriends: boolean) => {
     setBusy(true)
     setFailed(false)
@@ -207,9 +207,9 @@ function Connected({ code }: { code: string }) {
   }, [phase, code, session])
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
-    if (phase) write('bear.room', code)
+    if (phase) setLastRoom('bear', code)
     if (phase === 'over') (sound.arrived(), sound.cheer())
-    if (fatal && fatal !== 'replaced') write('bear.room', null)
+    if (fatal && fatal !== 'replaced') setLastRoom('bear', null)
   }, [phase, fatal, code])
 
   if (fatal) {
@@ -228,7 +228,7 @@ function Connected({ code }: { code: string }) {
   const { room } = state
   const leave = () => {
     session.send({ t: 'leave' })
-    write('bear.room', null)
+    setLastRoom('bear', null)
     navigate('/bear')
   }
   return (
@@ -262,9 +262,6 @@ function Room({ code }: { code: string }) {
         <span>
           {T.youPlayAs} <b>{profile.nick}</b>
         </span>
-        <button type="button" className="bear-plain" onClick={() => navigate('/profile', { state: { inApp: true } })}>
-          {T.change}
-        </button>
       </div>
       <button
         type="button"

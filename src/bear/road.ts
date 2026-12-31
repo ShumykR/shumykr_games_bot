@@ -2,7 +2,7 @@
  * The road of one ride, made of its seed: the village first and the fair last, and between them four stretches in an order
  * of their own. The server and every phone make the same road, so only the seed is sent.
  */
-export type Ground = 'asphalt' | 'dirt' | 'cobbles' | 'meadow' | 'gravel' | 'planks'
+export type Ground = 'asphalt' | 'dirt' | 'cobbles' | 'mud' | 'gravel' | 'planks'
 interface Cover {
   half: number // metres from the middle to the edge
   drag: number // slows by this share of the speed a second
@@ -13,7 +13,7 @@ const COVERS: Record<Ground, Cover> = {
   asphalt: { half: 2.6, drag: 0, grip: 1, shake: 0 },
   dirt: { half: 2.6, drag: 0, grip: 0.95, shake: 0.5 },
   cobbles: { half: 2.8, drag: 0.01, grip: 1, shake: 2.5 },
-  meadow: { half: 4.6, drag: 0.02, grip: 0.9, shake: 0.8 }, // no road at all, only a trodden path
+  mud: { half: 4.6, drag: 0.1, grip: 0.75, shake: 0.5 }, // no road at all, only a trail firmer than the bog beside it: see `sinkAt`
   gravel: { half: 2.6, drag: 0.01, grip: 0.72, shake: 1.5 },
   planks: { half: 1.7, drag: 0.02, grip: 1, shake: 1 }, // beyond the edge is the river
 }
@@ -63,7 +63,7 @@ export interface Section {
 const PLAN: Record<Place, { long: number; ground: Ground; things: ThingKind[] }> = {
   village: { long: 95, ground: 'asphalt', things: ['goose', 'bale', 'dog'] },
   sunflowers: { long: 150, ground: 'dirt', things: ['bale', 'bale', 'bale', 'hole', 'hole', 'hedgehog', 'stones', 'dog'] },
-  swamp: { long: 140, ground: 'meadow', things: ['goose', 'goose', 'goose', 'goose', 'puddle', 'puddle', 'puddle', 'cow'] },
+  swamp: { long: 140, ground: 'mud', things: ['goose', 'goose', 'goose', 'goose', 'puddle', 'puddle', 'puddle', 'cow'] },
   bridge: { long: 120, ground: 'cobbles', things: ['hole', 'puddle', 'goose', 'bale'] },
   hill: { long: 150, ground: 'gravel', things: ['stones', 'stones', 'bale', 'bale', 'hole', 'hedgehog', 'cow'] },
   fair: { long: 95, ground: 'cobbles', things: ['goose', 'goose', 'dog'] },
@@ -87,6 +87,10 @@ export interface Road {
   height(d: number): number
   /** The shape of the surface over `height`: ruts, bumps and pits, `off` metres from the middle. With the stones, or as it is drawn, without. */
   relief(off: number, d: number, stones?: boolean): number
+  /** How deep a wheel sinks here: 0 on firm ground, 0.3 on the trail through the swamp, 1 in the bog beside it. */
+  sinkAt(off: number, d: number): number
+  /** Where that trail winds, metres from the middle; 0 outside the swamp. */
+  trailAt(d: number): number
   /** Whether a wheel here is in water. */
   wetAt(off: number, d: number): boolean
   surfaceAt(d: number): Surface
@@ -135,7 +139,11 @@ const SHAPES: Record<Ground, (o: number, d: number, q: number) => number> = {
     return -ruts * (0.075 + 0.035 * Math.sin(d / 9 + q)) + 0.028 * Math.sin(d * 8) * smooth(Math.sin(d / 15 + q) * 3 - 1)
   },
   cobbles: (o, d, q) => 0.016 * Math.sin(o * 8 + q) * Math.sin(d * 6 + q) + 0.035 * Math.sin(d * 1.2 + q) * Math.sin(o * 1.3 + q),
-  meadow: (o, d, q) => (0.015 + 0.095 * smooth(Math.abs(o) - 0.7)) * Math.sin(d * 1.25 + q) * Math.sin(o * 1.5 + q) + 0.012 * Math.sin(d * 3.1),
+  mud(o, d, q) {
+    // The bog lies lower than the trail and is all lumps.
+    const bog = beside(o, d, q)
+    return -0.05 * bog + (0.012 + 0.04 * bog) * Math.sin(d * 1.7 + q) * Math.sin(o * 2.1 + q)
+  },
   gravel(o, d, q) {
     // Rain has cut furrows slantwise across the road.
     const n = Math.floor(d / 14)
@@ -145,6 +153,9 @@ const SHAPES: Record<Ground, (o: number, d: number, q: number) => number> = {
   planks: (_, d) => 0.02 * Math.sin(Math.floor(d * 2) * 2.7),
 }
 const rutAt = (d: number, q: number) => 0.15 * Math.sin(d / 7 + q)
+const trail = (d: number, q: number) => 1.5 * Math.sin(d / 13 + q)
+/** 0 on the trail through the swamp, 1 in the bog. */
+const beside = (o: number, d: number, q: number) => smooth((Math.abs(o - trail(d, q)) - 0.8) / 0.6)
 
 function make(seed: number): Road {
   const lot = lots(seed)
@@ -225,7 +236,7 @@ function make(seed: number): Road {
   dig(find('village'), 1, (d) => ({ kind: 'hump', d, off: 0, wide: VERGE, long: 0.4, deep: -0.09 }))
   dig(find('village'), 3, (d) => ({ kind: 'hole', d, off: either() * (0.2 + more() * 1.3), wide: 0.4 + more() * 0.2, long: 0.4 + more() * 0.25, deep: 0.08 + more() * 0.04 }))
   dig(find('sunflowers'), 4, (d) => ({ kind: 'puddle', d, off: either() * RUT + rutAt(d, q), wide: 0.45, long: 1 + more() * 0.6, deep: 0.08 })) // the water stands in a rut
-  dig(find('swamp'), 4, (d) => ({ kind: 'puddle', d, off: either() * more() * 2.4, wide: 0.7 + more() * 0.7, long: 0.7 + more() * 0.6, deep: 0.1 }))
+  dig(find('swamp'), 4, (d) => ({ kind: 'puddle', d, off: trail(d, q) + either() * (1.6 + more()), wide: 0.7 + more() * 0.7, long: 0.7 + more() * 0.6, deep: 0.1 }))
   dig(find('bridge'), 4, (d) => ({ kind: 'hole', d, off: either() * more() * 1.6, wide: 0.5 + more() * 0.5, long: 0.5 + more() * 0.5, deep: 0.07 + more() * 0.05 })) // sunken stones
   dig(find('hill'), 4, (d) => ({ kind: 'hole', d, off: either() * (0.3 + more() * 1.3), wide: 0.4 + more() * 0.2, long: 0.5 + more() * 0.3, deep: 0.15 + more() * 0.05 }))
   dig(find('fair'), 2, (d) => ({ kind: 'puddle', d, off: either() * more() * 1.5, wide: 0.6 + more() * 0.3, long: 0.6 + more() * 0.3, deep: 0.07 }))
@@ -235,7 +246,7 @@ function make(seed: number): Road {
     if (d < 25 || Math.abs(d - river) < BRIDGE + 1 || pits.some((p) => inside({ ...p, wide: p.wide + 0.2, long: p.long + 0.2 }, off, d) > 0)) return
     stones.push({ d, off, r, loose: r < 0.1 })
   }
-  const STEP: Partial<Record<Ground, number>> = { dirt: 2.6, meadow: 5, gravel: 0.45 }
+  const STEP: Partial<Record<Ground, number>> = { dirt: 2.6, mud: 9, gravel: 0.45 }
   for (let d = 25; d < LENGTH - 10; ) {
     const { kind, half } = surfaceAt(d)
     if (STEP[kind]) drop(d, (more() * 2 - 1) * half, 0.045 + more() ** 3 * 0.1)
@@ -264,8 +275,11 @@ function make(seed: number): Road {
     if (withStones) for (const s of stonesAt(d)) y += s.r * (s.loose ? 0.35 : 0.8) * bell(Math.hypot(o - s.off, d - s.d) / (s.r + 0.1))
     return y
   }
+  const muddy = (d: number) => surfaceAt(d).kind === 'mud'
+  const sinkAt = (o: number, d: number) => (muddy(d) ? 0.3 + 0.7 * beside(o, d, q) : 0)
+  const trailAt = (d: number) => (muddy(d) ? trail(d, q) : 0)
   const wetAt = (o: number, d: number) => pitsAt(d).some((p) => p.kind === 'puddle' && inside(p, o, d) > 0.35)
-  return { seed, sections, surfaces, things, pits, stones, river, top, middle, height, relief, wetAt, surfaceAt, sectionAt: (d) => last(sections, d) }
+  return { seed, sections, surfaces, things, pits, stones, river, top, middle, height, relief, sinkAt, trailAt, wetAt, surfaceAt, sectionAt: (d) => last(sections, d) }
 }
 
 const made = new Map<number, Road>()

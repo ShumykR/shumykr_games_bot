@@ -8,19 +8,19 @@ const [AHEAD, BEHIND] = [32, 10] // where the fine pieces are
 const FINE: number[] = [-VERGE, -4.5, -4, -3.5, -3]
 for (let i = 0; i <= 28; i++) FINE.push(-2.75 + (i * 5.5) / 28)
 FINE.push(3, 3.5, 4, 4.5, VERGE)
-const COARSE = [-VERGE, -3, -2.75, -1.5, -0.5, 0.5, 1.5, 2.75, 3, VERGE]
+const COARSE = [-VERGE, -3, -2.75, -2, -1.25, -0.5, 0.5, 1.25, 2, 2.75, 3, VERGE]
 
 const [INK, PAPER, MUSTARD, GRASS] = [0x22211f, 0xfff3d3, 0xd9b13a, 0x93ad4c]
-/** The colour of one patch of the road. `lot` is its own number from 0 to 1. */
-const LOOKS: Record<Ground, (off: number, lot: number) => number> = {
+/** The colour of one patch of the road. `lot` is its own number from 0 to 1, `sunk` how deep a wheel sinks there. */
+const LOOKS: Record<Ground, (off: number, lot: number, sunk: number) => number> = {
   asphalt: (off, lot) => (off > 3 ? MUSTARD : off > 2.75 ? INK : lot > 0.93 ? 0x8d8678 : 0x9b9484),
   dirt: (off, lot) => (off > 3 ? MUSTARD : off > 2.75 ? 0xa9773f : lot > 0.85 ? 0xc3915a : 0xcf9d60),
   cobbles: (off) => (off > 3 ? MUSTARD : off > 2.75 ? INK : 0x857a68), // the joints; the stones are laid on top
-  meadow: (off, lot) => (off > 1.2 + lot * 0.8 ? (lot > 0.5 ? GRASS : 0x86a045) : lot > 0.8 ? 0xb3a457 : 0xc4b265),
+  mud: (off, lot, sunk) => (off > 4.4 ? GRASS : sunk > 0.85 ? (lot > 0.88 ? 0x5e5a38 : lot > 0.45 ? 0x57412a : 0x634b30) : sunk > 0.5 ? 0x7a5f3a : lot > 0.7 ? 0xb8a75c : 0xc9b86c),
   gravel: (off, lot) => (off > 3 ? MUSTARD : off > 2.75 ? 0xb3a582 : lot > 0.8 ? 0xc9bc9a : lot > 0.4 ? 0xd0c4a5 : 0xd6caad),
   planks: () => 0x5d8f86, // the bed of the river; the bridge is laid over it
 }
-const EARTH: Record<Ground, number> = { asphalt: 0x8a6238, dirt: 0x8f6334, cobbles: 0x7b5f3e, meadow: 0x84683a, gravel: 0x94764a, planks: 0x5d8f86 }
+const EARTH: Record<Ground, number> = { asphalt: 0x8a6238, dirt: 0x8f6334, cobbles: 0x7b5f3e, mud: 0x5a4329, gravel: 0x94764a, planks: 0x5d8f86 }
 const lotOf = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5
   return s - Math.floor(s)
@@ -113,7 +113,7 @@ export class RoadSurface {
   }
 
   private piece(n: number, across: readonly number[], step: number, fine: boolean): Mesh {
-    const { middle, height, relief, surfaceAt, pits } = this.road
+    const { middle, height, relief, sinkAt, surfaceAt, pits } = this.road
     const from = n * LONG - 30
     const rows = Math.round(LONG / step)
     const near = pits.filter((p) => p.d + p.long > from - 1 && p.d - p.long < from + LONG + 1)
@@ -140,7 +140,7 @@ export class RoadSurface {
         const off = (across[i] + across[i + 1]) / 2
         const rise = (rises[a] + rises[a + 1] + rises[b] + rises[b + 1]) / 4
         const lot = lotOf((from + 40) * 7 + r * 61 + i)
-        let paint = LOOKS[kind](Math.abs(off), lot)
+        let paint = LOOKS[kind](Math.abs(off), lot, sinkAt(off, d))
         for (const p of near) {
           if (p.kind === 'hump' && Math.abs(d - p.d) < p.long && Math.abs(off) < 2.75) paint = Math.floor((off + 10) / 0.6) % 2 ? PAPER : INK
         }
@@ -217,7 +217,8 @@ export class RoadSurface {
     if (!calm && s.v > 1) {
       const { kind } = this.road.surfaceAt(s.d)
       const splash = s.wet > 0.5
-      if (splash || (kind !== 'planks' && kind !== 'asphalt' && knock(s) > 1.3)) for (let i = 0; i < (splash ? 3 : 1); i++) this.throwDrop(wheels[splash || i % 2 ? 0 : 1], s, splash ? 0x86cbc6 : LOOKS[kind](0, 0))
+      const sunk = this.road.sinkAt(s.x - middle(s.d), s.d)
+      if (splash || (kind !== 'planks' && kind !== 'asphalt' && (sunk > 0.6 || knock(s) > 1.3))) for (let i = 0; i < (splash ? 3 : 1); i++) this.throwDrop(wheels[splash || i % 2 ? 0 : 1], s, splash ? 0x86cbc6 : LOOKS[kind](0, 0, sunk))
     }
     this.fly(dt)
   }

@@ -1,11 +1,11 @@
 /** The wire contract of the broken phone. */
 import type { Entry, Task, Value } from '../phone/types'
-import type { OwnProfile, Profile } from './protocol'
+import type { Profile } from './protocol'
 
 export const MAX_PHONE_MESSAGE_BYTES = 140 * 1024
 
 export type PhoneClientMsg =
-  | { t: 'hello'; token: string; profile: OwnProfile; tg?: string }
+  | { t: 'hello'; token: string; profile: Profile; tg?: string }
   | { t: 'start' } | { t: 'leave' } | { t: 'again' }
   | { t: 'next'; chain: number; count: number } // after the page the player sees, so that two taps turn one
   | { t: 'put'; step: number; value: Value; ready: boolean } // a draft, «done», or taking it back

@@ -8,7 +8,7 @@ import '@fontsource/sofia-sans-extra-condensed/latin-800.css'
 import { useEffect, useState } from 'react'
 import type { Level } from '../../sub/bot'
 import { navigate } from '../router'
-import { read, write } from '../storage'
+import { lastRoom, read, write } from '../storage'
 import boat from './boat.webp'
 import { Debrief } from './Debrief'
 import { Match, Placing } from './Match'
@@ -23,7 +23,7 @@ function Start({ onStart, onRules }: { onStart: (session: LocalSub) => void; onR
   const [saved] = useState(savedMatch)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const last = read('sub.room')
+  const last = lastRoom('sub')
   const create = async () => {
     setBusy(true)
     setFailed(false)

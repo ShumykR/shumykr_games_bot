@@ -6,7 +6,6 @@ import { Avatar } from '../avatars'
 import { t, tx } from '../i18n'
 import { MatchScreen } from '../match/MatchScreen'
 import { myProfile } from '../profile'
-import { navigate } from '../router'
 import { OnlineSession, type OnlineState } from '../session/online'
 import { browser, socketUrl } from '../session/platform'
 import { clearResume, knowsRoom, rememberRoom, setResume, token } from '../storage'
@@ -79,9 +78,6 @@ function Invitation({ code, onJoin }: { code: string; onJoin: () => void }) {
           <small>{t('youPlayAs')}</small>
           <strong>{profile.nick}</strong>
         </div>
-        <button type="button" className="copy" onClick={() => navigate('/profile', { state: { inApp: true } })}>
-          {t('change')}
-        </button>
       </div>
     </Screen>
   )

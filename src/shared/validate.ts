@@ -1,11 +1,11 @@
 /** Runtime validation of everything a client sends. Returns a clean copy, or null. */
 import { CARD_TYPES, type Action, type CardType, type MapId } from '../engine'
-import type { ClientMsg, Emote, OwnProfile, QueueHello } from './protocol'
+import type { ClientMsg, Emote, Profile, QueueHello } from './protocol'
+import { NICK_MAX } from './nick'
 
 export const MAX_MESSAGE_BYTES = 8192
 
 const EMOTES: readonly Emote[] = ['hi', 'gg', 'wow', 'think', 'laugh', 'cry']
-const NICK_MAX = 16
 const AVATARS = 12
 const TOKEN_MIN = 8
 const TOKEN_MAX = 128
@@ -29,10 +29,10 @@ export function parseObject(raw: unknown, limit = MAX_MESSAGE_BYTES): Json | nul
 }
 
 /** A photo that comes from the player is not taken: only Telegram's signature says whose it is. */
-export function profile(v: unknown): OwnProfile | null {
+export function profile(v: unknown): Profile | null {
   if (!isObject(v) || !isString(v.nick) || !isCount(v.avatar) || v.avatar >= AVATARS) return null
   const nick = v.nick.trim()
-  return nick.length >= 1 && nick.length <= NICK_MAX ? { nick, avatar: v.avatar, ...(v.drawn === true ? { drawn: true } : {}) } : null
+  return nick.length >= 1 && nick.length <= NICK_MAX ? { nick, avatar: v.avatar } : null
 }
 
 function action(v: unknown): Action | null {

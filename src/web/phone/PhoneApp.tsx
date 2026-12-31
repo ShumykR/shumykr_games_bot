@@ -5,7 +5,7 @@ import { navigate } from '../router'
 import { myProfile } from '../profile'
 import { socketUrl, browser } from '../session/platform'
 import { Dots, Offline, Screen } from '../screens/Screen'
-import { knowsRoom, rememberRoom, token, write } from '../storage'
+import { knowsRoom, rememberRoom, setLastRoom, token } from '../storage'
 import { askToWrite, initData, inTelegram } from '../telegram'
 import { useOnline } from '../useOnline'
 import { PhoneNotice, toGames } from './common'
@@ -47,9 +47,9 @@ function Connected({ code }: { code: string }) {
   const phase = state?.room?.phase
   // The way back, for a player who has left the room by accident.
   useEffect(() => {
-    if (phase) write('phone.room', code)
+    if (phase) setLastRoom('phone', code)
     if (phase === 'lobby' || phase === 'reveal') dropDraft()
-    if (fatal === 'full' || fatal === 'not_found' || fatal === 'started') write('phone.room', null)
+    if (fatal === 'full' || fatal === 'not_found' || fatal === 'started') setLastRoom('phone', null)
   }, [phase, fatal, code])
 
   if (fatal === 'replaced') {
@@ -63,7 +63,7 @@ function Connected({ code }: { code: string }) {
   const { room } = state
   const leave = () => {
     session.send({ t: 'leave' })
-    write('phone.room', null)
+    setLastRoom('phone', null)
     toGames()
   }
   return (

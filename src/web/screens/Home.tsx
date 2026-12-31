@@ -43,10 +43,10 @@ export function Home() {
       <div className="hero">
         <HeroMap />
         <div className="home-top">
-          <button type="button" className="profile-chip" aria-label={t('profile')} onClick={() => navigate('/profile', { state: { inApp: true } })}>
+          <div className="profile-chip">
             <Avatar index={profile.avatar} photo={profile.photo} size={34} />
             <span>{profile.nick}</span>
-          </button>
+          </div>
           <span className="home-tools">
             <button type="button" className="round-button games-button" aria-label={t('games')} onClick={() => navigate('/games')}>
               <GamesIcon />

@@ -95,7 +95,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Submarines: rules, costs | `src/sub/rules.ts`, then `npm run simulate:sub`, the texts `RULES` and the design |
 | Submarines: any text | `src/web/sub/text.ts`, Ukrainian only |
 | The bear: the parts of the road, surfaces, animals and what they do at the bell | `PLAN` in `src/bear/road.ts` (each ride has a road of its own, made of `Ride.seed`) and `thingX` in `ride.ts`; their looks in `src/web/bear/scene.ts` |
-| The bear: the shape of each surface, pits, puddles and stones | `SHAPES` and `make` in `src/bear/road.ts`; how the wheels take it is `under` and `step` in `ride.ts`, how it looks `src/web/bear/ground.ts` |
+| The bear: the shape of each surface, mud (`sinkAt`), pits, puddles and stones | `SHAPES` and `make` in `src/bear/road.ts`; how the wheels take it is `under` and `step` in `ride.ts`, how it looks `src/web/bear/ground.ts` |
 | The bear: who holds what, and changing places | `src/bear/parts.ts` |
 | The bear: medals at the fair | `src/bear/medals.ts`, their names in `text.ts` |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
@@ -149,8 +149,9 @@ in any game withdraws the others (`HubDO.makeInvite`, `makeArenaInvite` and `mak
 - Crimea with Sevastopol belongs to Ukraine on every map (tested). On the map of Ukraine only Kyiv has cap 5.
 - Phones first: works at 360×640, touch targets of 44 px, insets through `--safe-*` and height through
   `--screen-height` (Telegram overrides both). Players differ by shape, not only by colour.
-- Names and photos come from Telegram: the server takes the photo only from its signed launch data, never from the player (`shownProfile`),
-  and it is shown only inside Telegram. A player may choose a drawing (`drawn`) or type another name.
+- Names and photos come from Telegram and nobody chooses their own: the server takes both only from the signed launch data, never from the
+  player (`shownProfile` in `shown.ts`), and photos are shown only inside Telegram. Outside it a player is a guest with a made-up name and drawing.
+- `forget.ts` has cleared friends and rooms once, by the owner's wish; blocks and permissions to write stay.
 - Outside Telegram nothing is loaded from other sites. The game against the bot works offline.
 - Secrets live only in GitHub and Cloudflare. Never print them or ask for them in a chat.
 - Never skip or weaken a test to get green.

@@ -4,9 +4,10 @@ import type { MapId, PlayerId } from '../engine'
 import type { RoomInfo, ServerMsg } from '../shared/protocol'
 import { parseClientMsg } from '../shared/validate'
 import { hubOf, type Env } from './env'
-import { shownProfile, telegramUser } from './initData'
+import { telegramUser } from './initData'
 import { cryptoRng, roomCode } from './random'
 import { RoomCore, type Out, type RoomData } from './RoomCore'
+import { shownProfile } from './shown'
 import { close, send, upgrade } from './socket'
 
 interface Attachment {
@@ -88,7 +89,7 @@ export class RoomDO extends DurableObject<Env> {
       out = room.handle(seat, msg, now, cryptoRng)
     } else {
       if (msg.t !== 'hello') return send(ws, { t: 'error', code: 'bad_message' })
-      const joined = room.join(msg.token, shownProfile(msg.profile, user?.photo), now, cryptoRng, user?.id)
+      const joined = room.join(msg.token, shownProfile(msg.profile, user), now, cryptoRng, user?.id)
       if (joined.seat === null) return this.refuse(ws, joined.error)
       for (const old of this.socketsOf(joined.seat)) this.refuse(old, 'replaced')
       ws.serializeAttachment({ seat: joined.seat } satisfies Attachment)

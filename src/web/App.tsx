@@ -5,7 +5,6 @@ import { Games } from './screens/Games'
 import { Home } from './screens/Home'
 import { MapPicker } from './screens/MapPicker'
 import { Play } from './screens/Play'
-import { Profile } from './screens/Profile'
 import { Queue } from './screens/Queue'
 import { Room } from './screens/Room'
 import { Rules } from './screens/Rules'
@@ -67,8 +66,6 @@ function Screens() {
           </Suspense>
         </PhoneBoundary>
       )
-    case 'profile':
-      return <Profile />
     case 'rules':
       return <Rules />
     case 'room':

@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { lang } from './i18n'
 import { navigate, parseRoute } from './router'
+import { dropOld } from './storage'
 import { startTelegram } from './telegram'
 import './theme.css'
 
@@ -22,6 +23,7 @@ function back() {
   navigate(name === 'home' || name === 'phone' || name === 'sub' || name === 'bear' ? '/games' : '/')
 }
 
+dropOld()
 await startTelegram(back)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
