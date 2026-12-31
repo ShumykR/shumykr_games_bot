@@ -3,7 +3,7 @@
  * by the time a message takes, so that the rider's own part answers at once, and slides to the server's when they differ.
  */
 import { DT, step, type Pull, type Pulls, type Ride } from '../../bear/ride'
-import { PARTS, type Part } from '../../bear/parts'
+import { helpedAt, PARTS, type Part } from '../../bear/parts'
 import type { BearClientMsg, BearErrorCode, BearServerMsg, BearSnapshot, OwnPull } from '../../shared/bearProtocol'
 import type { Profile } from '../../shared/protocol'
 import { Link } from '../session/link'
@@ -129,7 +129,8 @@ export class OnlineBear {
   private mine(own: OwnPull): Pulls {
     const { room } = this.state
     const parts: readonly Part[] = room?.players[room.you]?.parts ?? []
-    return Object.fromEntries(PARTS.map((part) => [part, !parts.includes(part) ? this.pulls[part] : part === 'body' ? own.body : part === 'leftHand' || part === 'rightHand' ? own.hand : own.foot])) as Pulls
+    const free = helpedAt(this.ride?.t ?? 0, room?.swap) ? 'auto' : null
+    return Object.fromEntries(PARTS.map((part) => [part, !parts.includes(part) ? this.pulls[part] : (part === 'body' ? own.body : part === 'leftHand' || part === 'rightHand' ? own.hand : own.foot) ?? free])) as Pulls
   }
 
   private receive(msg: BearServerMsg): void {
@@ -148,7 +149,12 @@ export class OnlineBear {
       this.past.length = 0
       this.clock = null
     }
-    if (begins) Object.assign(this.own, { foot: null, hand: null, body: null })
+    const parts = (room: BearSnapshot | null) => room?.players[room.you]?.parts.join()
+    if (begins || parts(msg.room) !== parts(this.state.room)) {
+      // Another part of the bear now: what the finger did with the old one means nothing.
+      Object.assign(this.own, { foot: null, hand: null, body: null })
+      this.past.length = 0
+    }
     this.change({ room: msg.room, connection: 'ok' })
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
 import { autopilot, wouldRing } from './autopilot'
-import { PARTS, seatsFor, type Part } from './parts'
+import { PARTS, partsOn, seatsFor, type Part } from './parts'
 import { DT, EASE_S, knock, newRide, ringBell, roadFor, step, STEADY_V, thingX, tipping, type Pull, type Pulls, type Ride } from './ride'
 import { LENGTH, roadOf, type ThingKind } from './road'
 
@@ -163,5 +163,17 @@ describe('the parts', () => {
       expect(new Set(all).size).toBe(all.length)
       expect(all).toEqual(expect.arrayContaining(['leftFoot', 'rightFoot', 'leftHand', 'rightHand']))
     }
+  })
+
+  it('changes hands so that everybody gets something new and nothing is left', () => {
+    for (const n of [2, 3, 4, 5])
+      for (let turn = 0; turn < 9; turn++) {
+        const [now, next] = [partsOn(n, turn), partsOn(n, turn + 1)]
+        expect(new Set(now.flat()).size).toBe(now.flat().length)
+        expect([...now.flat()].sort()).toEqual([...seatsFor(n).flat()].sort())
+        now.forEach((parts, i) => expect(next[i]).not.toEqual(parts))
+      }
+    expect(partsOn(1, 3)).toEqual(seatsFor(1))
+    for (const n of [1, 2, 3, 4, 5]) expect(partsOn(n, 0)).toEqual(seatsFor(n))
   })
 })

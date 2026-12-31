@@ -13,3 +13,8 @@ it('has a kind word for those who did nothing', () => {
   expect(medals([newTally(), newTally()], seatsFor(2))).toEqual(['dreamyFoot', 'heart'])
   expect(medals([tally({ foot: 50, jerk: 1, hand: 10, apart: 500 })], seatsFor(1))[0]).not.toBe('ownMind')
 })
+
+it('counts each part only while it was held, when the riders changed places', () => {
+  const crew = [tally({ foot: 45, feet: 50, jerk: 30, hands: 50 }), tally({ body: 30, bodies: 40, feet: 60, foot: 24, jerk: 20 })]
+  expect(medals(crew, [['leftFoot', 'rightHand'], ['body', 'leftFoot']])).toEqual(['motor', 'dancer'])
+})

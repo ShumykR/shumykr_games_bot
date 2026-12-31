@@ -1309,6 +1309,8 @@ async function bear() {
   await b.page.getByTestId('bear-join').click()
   await screen(b.page, 'bear-lobby')
   assert.match(await b.page.getByTestId('bear-lobby').innerText(), /ліва половина[\s\S]*права половина/)
+  await a.page.getByTestId('bear-swap').click()
+  await b.page.getByTestId('bear-swap-on').waitFor()
   await shot(a.page, '60-bear-lobby')
   await a.page.getByTestId('bear-begin').click()
   await screen(a.page, 'bear-ride')
@@ -1326,9 +1328,15 @@ async function bear() {
   await b.page.reload()
   await screen(b.page, 'bear-ride')
   await until('the rider is back on the road', async () => (await metres(b)) >= 14)
+  // They change places on the way.
+  const crew = async ({ page }) => page.locator('.bear-crew').innerText()
+  await until('the riders have changed places', async () => /обидві ноги/.test(await crew(a)) && /обидві руки/.test(await crew(b)), 40)
+  assert.equal(await a.page.getByTestId('bear-bars').count(), 0, 'the feet have no bars')
+  assert.equal(await b.page.getByTestId('bear-crank').count(), 0, 'the hands have no pedals')
+  await shot(b.page, '66-bear-swapped')
   await a.context.close()
   await b.context.close()
-  step('the bear: two phones ride together, one comes back')
+  step('the bear: two phones ride together, one comes back, they change places')
 }
 
 /** Without friends: one tap from the first screen, and the whole bear is yours. */
@@ -1406,8 +1414,8 @@ try {
   step('server up')
   // The bear is drawn in 3D, here without a graphics card.
   browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
-  // PART=1 and PART=2 can run at the same time, once the app is built.
-  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews, bear, bearAlone, bearFair, serverTrouble, sizes, install, offline]]
+  // PART=1, 2 and 3 can run at the same time, once the app is built.
+  const parts = [[friendMatch, cards, queue, telegram], [phoneServer, phoneGame, submarines, submarineDuel, submarineCrews], [bear, bearAlone, bearFair, serverTrouble, sizes, install, offline]]
   for (const run of process.env.PART ? parts[process.env.PART - 1] : parts.flat()) await run()
   assert.deepEqual(errors, [], 'no page errors')
   step('PASS')

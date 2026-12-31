@@ -34,7 +34,7 @@ Node 22. There is no linter or formatter: match the code around you (no semicolo
 npm run typecheck            # app, scripts and Worker
 npm test                     # unit tests, 2-3 min; one file: npx vitest run src/engine/rules.test.ts
 npm run e2e                  # about 2 min; two phones play online, Telegram (faked), offline. Global Playwright
-                             # faster: npx vite build, then PART=1 and PART=2 node e2e/online.mjs at the same time
+                             # faster: npx vite build, then PART=1, 2 and 3 of node e2e/online.mjs at the same time
 npm run crowd                # a full evening on this machine: 10 bears, 20 riders, others opening games; needs a built dist
 npm run dev:server           # the built game with its server on :8787; `npm run dev` adds live reload
 npm run simulate -- --map ukraine --games 2000   # balance, bot against bot
@@ -95,6 +95,8 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | Submarines: rules, costs | `src/sub/rules.ts`, then `npm run simulate:sub`, the texts `RULES` and the design |
 | Submarines: any text | `src/web/sub/text.ts`, Ukrainian only |
 | The bear: the parts of the road, surfaces, animals and what they do at the bell | `PLAN` in `src/bear/road.ts` (each ride has a road of its own, made of `Ride.seed`) and `thingX` in `ride.ts`; their looks in `src/web/bear/scene.ts` |
+| The bear: the shape of each surface, pits, puddles and stones | `SHAPES` and `make` in `src/bear/road.ts`; how the wheels take it is `under` and `step` in `ride.ts`, how it looks `src/web/bear/ground.ts` |
+| The bear: who holds what, and changing places | `src/bear/parts.ts` |
 | The bear: medals at the fair | `src/bear/medals.ts`, their names in `text.ts` |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
 | Friends and invitations | `src/server/People.ts`, `HubCore.ts`, for Head Bash `ArenaCore.ts`; client `src/web/friends.ts`, `/play/REF` in `src/web/screens/Play.tsx` |

@@ -34,6 +34,11 @@ export const T = {
   shareText: 'Поможи ведмедю доїхати!',
   begin: 'Їхати',
   waitingHost: (nick: string) => `Поїдемо, коли ${nick} натисне «Їхати»`,
+  swap: 'Мінятися місцями',
+  swapHint: 'Кожні 25 секунд кожен отримує іншу частину ведмедя.',
+  swapOn: 'Дорогою мінятиметеся місцями: кожні 25 секунд кожен отримує іншу частину ведмедя.',
+  swapSoon: (part: string) => `Зараз ви – ${part}!`,
+  swapped: (part: string) => `Ви – ${part}`,
   leave: 'Вийти',
   away: 'не на зв’язку',
   cargo: (n: number) => `Вантаж ${n}`,
@@ -72,6 +77,8 @@ export const T = {
 /** A rider's part in words. */
 export function partName(parts: readonly Part[]): string {
   if (parts.length === 4) return 'увесь ведмідь'
+  if (parts.length === 2 && parts[1] === 'rightFoot') return 'обидві ноги'
+  if (parts.length === 2 && parts[0] === 'leftHand') return 'обидві руки'
   if (parts.length === 2) return parts[0] === 'leftFoot' ? 'ліва половина' : 'права половина'
   return PART[parts[0]] ?? ''
 }

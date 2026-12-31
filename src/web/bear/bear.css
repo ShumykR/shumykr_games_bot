@@ -33,6 +33,9 @@
 .bear-card li.away { opacity: 0.55; }
 .bear-you span { flex: 1; }
 .bear-you b { display: block; }
+.bear-swap { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; line-height: 1.2; cursor: pointer; }
+.bear-swap b { display: block; font-size: 17px; }
+.bear-swap input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--b-red); }
 .bear-link { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .bear-link input { font: inherit; font-size: 16px; color: inherit; background: #fff; border: 3px solid var(--b-ink); border-radius: 0; padding: 0 8px; }
 
@@ -73,5 +76,9 @@
 .bear-over div { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
 .bear .bear-over .bear-go { min-height: 48px; }
 .bear-lost { position: fixed; inset: calc(64px + var(--safe-top)) 16px auto; margin: auto; max-width: 340px; background: #22211f; color: #fff3d3; padding: 12px 16px; text-align: center; font: 700 16px/1.3 'Fira Sans Condensed', sans-serif; }
+/* Another part now. */
+.bear-panel.swapped, .bear-crew.swapped .you { animation: bear-swapped 0.7s ease-out; }
+@keyframes bear-swapped { from { background: var(--b-red); } }
+@media (prefers-reduced-motion: reduce) { .bear-panel.swapped, .bear-crew.swapped .you { animation: none; } }
 @media (min-width: 760px) { .bear-panel { grid-template-columns: 220px 260px; } }
 @media (max-height: 560px) { .bear-panel { height: calc(150px + var(--safe-bottom)); } }

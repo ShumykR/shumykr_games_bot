@@ -14,6 +14,7 @@ export interface OwnPull {
 export type BearClientMsg =
   | { t: 'hello'; token: string; profile: OwnProfile; tg?: string }
   | { t: 'start' } | { t: 'leave' } | { t: 'again' }
+  | { t: 'swap'; on: boolean } // the host, before the ride: whether the riders change places on the way
   | { t: 'pull'; n: number; pull: OwnPull } // n grows; about ten a second during a ride, so that silence means gone
   | { t: 'bell' }
 
@@ -24,6 +25,7 @@ export interface BearSnapshot {
   you: number; host: number // indices into players
   players: BearPlayer[]
   ride: Ride | null
+  swap?: boolean // they change places on the way
   medals?: Medal[] // of each player, once the ride is over
   declined?: string[]
 }

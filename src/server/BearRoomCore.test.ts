@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SWAP_S } from '../bear/parts'
 import { DT } from '../bear/ride'
 import { seededRng } from '../engine/testRng'
 import type { BearClientMsg, BearServerMsg, BearSnapshot, OwnPull } from '../shared/bearProtocol'
@@ -151,6 +152,28 @@ describe('the room of the bear', () => {
     expect(t.see(0)).toMatchObject({ phase: 'lobby', ride: null })
   })
 
+  it('lets the riders change places on the way, if the host wants it', () => {
+    const t = table(3)
+    t.send(1, { t: 'swap', on: true })
+    expect(t.to(0), 'only the host').toEqual([])
+    t.send(0, { t: 'swap', on: true })
+    expect(t.see(2).swap).toBe(true)
+    t.send(0, { t: 'start' })
+    const heard = t.pass(SWAP_S * 1000 + 1000, [0, 1, 2])
+    const told = heard.filter((m) => m.t === 'room')
+    expect(told).toHaveLength(1)
+    expect((told[0] as { room: BearSnapshot }).room.players.map((p) => p.parts)).toEqual([['rightFoot', 'rightHand'], ['body'], ['leftFoot', 'leftHand']])
+    const idle: OwnPull = { foot: null, hand: null, body: null }
+    expect(rides(t.pass(300, [0, 1, 2], idle)).at(-1)!.pulls.body, 'held until somebody can take it').toBe('auto')
+    t.pass(2000, [0, 1, 2], idle)
+    expect(rides(t.pass(200, [0, 1, 2], { ...idle, body: 0.4 })).at(-1)!.pulls).toMatchObject({ body: 0.4, leftFoot: null })
+    t.restart()
+    t.back(1)
+    expect(t.see(1).players[1].parts, 'and it outlives the server').toEqual(['body'])
+    t.send(0, { t: 'swap', on: false })
+    expect(t.room.toJSON().swap, 'not during the ride').toBe(true)
+  })
+
   it('never sends a token or a Telegram id', () => {
     const t = table(3)
     t.send(0, { t: 'start' })
@@ -164,5 +187,7 @@ describe('what a rider may send', () => {
     expect(parseBearMsg('{"t":"pull","n":3,"pull":{"foot":9,"hand":null,"body":-0.5,"x":1}}')).toEqual({ t: 'pull', n: 3, pull: { foot: 1.2, hand: null, body: -0.5 } })
     for (const bad of ['{"t":"pull","n":3,"pull":{"foot":"1","hand":null,"body":0}}', '{"t":"pull","n":-1,"pull":{"foot":1,"hand":null,"body":0}}', '{"t":"pull","n":1}', '{"t":"fly"}', 'x']) expect(parseBearMsg(bad)).toBeNull()
     expect(parseBearMsg('{"t":"bell","n":1}')).toEqual({ t: 'bell' })
+    expect(parseBearMsg('{"t":"swap","on":true}')).toEqual({ t: 'swap', on: true })
+    expect(parseBearMsg('{"t":"swap","on":1}')).toBeNull()
   })
 })

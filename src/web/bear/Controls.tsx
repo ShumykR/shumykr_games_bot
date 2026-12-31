@@ -290,7 +290,7 @@ const Body = () => (
 )
 
 /** `onPanel` gets what draws the controls, and null when they are gone. */
-export function Controls({ parts, rider, onPanel }: { parts: readonly Part[]; rider: Rider; onPanel: (panel: Panel | null) => void }) {
+export function Controls({ parts, swapped, rider, onPanel }: { parts: readonly Part[]; swapped: boolean; rider: Rider; onPanel: (panel: Panel | null) => void }) {
   const root = useRef<HTMLDivElement>(null)
   const held = parts.join()
   useEffect(() => {
@@ -304,7 +304,7 @@ export function Controls({ parts, rider, onPanel }: { parts: readonly Part[]; ri
   const feet = parts.some((p) => p.endsWith('Foot'))
   const hands = parts.some((p) => p.endsWith('Hand'))
   return (
-    <div ref={root} className={feet && hands ? 'bear-panel' : 'bear-panel one'}>
+    <div ref={root} className={`bear-panel${feet && hands ? '' : ' one'}${swapped ? ' swapped' : ''}`}>
       {feet && <Crank parts={parts} />}
       {hands && <Bars parts={parts} />}
       {parts.includes('body') && <Body />}

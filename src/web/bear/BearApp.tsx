@@ -90,7 +90,7 @@ function Start() {
   )
 }
 
-function Lobby({ room, onStart, onLeave }: { room: BearSnapshot; onStart: () => void; onLeave: () => void }) {
+function Lobby({ room, onStart, onSwap, onLeave }: { room: BearSnapshot; onStart: () => void; onSwap: (on: boolean) => void; onLeave: () => void }) {
   const invitation = () => telegramInvite(room.code, undefined, 'b_')
   const [link, setLink] = useState(() => invitation() ?? `${location.origin}/bear/r/${room.code}`)
   useEffect(() => {
@@ -161,6 +161,16 @@ function Lobby({ room, onStart, onLeave }: { room: BearSnapshot; onStart: () => 
             {copied ? T.copied : T.share}
           </button>
         </div>
+        {room.you === room.host && room.players.length > 1 && (
+          <label className="bear-swap">
+            <input type="checkbox" data-testid="bear-swap" checked={!!room.swap} onChange={(e) => onSwap(e.target.checked)} />
+            <span>
+              <b>{T.swap}</b>
+              {T.swapHint}
+            </span>
+          </label>
+        )}
+        {room.you !== room.host && room.swap && <p data-testid="bear-swap-on">{T.swapOn}</p>}
         {room.you === room.host ? (
           <button type="button" className="bear-go" data-testid="bear-begin" onClick={onStart}>
             {room.players.length > 1 ? T.begin : T.alone}
@@ -226,7 +236,7 @@ function Connected({ code }: { code: string }) {
       {phase !== 'lobby' ? (
         <Riding session={session} room={room} />
       ) : (
-        <Lobby room={room} onStart={() => session.send({ t: 'start' })} onLeave={leave} />
+        <Lobby room={room} onStart={() => session.send({ t: 'start' })} onSwap={(on) => session.send({ t: 'swap', on })} onLeave={leave} />
       )}
       {state.connection === 'lost' && (
         <div className="bear-lost" role="status">

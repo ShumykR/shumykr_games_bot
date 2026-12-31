@@ -42,6 +42,9 @@ const VOICES: Record<Animal, () => void> = {
 export const sound = {
   bell: () => [0, 0.13].forEach((at) => (tone(2100, 2080, 0.6, 0.08, 'sine', at), tone(3150, 3120, 0.35, 0.04, 'sine', at))),
   animal: (kind: Animal) => VOICES[kind](),
+  /** The places will change; and they have. */
+  soon: () => [0, 1, 2].forEach((at) => tone(660, 655, 0.12, 0.08, 'triangle', at)),
+  swap: () => [660, 990].forEach((f, i) => tone(f, f, 0.18, 0.1, 'triangle', i * 0.1)),
   bump: () => tone(140, 60, 0.16, 0.16, 'triangle'),
   splash: () => tone(900, 250, 0.25, 0.05, 'triangle'),
   fall: () => (tone(260, 50, 0.5, 0.18, 'triangle'), tone(120, 45, 0.3, 0.14, 'square', 0.15)),

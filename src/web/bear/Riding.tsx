@@ -1,6 +1,7 @@
 /** The ride on the screen: the road above, the rider's own part below. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EASE_S, knock, roadFor, STEADY_V, type Ride } from '../../bear/ride'
+import { partsOn, turnAt, WARN_S } from '../../bear/parts'
 import { LENGTH, roadOf, type Animal } from '../../bear/road'
 import type { BearSnapshot } from '../../shared/bearProtocol'
 import { navigate } from '../router'
@@ -19,13 +20,35 @@ class Voice {
   private trouble: { text: string; since: number } | null = null
   private quietUntil = 0
   private knockedAt = 0
+  private told = [0, 0] // the latest change of places that is announced, and that has come
   constructor(private readonly say: (text: string, ms: number) => void) {}
 
-  hear(s: Ride, now: number, alone: boolean): void {
+  hear(s: Ride, now: number, room: BearSnapshot): void {
+    const alone = room.players.length === 1
     const { before } = this
     this.before = s
     if (s.done) return
-    if (!before) return this.say(T.go, 1400)
+    const turns = [turnAt(s.t + WARN_S, room.swap), turnAt(s.t, room.swap)]
+    if (!before) {
+      this.told = turns
+      return this.say(T.go, 1400)
+    }
+    if (room.swap && !alone) {
+      const own = (turn: number) => partName(partsOn(room.players.length, turn)[room.you])
+      const [soon, now] = turns
+      // The ride on the phone may slip back a little, so each is said once.
+      if (now > this.told[1]) {
+        this.told = turns
+        sound.swap()
+        return this.say(T.swapped(own(now)), 1500)
+      }
+      if (soon > this.told[0]) {
+        this.told[0] = soon
+        sound.soon()
+        return this.say(T.swapSoon(own(soon)), WARN_S * 1000)
+      }
+      if (soon > now && s.falls === before.falls) return // the warning stays
+    }
     const { things, sectionAt, surfaceAt, top } = roadFor(s)
     if (s.falls > before.falls && s.fell) {
       s.fell === 'river' ? sound.splash() : sound.fall()
@@ -68,6 +91,9 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
   const [silent, setSilent] = useState(isMuted)
   const parts = room.players[room.you].parts
   const seed = room.ride?.seed ?? 0
+  const crew = useRef(room)
+  crew.current = room
+  const turn = turnAt(room.ride?.t ?? 0, room.swap)
   const over = room.phase === 'over'
 
   useEffect(() => {
@@ -99,7 +125,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
         clearTimeout(timer)
         setBanner(rests ? T.resting : '')
       }
-      voice.hear(ride, now, parts.length === 4)
+      voice.hear(ride, now, crew.current)
       scene.draw(ride, now, calm)
       if (!ride.done) panel.current?.draw(view)
       bar.current!.style.width = `${Math.min(100, (100 * ride.d) / LENGTH)}%`
@@ -148,7 +174,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
         </div>
       </div>
       {!over && room.players.length > 1 && (
-        <div className="bear-crew">
+        <div key={`crew${turn}`} className={turn ? 'bear-crew swapped' : 'bear-crew'}>
           {room.players.map((p, i) => (
             <span key={i} className={`${i === room.you ? 'you' : ''}${p.online ? '' : ' away'}`}>
               <b>{i === room.you ? T.you : p.nick}</b>
@@ -186,7 +212,7 @@ export function Riding({ session, room }: { session: OnlineBear; room: BearSnaps
           </div>
         </section>
       ) : (
-        <Controls parts={parts} rider={rider} onPanel={onPanel} />
+        <Controls key={`controls${turn}`} swapped={turn > 0} parts={parts} rider={rider} onPanel={onPanel} />
       )}
     </main>
   )

@@ -23,6 +23,8 @@ export function parseBearMsg(raw: unknown): BearClientMsg | null {
       if (!Number.isSafeInteger(msg.n) || (msg.n as number) < 0 || foot === undefined || hand === undefined || body === undefined) return null
       return { t: 'pull', n: msg.n as number, pull: { foot, hand, body } }
     }
+    case 'swap':
+      return typeof msg.on === 'boolean' ? { t: 'swap', on: msg.on } : null
     case 'start':
     case 'leave':
     case 'again':

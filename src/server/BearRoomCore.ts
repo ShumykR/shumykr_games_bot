@@ -4,7 +4,7 @@
  */
 import { medals, newTally, type Tally } from '../bear/medals'
 import type { Part } from '../bear/parts'
-import { MAX_RIDERS, PARTS, seatsFor } from '../bear/parts'
+import { helpedAt, MAX_RIDERS, PARTS, partsOn, turnAt } from '../bear/parts'
 import { DT, newRide, ringBell, step, type Pull, type Pulls, type Ride } from '../bear/ride'
 import type { Rng } from '../engine/types'
 import type { BearClientMsg, BearErrorCode, BearServerMsg, BearSnapshot, OwnPull } from '../shared/bearProtocol'
@@ -22,6 +22,7 @@ export type BearOut = Out<BearServerMsg>
 export interface BearRoomData extends PartyData<Seat> {
   phase: BearSnapshot['phase']
   ride: Ride | null // as last saved; the live one is ahead of it
+  swap?: boolean // the riders change places on the way
   tallies?: Tally[] // what each rider has done; a room stored before the medals has none
 }
 interface Heard {
@@ -101,6 +102,10 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
         if (d.phase !== 'lobby') return []
         d.seats.splice(seat, 1)
         return this.broadcast()
+      case 'swap':
+        if (d.phase !== 'lobby' || seat !== this.host()) return []
+        d.swap = msg.on
+        return this.broadcast()
       case 'again':
         if (d.phase !== 'over') return []
         Object.assign(d, { phase: 'lobby', ride: null, tallies: undefined, expiresAt: now + EXPIRY_MS })
@@ -149,9 +154,18 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
     const steps = Math.min(MOST_STEPS, Math.floor((now - this.clock) / (DT * 1000)))
     this.clock = steps === MOST_STEPS ? now : this.clock + steps * DT * 1000
     const pulls = this.pulls(now)
+    const turn = turnAt(this.live.t, this.d.swap)
     for (let i = 0; i < steps; i++) this.live = step(this.live, pulls)
     if (this.live.done) {
       Object.assign(this.d, { phase: 'over', ride: this.live, expiresAt: now + EXPIRY_MS })
+      return { out: this.broadcast(), save: true }
+    }
+    if (turnAt(this.live.t, this.d.swap) !== turn) {
+      // What was pulled before the change belonged to another part.
+      this.heard = []
+      this.sampled = []
+      this.d.ride = this.live
+      this.savedAt = this.told = now
       return { out: this.broadcast(), save: true }
     }
     const save = now - this.savedAt >= SAVE_MS
@@ -167,7 +181,12 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
   }
 
   /** The parts of each seat, now or if the ride began with these riders. */
-  private parts = () => seatsFor(this.d.seats.length)
+  private parts = () => partsOn(this.d.seats.length, this.live ? turnAt(this.live.t, this.d.swap) : 0)
+  /** All that each seat has held on the way. */
+  private held = () => {
+    const turns = turnAt(this.live?.t ?? 0, this.d.swap) + 1
+    return this.d.seats.map((_, seat) => PARTS.filter((part) => Array.from({ length: Math.min(turns, 5) }, (_, turn) => partsOn(this.d.seats.length, turn)[seat]).some((parts) => parts.includes(part))))
+  }
 
   /** What the riders do now goes into their tallies. A part the bear moves by itself counts as let go. */
   private sample(pulls: Pulls): void {
@@ -180,13 +199,19 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
       if (!tally) return
       const [foot, hand, body] = [of(parts, 'leftFoot', 'rightFoot'), of(parts, 'leftHand', 'rightHand'), of(parts, 'body')]
       const before = this.sampled[seat] ?? { foot, hand, body }
+      const both = parts.includes('leftHand') && parts.includes('rightHand')
       const other = pulls[parts.includes('leftHand') ? 'rightHand' : 'leftHand']
       tally.n++
+      if (this.d.swap) {
+        if (parts.some((p) => p.endsWith('Foot'))) tally.feet = (tally.feet ?? 0) + 1
+        if (parts.some((p) => p.endsWith('Hand'))) tally.hands = (tally.hands ?? 0) + 1
+        if (parts.includes('body')) tally.bodies = (tally.bodies ?? 0) + 1
+      }
       tally.foot += Math.max(0, foot)
       tally.jerk += Math.abs(foot - before.foot!)
       tally.hand += Math.abs(hand)
       tally.twitch += Math.abs(hand - before.hand!)
-      if (typeof other === 'number') tally.apart += Math.abs(hand - other)
+      if (typeof other === 'number' && !both) tally.apart += Math.abs(hand - other)
       tally.body += Math.abs(body)
       this.sampled[seat] = { foot, hand, body }
     })
@@ -200,6 +225,8 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
       const silence = now - (heard?.at ?? this.begun)
       if (!online || silence > GONE_MS) return
       for (const part of parts) pulls[part] = heard && silence <= SILENT_MS ? ownPart(heard.pull, part) : null
+      // Nobody can catch a new part at once.
+      if (helpedAt(this.live!.t, this.d.swap)) for (const part of parts) pulls[part] ??= 'auto'
     })
     return pulls
   }
@@ -213,7 +240,8 @@ export class BearRoomCore extends PartyCore<BearClientMsg, BearServerMsg, Seat, 
       host: this.host(),
       players: d.seats.map((s, i) => ({ ...s.profile, online: s.online, parts: parts[i] })),
       ride: this.live,
-      ...(d.phase === 'over' && d.tallies ? { medals: medals(d.tallies, parts) } : {}),
+      ...(d.swap ? { swap: true } : {}),
+      ...(d.phase === 'over' && d.tallies ? { medals: medals(d.tallies, this.held()) } : {}),
       ...(d.declined.length && d.phase === 'lobby' ? { declined: d.declined } : {}),
     }
     return d.seats.map((_, you) => ({ to: you, msg: { t: 'room', room: { ...room, you } } }))
