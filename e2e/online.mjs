@@ -1115,11 +1115,18 @@ async function railFriends() {
   assert.deepEqual([wires[1].ride.full, wires[1].ride.towns], [true, ['ternopil']])
 
   // One brings a log, the other an ingot; what is laid is on both carpets.
-  const nearest = (what) => Object.keys(wires[0].ride.cells).filter((k) => wires[0].ride.cells[k] === what).map((k) => k.split(',').map(Number)).sort((p, q) => p[1] - q[1])[0]
+  const byRow = (what) => Object.keys(wires[0].ride.cells).filter((k) => wires[0].ride.cells[k] === what).map((k) => k.split(',').map(Number)).sort((p, q) => p[1] - q[1])
   const cart = () => wires[0].ride.track[Math.floor(wires[0].ride.s - 1.15)]
   const bring = async (i, what) => {
-    touch(i, ...nearest(what))
-    await until(`${i} has ${what}`, () => wires[i].ride.units[i].n > 0)
+    // On one carpet in fifty the nearest is shut in and cannot be reached: the doll drops the job, and the next one will do.
+    const unit = () => wires[i].ride.units[i]
+    for (const cell of byRow(what)) {
+      touch(i, ...cell)
+      await until(`${i} goes for ${what}`, () => unit().n > 0 || unit().jobs.length, 2).catch(() => {})
+      await until(`${i} is done with ${what}`, () => unit().n > 0 || !unit().jobs.length)
+      if (unit().n > 0) break
+    }
+    assert.ok(unit().n > 0, `${i} has ${what}`)
     touch(i, ...cart())
     await until(`${i} has given it`, () => !wires[i].ride.units[i].jobs.length)
   }
