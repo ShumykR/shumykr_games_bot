@@ -1,6 +1,6 @@
 /** The carpet on the screen, and a ride played on it. One picture lies under all the screens of the game. */
 import { useEffect, useRef, useState } from 'react'
-import { capOf, missing, openEnds, plannedEnd, type Load, type Ride, type RideEvent } from '../../rail/ride'
+import { capOf, missing, openEnds, plannedEnd, type Load, type Ride, type RideEvent, type Stock } from '../../rail/ride'
 import { hint, hurries, lacks } from './hint'
 import { Icon } from './Icon'
 import { RailScene } from './scene'
@@ -25,6 +25,8 @@ interface Shown {
   n: number
   cap: number
   hot: boolean
+  /** In the wagon; null on the short road, which has none. */
+  parcels: number | null
   hint: string
 }
 const shownOf = (r: Ride, me: number, rests = false): Shown => ({
@@ -36,14 +38,15 @@ const shownOf = (r: Ride, me: number, rests = false): Shown => ({
   lack: r.linked ? null : lacks(r),
   hand: r.units[me]?.hand ?? null,
   n: r.units[me]?.n ?? 0,
-  cap: capOf(r),
+  cap: r.units[me]?.hand === 'parcel' ? 1 : capOf(r),
+  parcels: r.full ? (r.parcels ?? 0) : null,
   hot: hurries(r) || r.down !== null,
   hint: rests ? T.hint.rest : hint(r, me),
 })
 
 /** The recipe of a rail, with what lies in the wagon: one glance tells what to bring. */
 export function Recipe({ wood, iron, rail, make, lack, plain }: Pick<Shown, 'wood' | 'iron' | 'rail' | 'make' | 'lack'> & { plain?: boolean }) {
-  const slot = (load: Load, n: number, lacking: boolean) => (
+  const slot = (load: Stock, n: number, lacking: boolean) => (
     <span className={`rail-slot${lacking ? ' lacks' : ''}`} data-load={load}>
       <Icon of={load} />
       <b>{plain ? 1 : n}</b>
@@ -104,7 +107,30 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
         case 'fell':
           return sound.fell()
         case 'drop':
+          if (e.load === 'parcel') {
+            sound.bell()
+            told = 3
+            return setNote(T.delivered)
+          }
           return sound.drop()
+        case 'munch':
+          return sound.munch()
+        case 'roar':
+          buzz([60, 40, 60, 40, 60])
+          return sound.roar()
+        case 'hum':
+        case 'baa':
+        case 'fled':
+        case 'flick':
+        case 'light':
+          sound[e.k]()
+          told = 3.5
+          return setNote(T.visit[e.k])
+        case 'swept':
+        case 'lost':
+          sound.no()
+          told = 3.5
+          return setNote(e.k === 'swept' ? T.swept(e.n) : T.fellOut)
         case 'got':
           return sound.got()
         case 'made':
@@ -266,7 +292,14 @@ export function Stage({ game, children }: { game: Game | null; children: (ride: 
         <>
           <header className="rail-top rail-plank">
             <p>
-              <b>{shown.to}</b> <span data-testid="rail-left">{shown.left}</span>
+              <b>{shown.to}</b>
+              {shown.parcels !== null && (
+                <span className="rail-parcels" role="img" aria-label={T.parcels(shown.parcels)}>
+                  <Icon of="parcel" />
+                  {shown.parcels}
+                </span>
+              )}
+              <span data-testid="rail-left">{shown.left}</span>
             </p>
             <Recipe {...shown} />
           </header>

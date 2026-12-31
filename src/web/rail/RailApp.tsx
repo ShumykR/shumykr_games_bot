@@ -4,6 +4,8 @@ import '@fontsource/balsamiq-sans/cyrillic-700.css'
 import '@fontsource/balsamiq-sans/latin-400.css'
 import '@fontsource/balsamiq-sans/latin-700.css'
 import { useEffect, useRef, useState } from 'react'
+import { ROADS, type TownId } from '../../rail/field'
+import { medals } from '../../rail/medals'
 import { pointsOf } from '../../rail/points'
 import { missing, type Ride, type Tool } from '../../rail/ride'
 import { seeded } from '../../rail/seed'
@@ -22,6 +24,7 @@ import { askToWrite, initData, inTelegram, loadBot, shareInTelegram, telegramInv
 import { useOnline } from '../useOnline'
 import { OnlineRail, type OnlineState } from './online'
 import './rail.css'
+import { RoadMap } from './RoadMap'
 import { LocalRail, type Game } from './session'
 import { Recipe, Stage } from './Stage'
 import { T } from './text'
@@ -84,6 +87,7 @@ const Connecting = () => <Notice testid="rail-connecting" title={T.title} text={
 function Alone({ seed }: { seed?: number }) {
   const [game, setGame] = useState<LocalRail | null>(null)
   const [haste, setHaste] = useState(1)
+  const [road, setRoad] = useState<TownId>('rivne')
   const [rules, setRules] = useState(false)
   const [solo, setSolo] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -91,7 +95,7 @@ function Alone({ seed }: { seed?: number }) {
   const last = lastRoom('rail')
   const begin = (pace: number) => {
     setHaste(pace)
-    setGame(new LocalRail(seed === undefined ? Math.random : seeded(seed), pace))
+    setGame(new LocalRail(seed === undefined ? Math.random : seeded(seed), pace, road))
   }
   const create = async () => {
     setBusy(true)
@@ -109,6 +113,7 @@ function Alone({ seed }: { seed?: number }) {
       return (
         <Card title={T.alone}>
           <p>{T.aloneHint}</p>
+          <FirstRoad road={road} onPick={setRoad} />
           <button type="button" data-testid="rail-solo" onClick={() => begin(1)}>
             {T.start}
           </button>
@@ -146,7 +151,7 @@ function Alone({ seed }: { seed?: number }) {
           </div>
         </Card>
       )
-    if (r.phase === 'station') return <Station ride={r} onChoose={(tool) => game!.choose(tool)} />
+    if (r.phase === 'station') return <Station ride={r} onChoose={({ tool, road }) => game!.choose(tool!, road)} />
     return (
       <End ride={r}>
         <button type="button" data-testid="rail-again" onClick={() => begin(haste)}>
@@ -158,8 +163,9 @@ function Alone({ seed }: { seed?: number }) {
   return <Stage game={game}>{card}</Stage>
 }
 
-/** One thing for the road; friends choose it together. */
-function Station({ ride, room, onChoose }: { ride: Ride; room?: RailSnapshot; onChoose: (tool: Tool) => void }) {
+type Choice = { tool?: Tool; road?: TownId }
+/** One thing for the road and the way to go; friends choose both together. */
+function Station({ ride, room, onChoose }: { ride: Ride; room?: RailSnapshot; onChoose: (choice: Choice) => void }) {
   const left = room?.vote?.left
   const [seconds, setSeconds] = useState(20)
   useEffect(() => {
@@ -170,16 +176,47 @@ function Station({ ride, room, onChoose }: { ride: Ride; room?: RailSnapshot; on
     const timer = setInterval(count, 250)
     return () => clearInterval(timer)
   }, [left])
+  const roads = ride.roads ?? []
+  // Alone the choice is kept here until it is whole.
+  const [own, setOwn] = useState<Choice>({})
   const by = room?.vote?.by ?? []
+  const byRoad = room?.vote?.roads ?? []
+  const mine: Choice = room ? { tool: by[room.you] ?? undefined, road: byRoad[room.you] ?? undefined } : own
   const votes = room ? room.players[room.you].unit !== undefined : true
+  const choose = (choice: Choice) => {
+    if (room) return onChoose(choice)
+    const next = { ...own, ...choice }
+    setOwn(next)
+    if (next.tool && (next.road || roads.length < 2)) onChoose(next)
+  }
+  const voters = (for_: (seat: number) => boolean) => {
+    const seats = room?.players.map((_, seat) => seat).filter(for_) ?? []
+    return seats.length > 0 && <span className="rail-votes">{seats.map((seat) => <Avatar key={seat} index={room!.players[seat].avatar} photo={room!.players[seat].photo} size={22} />)}</span>
+  }
   return (
     <Card title={T.town[ride.towns[ride.leg]]}>
+      {ride.full && <RoadMap towns={ride.towns} done={ride.leg + 1} open={roads} />}
+      {roads.length > 1 && (
+        <>
+          <p>{votes ? T.where : T.hint.watch}</p>
+          <div className="rail-roads">
+            {roads.map((road) => (
+              <button type="button" key={road} className="plain" disabled={!votes} aria-pressed={mine.road === road} data-testid="rail-road" onClick={() => choose({ road })}>
+                {T.town[road]}
+                <small>{T.land[road]}</small>
+                {voters((seat) => byRoad[seat] === road)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {roads.length === 1 && <p>{T.onward} {T.land[roads[0]].replace(/^./, (c) => c.toUpperCase())}.</p>}
       <p>{!room ? T.offer : votes ? T.vote : T.hint.watch}</p>
       {ride.offer.map((tool, i) => (
-        <button type="button" key={tool} className={['', 'blue', 'green'][i]} disabled={!votes} aria-pressed={room && by[room.you] === tool} data-testid="rail-tool" onClick={() => onChoose(tool)}>
+        <button type="button" key={tool} className={['', 'blue', 'green'][i]} disabled={!votes} aria-pressed={mine.tool === tool} data-testid="rail-tool" onClick={() => choose({ tool })}>
           {T.tool[tool][0]}
           <small>{T.tool[tool][1]}</small>
-          {by.includes(tool) && <span className="rail-votes">{room!.players.map((p, seat) => by[seat] === tool && <Avatar key={seat} index={p.avatar} photo={p.photo} size={26} />)}</span>}
+          {voters((seat) => by[seat] === tool)}
         </button>
       ))}
       {room && <p className="rail-small">{T.voteLeft(seconds)}</p>}
@@ -187,14 +224,46 @@ function Station({ ride, room, onChoose }: { ride: Ride; room?: RailSnapshot; on
   )
 }
 
-function End({ ride: r, best, children }: { ride: Ride; best?: number; children: React.ReactNode }) {
+/** The first town, chosen before the ride. */
+function FirstRoad({ road, onPick }: { road: TownId; onPick?: (road: TownId) => void }) {
+  return (
+    <div className="rail-roads" role="group" aria-label={T.first}>
+      {ROADS.lviv.map((r) => (
+        <button type="button" key={r} className="plain" disabled={!onPick} aria-pressed={r === road} data-testid={`rail-first-${r}`} onClick={() => onPick?.(r)}>
+          {T.through[r]}
+          <small>{T.land[r]}</small>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function End({ ride: r, room, children }: { ride: Ride; room?: RailSnapshot; children: React.ReactNode }) {
+  const given = medals(r.units)
+  const people = room ? room.players.flatMap((p) => (p.unit === undefined || !r.units[p.unit] ? [] : [{ p, medal: given[p.unit] }])) : [{ p: null, medal: given[0] }]
   return (
     <Card title={r.phase === 'won' ? T.won : T.lost}>
+      {r.full && <RoadMap towns={r.towns} done={r.phase === 'won' ? r.leg + 1 : r.leg} />}
       <p className="rail-points" data-testid="rail-points">
         {T.points(pointsOf(r))}
       </p>
+      {!!r.parcels && <p>{T.times(r.parcels)}</p>}
       <p>{r.phase === 'won' ? T.wonAbout(r.laid, clock(r.t), r.crashes) : T.lostAbout(r.laid, missing(r))}</p>
-      {best !== undefined && <p className="rail-small">{T.best(best)}</p>}
+      <ul className="rail-medals">
+        {people.map(({ p, medal }, i) => (
+          <li key={i}>
+            {p && <Avatar index={p.avatar} photo={p.photo} size={34} />}
+            <span>
+              <b>
+                {p && `${p.nick}: `}
+                {T.medal[medal][0]}
+              </b>
+              <small>{T.medal[medal][1]}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {room?.best !== undefined && <p className="rail-small">{T.best(room.best)}</p>}
       {children}
       <Games />
     </Card>
@@ -249,7 +318,7 @@ function Lobby({ room, send, onLeave }: { room: RailSnapshot; send: OnlineRail['
                 {p.nick}
                 {i === room.you && ` (${T.you})`}
               </b>
-              <small>{p.online ? T.looks[i] : T.away}</small>
+              <small>{!p.online ? T.away : p.old ? T.old : T.looks[i]}</small>
             </span>
           </li>
         ))}
@@ -268,6 +337,7 @@ function Lobby({ room, send, onLeave }: { room: RailSnapshot; send: OnlineRail['
           {copied ? T.copied : T.share}
         </button>
       </div>
+      {room.players.some((p) => p.old) ? <p className="rail-small">{T.oldHint}</p> : <FirstRoad road={room.road ?? 'rivne'} onPick={host ? (road) => send({ t: 'set', road }) : undefined} />}
       {host && room.players.length < 3 && (
         <label className="rail-check">
           <input type="checkbox" data-testid="rail-helper" checked={room.helper} onChange={(e) => send({ t: 'set', helper: e.target.checked })} />
@@ -352,9 +422,9 @@ function Connected({ code }: { code: string }) {
           !r ? (
             <Lobby room={room} send={session.send} onLeave={leave} />
           ) : r.phase === 'station' ? (
-            <Station ride={r} room={room} onChoose={(tool) => session.send({ t: 'vote', tool })} />
+            <Station ride={r} room={room} onChoose={(choice) => session.send({ t: 'vote', ...choice })} />
           ) : r.phase !== 'ride' ? (
-            <End ride={r} best={room.best}>
+            <End ride={r} room={room}>
               <button type="button" data-testid="rail-again" onClick={() => session.send({ t: 'again' })}>
                 {T.toLobby}
               </button>

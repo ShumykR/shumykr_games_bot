@@ -1,15 +1,16 @@
 /** Plays as a person would, by touches alone, to try the balance and in tests. `slow` is how long it thinks before each plan. */
 import type { Rng } from '../engine/types'
-import { key } from './field'
+import { cellOf, key } from './field'
 import { nearest, oldRail, wayAhead } from './helper'
 import { capOf, catAt, goOn, leadOf, thing, touch, wagon, type Ride } from './ride'
 
 export class Pilot {
   private thinks = 0
+  private readonly gaveUp = new Set<string>()
   constructor(private readonly seat: number, private readonly slow: number) {}
 
   play(r: Ride, seconds: number, rng: Rng): void {
-    if (r.phase === 'station') return goOn(r, r.offer[Math.floor(rng() * r.offer.length)], rng)
+    if (r.phase === 'station') return goOn(r, r.offer[Math.floor(rng() * r.offer.length)], rng, r.roads?.[Math.floor(rng() * r.roads.length)])
     const u = r.units[this.seat]
     if (r.phase !== 'ride' || u.jobs.length || u.until > r.t || (this.thinks -= seconds) > 0) return
     this.thinks = this.slow * (0.6 + rng() * 0.8)
@@ -17,6 +18,18 @@ export class Pilot {
     const cart = () => tap(...wagon(r))
     if (r.down !== null) return cart()
     if (r.linked) return
+    if (u.hand === 'parcel') return cart()
+    if (r.goat?.ate && !r.units.some((o) => o.jobs.some((j) => j.goat))) return tap(r.goat.x, r.goat.y)
+    // Parcels when there is time for them.
+    if (!u.n && leadOf(r) > 6) {
+      const front = r.track[Math.floor(r.s)][1]
+      const near = Object.keys(r.cells).filter((k) => r.cells[k] === 'parcel').map(cellOf).find(([x, y]) => y > front - 3 && y < front + 9 && !r.units.some((o) => o.jobs.some((j) => j.x === x && j.y === y)))
+      if (near && !this.gaveUp.has(key(...near))) {
+        // Once is enough: the way there may be shut.
+        this.gaveUp.add(key(...near))
+        return tap(...near)
+      }
+    }
     const way = wayAhead(r)
     const [next] = way
     if (!next) return

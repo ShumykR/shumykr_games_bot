@@ -1,6 +1,7 @@
 /** A ride of the train: what the players and the train do, tick by tick. Nothing here knows of a screen or a server. */
 import type { Rng } from '../engine/types'
-import { cellOf, key, newLeg, SIDES, steps, TOWNS, WIDE, type Cell, type Cells, type TownId } from './field'
+import { cellOf, key, newLeg, PARCELS, ROADS, SIDES, steps, TOWNS, WIDE, type Cell, type Cells, type TownId } from './field'
+import { leaveAll, plan, visits, type Dark, type Goat, type Plan, type Vacuum } from './visits'
 
 export const TICK = 0.1
 /** Seconds of a step and of a stroke of work. */
@@ -25,9 +26,9 @@ const RAISE_S = 2.4
 export const CAR = 1.15
 /** The first train waits for the first rail, but not for ever. */
 const PATIENCE_S = 40
-const START_S = 8
+export const START_S = 8
 /** A moment that never comes. Not Infinity: a message cannot carry it. */
-const NEVER = 1e9
+export const NEVER = 1e9
 /** One without work who is so far behind the wagon runs after it: beyond the edge of the screen nobody finds their doll. */
 const BEHIND = 3
 /** No more dolls than this on the carpet. */
@@ -35,10 +36,14 @@ export const CREW = 6
 /** Whoever comes to a tree that is gone takes the next one, if it is so near. */
 const NEXT_ONE = 2
 
-export type Load = 'wood' | 'iron' | 'rail'
+export type Load = 'wood' | 'iron' | 'rail' | 'parcel'
+/** What the wagon counts for the rails. */
+export type Stock = Exclude<Load, 'parcel'>
 export type JobKind = 'go' | 'cut' | 'pick' | 'wagon' | 'lay' | 'bridge' | 'lift' | 'take' | 'shoo' | 'pet' | 'raise'
 /** `wood`: go to the wagon for logs, for a bridge. `what`: what was to be cut, should somebody else be quicker. */
-export interface Job { k: JobKind; x: number; y: number; cow?: number; wood?: true; what?: 'tree' | 'rock' }
+export interface Job { k: JobKind; x: number; y: number; cow?: number; goat?: true; wood?: true; what?: 'tree' | 'rock' }
+/** What a player has done, for the medals. */
+export type Deed = 'tree' | 'rock' | 'lay' | 'bridge' | 'take' | 'pet' | 'shoo' | 'raise' | 'parcel' | 'give'
 export interface Unit {
   x: number
   y: number
@@ -52,6 +57,7 @@ export interface Unit {
   n: number
   /** Led by the computer: it only gathers. */
   bot?: true
+  did?: Partial<Record<Deed, number>>
 }
 export interface Cow { x: number; y: number; from: Cell; at: number; next: number }
 export interface Cat { x: number; y: number; comes: number; goes: number; calm: number }
@@ -64,6 +70,9 @@ export type RideEvent = { x: number; y: number } & (
   | { k: 'drop'; load: Load; n: number }
   | { k: 'got'; n: number }
   | { k: 'made' | 'lay' | 'bridge' | 'lift' | 'take' | 'pick' | 'moo' | 'meow' | 'purr' | 'bye' | 'link' | 'crash' | 'raised' | 'home' | 'off' }
+  /** The visits. `hum`, `baa` and `flick` come before, `lost`: parcels that fell out of the wagon, `swept`: rails. */
+  | { k: 'hum' | 'roar' | 'baa' | 'munch' | 'fled' | 'flick' | 'light' }
+  | { k: 'lost' | 'swept'; n: number }
   | { k: 'no'; seat: number; why: Refusal }
 )
 
@@ -86,7 +95,7 @@ export interface Ride {
   pre: Cell[]
   side: 1 | -1
   linked: boolean
-  stock: Record<Load, number>
+  stock: Record<Stock, number>
   /** How far the next rail is, from 0 to 1. */
   make: number
   tools: Partial<Record<Tool, number>>
@@ -101,6 +110,15 @@ export interface Ride {
   crashes: number
   laid: number
   events: RideEvent[]
+  /** The whole road to Kyiv, with parcels and visits. Without it a ride is as it was at first, which apps not yet updated know: two legs. */
+  full?: true
+  /** At a station: where one can go next. */
+  roads?: TownId[]
+  parcels?: number
+  plans?: Plan[]
+  vacuum?: Vacuum | null
+  goat?: Goat | null
+  dark?: Dark | null
 }
 
 const unit = (x: number, y: number, bot = false): Unit => ({ x, y, from: [x, y], at: 0, until: 0, works: false, jobs: [], hand: null, n: 0, ...(bot ? { bot: true as const } : {}) })
@@ -117,11 +135,13 @@ export const speedOf = (r: Ride) => (r.linked ? 2.4 : townOf(r).speed * r.haste 
 /** The more there are, the faster the train, so that there is work for all. */
 export const paceFor = (players: number) => 1 + 0.28 * (players - 1)
 
-export function newRide(players: number, bots: number, rng: Rng, haste = 1, towns: TownId[] = ['rivne', 'zhytomyr']): Ride {
+/** `first`: the first town of the whole road; without it the road is short. */
+export function newRide(players: number, bots: number, rng: Rng, haste = 1, first?: TownId): Ride {
   const track: Cell[] = Array.from({ length: 9 }, (_, i) => [4, i])
   const r: Ride = {
-    t: 0, phase: 'ride', towns, leg: 0, cells: {}, track, taken: [], s: 4, haste, waits: PATIENCE_S, begun: false, pre: [], side: 1, linked: false,
+    t: 0, phase: 'ride', towns: first ? [first] : ['rivne', 'zhytomyr'], leg: 0, cells: {}, track, taken: [], s: 4, haste, waits: PATIENCE_S, begun: false, pre: [], side: 1, linked: false,
     stock: { wood: 0, iron: 0, rail: 0 }, make: 0, tools: {}, offer: [], units: [], cows: [], cat: null, catAt: NEVER, down: null, crashes: 0, laid: 0, events: [],
+    ...(first ? { full: true as const, parcels: 0 } : {}),
   }
   setOut(r, rng)
   const places: Cell[] = [[5, 6], [3, 6], [5, 4], [3, 4], [6, 5], [2, 5]]
@@ -131,7 +151,7 @@ export function newRide(players: number, bots: number, rng: Rng, haste = 1, town
 
 function setOut(r: Ride, rng: Rng): void {
   const town = townOf(r)
-  const leg = newLeg(town, endOf(r), rng)
+  const leg = newLeg(town, endOf(r), rng, r.full ? PARCELS : 0)
   // What has been left behind is not needed any more.
   const behind = r.track[Math.floor(r.s)][1] - 12
   for (const k of Object.keys(r.cells)) if (cellOf(k)[1] < behind) delete r.cells[k]
@@ -141,7 +161,9 @@ function setOut(r: Ride, rng: Rng): void {
   r.linked = false
   r.cows = leg.cows.map(([x, y]) => ({ x, y, from: [x, y], at: r.t, next: r.t + 3 + rng() * 4 }))
   r.cat = null
-  r.catAt = town.cat ? r.t + 32 + rng() * 14 : NEVER
+  r.catAt = NEVER
+  if (r.full) plan(r, rng)
+  else if (town.cat) r.catAt = r.t + 32 + rng() * 14
 }
 
 // ---------- Who is where
@@ -149,14 +171,14 @@ function setOut(r: Ride, rng: Rng): void {
 const carAt = (r: Ride, i: number): Cell => r.track[Math.max(0, Math.floor(r.s - i * CAR))]
 export const wagon = (r: Ride): Cell => carAt(r, 1)
 export const trainCells = (r: Ride): Cell[] => [0, 1, 2].map((i) => carAt(r, i))
-const inTrain = (r: Ride, x: number, y: number) => trainCells(r).some((c) => c[0] === x && c[1] === y)
+export const inTrain = (r: Ride, x: number, y: number) => trainCells(r).some((c) => c[0] === x && c[1] === y)
 /** The cat lies over four cells in a row. */
 export const catAt = (cat: Cat | null, t: number, x: number, y: number) => !!cat && t >= cat.comes && y === cat.y && x >= cat.x && x < cat.x + 4
-const railAt = (r: Ride, x: number, y: number) => {
+export const railAt = (r: Ride, x: number, y: number) => {
   for (let i = r.track.length - 1; i >= 0; i--) if (r.track[i][0] === x && r.track[i][1] === y) return r.taken.includes(i) ? -1 : i
   return -1
 }
-const isPre = (r: Ride, x: number, y: number) => r.pre.some((c) => c[0] === x && c[1] === y)
+export const isPre = (r: Ride, x: number, y: number) => r.pre.some((c) => c[0] === x && c[1] === y)
 export function free(r: Ride, x: number, y: number): boolean {
   if (x < 0 || x >= WIDE || y < 0 || y > r.pre[r.pre.length - 1][1]) return false
   const c = thing(r, x, y)
@@ -214,7 +236,7 @@ export function layable(r: Ride, x: number, y: number, end: Cell): boolean {
 /** Has rails, or is going to the wagon when there will be some. */
 export function hasRails(r: Ride, u: Unit): boolean {
   if (u.hand === 'rail' && u.n > u.jobs.filter((j) => j.k === 'lay').length) return true
-  const brings = (load: Load) => r.stock[load] + (u.hand === load ? u.n : 0)
+  const brings = (load: Stock) => r.stock[load] + (u.hand === load ? u.n : 0)
   return u.jobs.some((j) => j.k === 'wagon' && !j.wood) && (r.stock.rail > 0 || Math.min(brings('wood'), brings('iron')) > 0)
 }
 /** Cells where the player may put the next rail. */
@@ -231,6 +253,7 @@ function jobAt(r: Ride, seat: number, x: number, y: number): Job | null {
   if (catAt(r.cat, r.t, x, y)) return { k: 'pet', x, y }
   const cow = r.cows.findIndex((c) => c.x === x && c.y === y)
   if (cow >= 0) return { k: 'shoo', x, y, cow }
+  if (r.goat && r.goat.x === x && r.goat.y === y) return { k: 'shoo', x, y, goat: true }
   if (inTrain(r, x, y)) return { k: r.down === null ? 'wagon' : 'raise', x, y }
   if (openEnds(r, seat).some((c) => c[0] === x && c[1] === y)) return { k: 'lay', x, y }
   switch (what) {
@@ -239,6 +262,7 @@ function jobAt(r: Ride, seat: number, x: number, y: number): Job | null {
       return { k: 'cut', x, y, what }
     case 'wood':
     case 'iron':
+    case 'parcel':
       return { k: 'pick', x, y }
     case 'water':
       return { k: 'bridge', x, y }
@@ -247,7 +271,7 @@ function jobAt(r: Ride, seat: number, x: number, y: number): Job | null {
   if (rail >= 0 && !isPre(r, x, y)) {
     if (rail < r.s - 2 * CAR - 1) return { k: 'take', x, y }
     // The last one can be lifted, if it leads the wrong way and the train is not upon it.
-    if (rail === r.track.length - 1 && !r.linked && rail > r.s + 1.4 && r.laid > 0 && u.hand !== 'wood' && u.hand !== 'iron') return { k: 'lift', x, y }
+    if (rail === r.track.length - 1 && !r.linked && rail > r.s + 1.4 && r.laid > 0 && (!u.hand || u.hand === 'rail')) return { k: 'lift', x, y }
   }
   return null
 }
@@ -315,13 +339,22 @@ function callBots(r: Ride): void {
     stop(r, u)
   }
 }
-const say = (r: Ride, e: RideEvent) => void r.events.push(e)
+export const say = (r: Ride, e: RideEvent) => void r.events.push(e)
 function give(u: Unit, load: Load): void {
   u.hand = load
   u.n++
 }
 /** Whether there is room for one more of these in the hands. */
-const holds = (r: Ride, u: Unit, load: Load) => (!u.n || u.hand === load) && u.n < capOf(r)
+const holds = (r: Ride, u: Unit, load: Load) => (load === 'parcel' ? !u.n : (!u.n || u.hand === load) && u.n < capOf(r))
+const did = (u: Unit, deed: Deed, n = 1) => void (u.did = { ...u.did, [deed]: (u.did?.[deed] ?? 0) + n })
+/** All from the hands into the wagon. */
+function unload(r: Ride, u: Unit): void {
+  if (u.hand === 'parcel') {
+    r.parcels = (r.parcels ?? 0) + u.n
+    did(u, 'parcel')
+  } else if (u.hand) r.stock[u.hand] += u.n
+  Object.assign(u, { hand: null, n: 0 })
+}
 function spend(u: Unit): void {
   if (!--u.n) u.hand = null
 }
@@ -349,7 +382,7 @@ function lasts(r: Ride, u: Unit, job: Job): number | null | Refusal {
     case 'cut':
       return c === 'tree' || c === 'rock' ? (CUT_S * 0.6 ** (r.tools.axe ?? 0)) * (u.bot ? BOT_SLOW : 1) : null
     case 'pick':
-      return c === 'wood' || c === 'iron' ? (holds(r, u, c) ? 0.05 : u.n && u.hand !== c ? 'hands' : 'full') : null
+      return c === 'wood' || c === 'iron' || c === 'parcel' ? (holds(r, u, c) ? 0.05 : u.n && u.hand !== c ? 'hands' : 'full') : null
     case 'wagon':
       return HAND_S
     case 'bridge':
@@ -363,7 +396,7 @@ function lasts(r: Ride, u: Unit, job: Job): number | null | Refusal {
     case 'take':
       return railAt(r, x, y) >= 0 ? (holds(r, u, 'wood') ? TAKE_S : u.n && u.hand !== 'wood' ? 'hands' : 'full') : null
     case 'shoo':
-      return 0.1
+      return job.goat && !r.goat ? null : 0.1
     case 'pet':
       return r.cat && r.cat.calm < 1 ? 0.5 : null
     case 'raise':
@@ -388,12 +421,13 @@ function done(r: Ride, u: Unit, seat: number, job: Job, rng: Rng): boolean {
         delete r.cells[k]
         give(u, load)
       }
+      did(u, c)
       say(r, { k: 'fell', x, y, what: c, loose })
       if (loose && !u.bot) say(r, { k: 'no', x, y, seat, why: u.hand !== load ? 'hands' : 'full' })
       return false
     }
     case 'pick':
-      if ((c === 'wood' || c === 'iron') && holds(r, u, c)) {
+      if ((c === 'wood' || c === 'iron' || c === 'parcel') && holds(r, u, c)) {
         delete r.cells[k]
         give(u, c)
         say(r, { k: 'pick', x, y })
@@ -402,16 +436,16 @@ function done(r: Ride, u: Unit, seat: number, job: Job, rng: Rng): boolean {
     case 'wagon': {
       const [wx, wy] = wagon(r)
       if (job.wood) {
-        if (u.hand) r.stock[u.hand] += u.n
+        unload(r, u)
         const n = Math.min(r.stock.wood, capOf(r), Math.max(1, u.jobs.filter((j) => j.k === 'bridge').length))
         r.stock.wood -= n
         Object.assign(u, { hand: n ? 'wood' : null, n })
         return false
       }
       if (u.hand && u.hand !== 'rail') {
-        r.stock[u.hand] += u.n
         say(r, { k: 'drop', x: wx, y: wy, load: u.hand, n: u.n })
-        Object.assign(u, { hand: null, n: 0 })
+        if (u.hand !== 'parcel') did(u, 'give', u.n)
+        unload(r, u)
         if (u.bot || !r.stock.rail) return false
       }
       const n = Math.min(r.stock.rail, capOf(r) - u.n)
@@ -421,9 +455,8 @@ function done(r: Ride, u: Unit, seat: number, job: Job, rng: Rng): boolean {
         say(r, { k: 'got', x: wx, y: wy, n })
       } else if (u.hand === 'rail' && !u.jobs.some((j) => j.k === 'lay')) {
         // Came with rails for nothing more: puts them back, and the hands are free.
-        r.stock.rail += u.n
         say(r, { k: 'drop', x: wx, y: wy, load: 'rail', n: u.n })
-        Object.assign(u, { hand: null, n: 0 })
+        unload(r, u)
       } else if (!u.bot) say(r, { k: 'no', x: wx, y: wy, seat, why: 'nothing' })
       return false
     }
@@ -431,13 +464,19 @@ function done(r: Ride, u: Unit, seat: number, job: Job, rng: Rng): boolean {
       if (c === 'water' && u.hand === 'wood') {
         spend(u)
         r.cells[k] = 'bridge'
+        did(u, 'bridge')
         say(r, { k: 'bridge', x, y })
       }
       return false
     case 'lay':
       if (u.hand !== 'rail' || !layable(r, x, y, endOf(r))) return false
       spend(u)
+      did(u, 'lay')
       if (c === 'wood' || c === 'iron') r.stock[c]++
+      if (c === 'parcel') {
+        r.parcels = (r.parcels ?? 0) + 1
+        say(r, { k: 'drop', x, y, load: 'parcel', n: 1 })
+      }
       if (c !== 'bridge') delete r.cells[k]
       r.track.push([x, y])
       r.laid++
@@ -460,12 +499,20 @@ function done(r: Ride, u: Unit, seat: number, job: Job, rng: Rng): boolean {
       const i = railAt(r, x, y)
       if (i < 0 || !holds(r, u, 'wood')) return false
       r.taken.push(i)
+      did(u, 'take')
       give(u, 'wood')
       say(r, { k: 'take', x, y })
       return false
     }
     case 'shoo':
-      if (r.cows[job.cow!]) wander(r, r.cows[job.cow!], rng, true)
+      if (job.goat) {
+        if (!r.goat) return false
+        // It gives one log back, if it has eaten any.
+        if (r.goat.ate) r.stock.wood++
+        say(r, { k: 'fled', x: r.goat.x, y: r.goat.y })
+        r.goat = null
+      } else if (r.cows[job.cow!]) wander(r, r.cows[job.cow!], rng, true)
+      did(u, 'shoo')
       return false
     case 'pet':
       if (!r.cat) return false
@@ -473,12 +520,14 @@ function done(r: Ride, u: Unit, seat: number, job: Job, rng: Rng): boolean {
         say(r, { k: 'purr', x, y })
         callBots(r)
       }
+      did(u, 'pet')
       r.cat.calm += 0.5 / PET_S
       if (r.cat.calm < 1) return true
       r.cat.goes = r.t
       return false
     case 'raise':
       if (r.down === null) return false
+      did(u, 'raise')
       r.down += 0.4 / RAISE_S
       if (r.down < 1) return true
       r.down = null
@@ -550,7 +599,7 @@ function live(r: Ride, u: Unit, seat: number, rng: Rng, think: Think): void {
       u.jobs.push(next)
       continue
     }
-    const cow = job.k === 'shoo' ? r.cows[job.cow!] : null
+    const cow = job.k !== 'shoo' ? null : job.goat ? r.goat : r.cows[job.cow!]
     if (cow) [job.x, job.y] = [cow.x, cow.y]
     if (job.k === 'wagon') [job.x, job.y] = wagon(r)
     const step = route(r, [u.x, u.y], reach(r, job))
@@ -608,6 +657,7 @@ export function tick(r: Ride, rng: Rng, think: Think): void {
   if (r.phase !== 'ride') return
   r.t += TICK
   cat(r, rng)
+  if (r.full) visits(r, rng)
   // The cat may have come upon a planned rail or upon the end: plans of rails under it are void.
   if (r.cat && r.t >= r.cat.comes) for (const u of r.units) if (u.jobs.some((j) => j.k === 'lay' && catAt(r.cat, r.t, j.x, j.y))) u.jobs = u.jobs.filter((j) => j.k !== 'lay')
   r.units.forEach((u, i) => live(r, u, i, rng, think))
@@ -635,6 +685,10 @@ function crash(r: Ride): void {
   const [x, y] = endOf(r)
   say(r, { k: 'crash', x, y })
   // The first time the train is put back; the second is the last.
+  if (r.parcels) {
+    say(r, { k: 'lost', x, y, n: r.parcels })
+    r.parcels = 0
+  }
   if (++r.crashes > 1) r.phase = 'lost'
   else {
     r.down = 0
@@ -646,11 +700,14 @@ function arrive(r: Ride, rng: Rng): void {
   const [x, y] = r.pre[2]
   say(r, { k: 'home', x, y })
   for (const u of r.units) Object.assign(u, { jobs: [], works: false })
-  if (r.leg === r.towns.length - 1) return void (r.phase = 'won')
+  if (r.full) leaveAll(r)
+  const roads = r.full ? ROADS[r.towns[r.leg]] : []
+  if (r.leg === r.towns.length - 1 && !roads.length) return void (r.phase = 'won')
   r.phase = 'station'
   const bag = TOOLS.filter((t) => t !== 'helper' || r.units.length < CREW)
   while (bag.length > 3) bag.splice(Math.floor(rng() * bag.length), 1)
   r.offer = bag
+  if (r.full) r.roads = [...roads]
 }
 
 /** One more doll beside the wagon. Returns its number. A person may take the place of a helper when the carpet is full. */
@@ -675,13 +732,16 @@ export function lead(r: Ride, seat: number, computer: boolean): void {
   if (!computer) return void delete u.bot
   u.bot = true
   if (u.hand !== 'rail') return
-  r.stock.rail += u.n
-  Object.assign(u, { hand: null, n: 0 })
+  unload(r, u)
 }
 
-/** From a station on, with one thing more. */
-export function goOn(r: Ride, tool: Tool, rng: Rng): void {
+/** From a station on, with one thing more, and on the whole road to a town of one's choice. */
+export function goOn(r: Ride, tool: Tool, rng: Rng, road?: TownId): void {
   if (r.phase !== 'station' || !r.offer.includes(tool)) return
+  if (r.roads) {
+    r.towns.push(road && r.roads.includes(road) ? road : r.roads[0])
+    r.roads = []
+  }
   if (tool === 'helper') comeOut(r, true)
   else r.tools[tool] = (r.tools[tool] ?? 0) + 1
   r.phase = 'ride'

@@ -1,6 +1,6 @@
 /** A player led by the computer. It gathers and helps, but never lays a rail: the way is for people to choose. */
 import { cellOf, key, SIDES, type Cell } from './field'
-import { capOf, CAR, endOf, route, wagon, type Job, type Load, type Ride } from './ride'
+import { capOf, CAR, endOf, route, wagon, type Job, type Ride, type Stock } from './ride'
 
 /** How far ahead of the last rail it goes. */
 const AHEAD = 7
@@ -8,7 +8,7 @@ const AHEAD = 7
 const PLENTY = 8
 
 /** The nearest thing of a kind that nobody else has marked. */
-export function nearest(r: Ride, seat: number, load: Load): Job | null {
+export function nearest(r: Ride, seat: number, load: Stock): Job | null {
   const marked = new Set(r.units.flatMap((u, i) => (i === seat ? [] : u.jobs.map((j) => key(j.x, j.y)))))
   const [from, to] = [r.track[Math.floor(r.s)][1] - 6, endOf(r)[1] + AHEAD]
   const grown = load === 'wood' ? 'tree' : 'rock'
@@ -38,10 +38,11 @@ export function help(r: Ride, seat: number): Job | null {
   if (r.down !== null) return { k: 'raise', x: wx, y: wy }
   // Never the first at the cat, but it joins.
   if (r.cat && r.cat.calm > 0 && r.t >= r.cat.comes) return { k: 'pet', x: r.cat.x, y: r.cat.y }
-  if (u.n >= capOf(r)) return { k: 'wagon', x: wx, y: wy }
-  const coming = (load: Load) => r.stock[load] + r.units.reduce((sum, v) => sum + (v !== u && v.hand === load ? v.n : 0), 0)
+  // In the hands of a player whom the computer replaces.
+  if (u.n >= capOf(r) || u.hand === 'parcel') return { k: 'wagon', x: wx, y: wy }
+  const coming = (load: Stock) => r.stock[load] + r.units.reduce((sum, v) => sum + (v !== u && v.hand === load ? v.n : 0), 0)
   if (!u.n && Math.min(coming('wood'), coming('iron')) >= PLENTY) return null
-  const wants: Load[] = u.hand ? [u.hand] : coming('wood') <= coming('iron') ? ['wood', 'iron'] : ['iron', 'wood']
+  const wants: Stock[] = u.hand ? [u.hand] : coming('wood') <= coming('iron') ? ['wood', 'iron'] : ['iron', 'wood']
   for (const load of wants) {
     const job = nearest(r, seat, load)
     if (job) return job

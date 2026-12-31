@@ -14,6 +14,9 @@ export function hint(r: Ride, seat: number): string {
   if (u.jobs[0]?.k === 'pet' && u.works) return h.pet
   if (hurries(r)) return h.hurry
   if (r.cat && r.t < r.cat.comes) return h.comes
+  if (r.vacuum && r.t < r.vacuum.comes) return h.vacuum
+  if (r.goat?.ate) return h.goat
+  if (u.hand === 'parcel') return h.parcel
   if (u.jobs.some((j) => j.k === 'lay')) return h.laying
   if (hasRails(r, u)) return h.lay
   if (r.cat) return h.cat

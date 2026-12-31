@@ -908,10 +908,15 @@ async function railFriends() {
   const phones = await Promise.all(['Rail A', 'Rail B'].map((name) => phone(name, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1 })))
   const [a, b] = phones
   // The carpet of a room is made by lot, so the test asks each phone what it has been told, and touches cells.
-  const wires = phones.map(() => ({ server: null, ride: null, room: null }))
+  const wires = phones.map(() => ({ server: null, page: null, ride: null, room: null, sent: [] }))
   await Promise.all(phones.map(({ page }, i) => page.routeWebSocket('**/api/rail/rooms/*/ws', (ws) => {
     const wire = wires[i]
+    wire.page = ws
     wire.server = ws.connectToServer()
+    ws.onMessage((data) => {
+      wire.sent.push(JSON.parse(data))
+      wire.server.send(data)
+    })
     wire.server.onMessage((data) => {
       const msg = JSON.parse(data)
       if (msg.t === 'room') Object.assign(wire, { room: msg.room, ride: msg.room.ride })
@@ -937,11 +942,15 @@ async function railFriends() {
   await until('both are in the lobby', async () => (await a.page.locator('.rail-crew li').count()) === 2)
   await a.page.getByTestId('rail-helper').click() // the server answers with the change
   await until('there is no helper', async () => !(await a.page.getByTestId('rail-helper').isChecked()))
+  assert.ok(await b.page.getByTestId('rail-first-ternopil').isDisabled())
+  await a.page.getByTestId('rail-first-ternopil').click()
+  await until('B sees the road A has chosen', async () => (await b.page.getByTestId('rail-first-ternopil').getAttribute('aria-pressed')) === 'true')
   await shot(a.page, '83-rail-lobby')
   for (const button of await a.page.locator('.rail-card button').all()) assert.ok((await button.boundingBox()).height >= 44)
   await a.page.getByTestId('rail-begin').click()
   for (const { page } of phones) await screen(page, 'rail-ride')
   await until('there are two dolls', () => wires.every((w) => w.ride?.units.length === 2))
+  assert.deepEqual([wires[1].ride.full, wires[1].ride.towns], [true, ['ternopil']])
 
   // One brings a log, the other an ingot; what is laid is on both carpets.
   const nearest = (what) => Object.keys(wires[0].ride.cells).filter((k) => wires[0].ride.cells[k] === what).map((k) => k.split(',').map(Number)).sort((p, q) => p[1] - q[1])[0]
@@ -971,8 +980,24 @@ async function railFriends() {
   await screen(b.page, 'rail-ride')
   await until('A reads that B is back', async () => /знову тут/.test(await a.page.getByTestId('rail-hint').innerText()))
   await until('B has the doll again', () => !wires[0].ride.units[1].bot)
+
+  // A whole leg takes minutes, so B is told that the train is there; both the road and the thing are chosen.
+  const tell = (room) => wires[1].page.send(JSON.stringify({ t: 'room', room: { ...wires[1].room, ...room } }))
+  const ride = { ...structuredClone(wires[1].ride), phase: 'station', offer: ['axe', 'basket', 'boots'], roads: ['zhytomyr', 'vinnytsia'], parcels: 2 }
+  tell({ ride, vote: { left: 20000, by: ['axe', null], roads: ['vinnytsia', null] } })
+  await b.page.getByTestId('rail-road').nth(1).click()
+  await b.page.getByTestId('rail-tool').nth(2).click()
+  await until('both votes are sent', () => ['road', 'tool'].every((k) => wires[1].sent.some((m) => m.t === 'vote' && m[k] === { road: 'vinnytsia', tool: 'boots' }[k])))
+  for (const button of await b.page.locator('.rail-card button').all()) assert.ok((await button.boundingBox()).height >= 44)
+  assert.ok(await b.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await shot(b.page, '86-rail-station')
+  ride.units.forEach((u, i) => (u.did = [{ tree: 20 }, { parcel: 3 }][i]))
+  tell({ phase: 'over', best: 2300, ride: { ...ride, phase: 'won', leg: 2, towns: ['ternopil', 'vinnytsia', 'kyiv'], t: 400, parcels: 5 } })
+  await until('everybody has a medal', async () => (await b.page.locator('.rail-medals li').count()) === 2)
+  assert.match(await b.page.locator('.rail-medals').innerText(), /Король лісу[^]*Листоноша/)
+  await shot(b.page, '87-rail-end')
   for (const { context } of phones) await context.close()
-  step('the railway with a friend: one carpet for two, a friend gone and back')
+  step('the railway with a friend: one carpet for two, a friend gone and back, the road and the thing chosen, medals')
 }
 async function offline() {
   const o = await phone('O')

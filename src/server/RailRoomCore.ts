@@ -3,6 +3,7 @@
  * Pure: time is passed in, and outgoing messages are returned per seat.
  */
 import type { Rng } from '../engine/types'
+import type { TownId } from '../rail/field'
 import { help } from '../rail/helper'
 import { Teller } from '../rail/news'
 import { pointsOf } from '../rail/points'
@@ -21,13 +22,15 @@ const MOST_TICKS = 5 // a stalled server does not leap ahead
 export type RailOut = Out<RailServerMsg>
 export interface RailSeat extends Seat {
   unit?: number // the doll in the ride
+  old?: true // an app that knows only the short road
 }
 export interface RailRoomData extends PartyData<RailSeat> {
   phase: RailSnapshot['phase']
   ride: Ride | null
   helper: boolean
   fast: boolean
-  vote?: { left: number; by: (Tool | null)[] }
+  road?: TownId
+  vote?: { left: number; by: (Tool | null)[]; roads?: (TownId | null)[] }
   best?: number
 }
 
@@ -65,16 +68,24 @@ export class RailRoomCore extends PartyCore<RailClientMsg, RailServerMsg, RailSe
   }
 
   protected place(seat: number) {
-    const unit = this.d.seats[seat]?.unit
-    return unit === undefined ? {} : { unit }
+    const { unit, old } = this.d.seats[seat] ?? {}
+    return { ...(unit === undefined ? {} : { unit }), ...(old ? { old } : {}) }
   }
 
   protected tick(): RailOut[] {
     return []
   }
 
-  join(token: string, profile: Seat['profile'], now: number, tgId?: number | null): Joined<RailServerMsg> {
+  join(token: string, profile: Seat['profile'], now: number, tgId?: number | null, version?: number): Joined<RailServerMsg> {
+    // It could not show the whole road. The app is a new one as soon as it is opened again.
+    if (!version && this.d.phase === 'ride' && this.d.ride?.full) return { seat: null, error: 'started', out: [] }
     const joined = super.join(token, profile, now, tgId)
+    const seat = joined.seat === null ? null : this.d.seats[joined.seat]
+    if (seat && !!seat.old === !!version) {
+      if (version) delete seat.old
+      else seat.old = true
+      if (this.d.phase === 'lobby') return { ...joined, out: this.broadcast() }
+    }
     // Another device counts its touches anew.
     if (joined.seat !== null) this.acks[joined.seat] ??= 0
     return joined
@@ -92,12 +103,12 @@ export class RailRoomCore extends PartyCore<RailClientMsg, RailServerMsg, RailSe
         return [errorTo(seat, 'bad_message')]
       case 'set':
         if (d.phase !== 'lobby' || seat !== this.host()) return []
-        Object.assign(d, { helper: msg.helper ?? d.helper, fast: msg.fast ?? d.fast })
+        Object.assign(d, { helper: msg.helper ?? d.helper, fast: msg.fast ?? d.fast, road: msg.road ?? d.road })
         return this.broadcast()
       case 'start': {
         if (d.phase !== 'lobby' || seat !== this.host()) return []
         const seats = this.present(now).map((s, unit) => ({ ...s, unit }))
-        const ride = newRide(seats.length, d.helper && seats.length < 3 ? 1 : 0, rng, paceFor(seats.length) * (d.fast ? FAST : 1))
+        const ride = newRide(seats.length, d.helper && seats.length < 3 ? 1 : 0, rng, paceFor(seats.length) * (d.fast ? FAST : 1), seats.some((s) => s.old) ? undefined : (d.road ?? 'rivne'))
         // The ride must not be deleted while it goes: a room waits an hour after its last start.
         Object.assign(d, { seats, phase: 'ride', ride, vote: undefined, expiresAt: now + EXPIRY_MS, declined: [] })
         this.acks.length = 0
@@ -116,8 +127,9 @@ export class RailRoomCore extends PartyCore<RailClientMsg, RailServerMsg, RailSe
         Object.assign(d, { phase: 'lobby', ride: null, expiresAt: now + EXPIRY_MS })
         return this.broadcast()
       case 'vote':
-        if (!d.vote || d.seats[seat].unit === undefined || !d.ride?.offer.includes(msg.tool)) return []
-        d.vote.by[seat] = msg.tool
+        if (!d.vote || d.seats[seat].unit === undefined || !d.ride) return []
+        if (msg.tool && d.ride.offer.includes(msg.tool)) d.vote.by[seat] = msg.tool
+        if (msg.road && d.ride.roads?.includes(msg.road)) (d.vote.roads ??= [])[seat] = msg.road
         this.touched = now
         return this.broadcast()
       case 'touch':
@@ -186,13 +198,18 @@ export class RailRoomCore extends PartyCore<RailClientMsg, RailServerMsg, RailSe
     const ride = d.ride!
     const vote = (d.vote ??= { left: VOTE_MS, by: [] })
     vote.left -= ms
-    const waits = d.seats.some((s, i) => s.online && s.unit !== undefined && !vote.by[i])
+    const roads = ride.roads ?? []
+    const waits = d.seats.some((s, i) => s.online && s.unit !== undefined && (!vote.by[i] || (roads.length > 1 && !vote.roads?.[i])))
     if (waits && vote.left > 0) return { out: [], save: false }
-    const votes = (tool: Tool) => vote.by.filter((t) => t === tool).length
-    const most = Math.max(...ride.offer.map(votes))
-    const best = ride.offer.filter((t) => votes(t) === most)
-    const host = vote.by[this.host()]
-    goOn(ride, host && best.includes(host) ? host : best[Math.floor(rng() * best.length)], rng)
+    const chosen = <T,>(from: readonly T[], by: readonly (T | null | undefined)[]): T => {
+      const votes = (what: T) => by.filter((t) => t === what).length
+      const most = Math.max(...from.map(votes))
+      const best = from.filter((t) => votes(t) === most)
+      const host = by[this.host()]
+      return host && best.includes(host) ? host : best[Math.floor(rng() * best.length)]
+    }
+    const tool = chosen(ride.offer, vote.by)
+    goOn(ride, tool, rng, roads.length ? chosen(roads, vote.roads ?? []) : undefined)
     d.vote = undefined
     for (const s of d.seats) {
       if (s.unit !== undefined || !s.online) continue
@@ -214,11 +231,12 @@ export class RailRoomCore extends PartyCore<RailClientMsg, RailServerMsg, RailSe
       code: d.code,
       phase: d.phase,
       host: this.host(),
-      players: d.seats.map((s) => ({ ...s.profile, online: s.online, ...(s.unit === undefined ? {} : { unit: s.unit }) })),
+      players: d.seats.map((s) => ({ ...s.profile, online: s.online, ...(s.unit === undefined ? {} : { unit: s.unit }), ...(s.old ? { old: true as const } : {}) })),
       helper: d.helper,
       fast: d.fast,
+      ...(d.road ? { road: d.road } : {}),
       ride,
-      ...(d.vote ? { vote: { left: d.vote.left, by: d.seats.map((_, i) => d.vote!.by[i] ?? null) } } : {}),
+      ...(d.vote ? { vote: { left: d.vote.left, by: d.seats.map((_, i) => d.vote!.by[i] ?? null), roads: d.seats.map((_, i) => d.vote!.roads?.[i] ?? null) } } : {}),
       ...(this.resting ? { rest: true } : {}),
       ...(d.best === undefined ? {} : { best: d.best }),
       ...(d.declined.length && d.phase === 'lobby' ? { declined: d.declined } : {}),

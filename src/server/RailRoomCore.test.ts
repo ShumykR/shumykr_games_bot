@@ -3,7 +3,7 @@ import { seededRng } from '../engine/testRng'
 import { pointsOf } from '../rail/points'
 import { wagon } from '../rail/ride'
 import { parseRailMsg } from '../shared/railValidate'
-import type { RailServerMsg, RailSnapshot } from '../shared/railProtocol'
+import { RAIL_VERSION, type RailServerMsg, type RailSnapshot } from '../shared/railProtocol'
 import { AWAY_MS } from './party'
 import { GONE_MS, RailRoomCore, REST_MS, TICK_MS, VOTE_MS, type RailOut } from './RailRoomCore'
 
@@ -11,7 +11,7 @@ const T0 = 1_000_000
 const token = (i: number) => `token-${i}`.padEnd(24, 'x')
 const who = (i: number) => ({ nick: `Player ${i}`, avatar: i })
 
-function room(players: number) {
+function room(players: number, v: number | undefined = RAIL_VERSION) {
   const rng = seededRng(5)
   let core = RailRoomCore.create('ABC234', T0)
   let now = T0
@@ -25,7 +25,7 @@ function room(players: number) {
     }
     return out
   }
-  for (let i = 0; i < players; i++) hear(core.join(token(i), who(i), now, 7000 + i).out)
+  for (let i = 0; i < players; i++) hear(core.join(token(i), who(i), now, 7000 + i, v).out)
   const run = (ms: number) => {
     for (const end = now + ms; now < end; now += TICK_MS) hear(core.run(now, rng).out)
   }
@@ -35,7 +35,7 @@ function room(players: number) {
     get ride() { return core.toJSON().ride! },
     last, news, run, hear,
     say: (seat: number, msg: object) => hear(core.handle(seat, parseRailMsg(JSON.stringify(msg))!, now, rng)),
-    join: (i: number) => hear(core.join(token(i), who(i), now, 7000 + i).out),
+    join: (i: number, v: number | undefined = RAIL_VERSION) => hear(core.join(token(i), who(i), now, 7000 + i, v).out),
     leave: (i: number) => hear(core.disconnect(i, now)),
     restart: () => void (core = RailRoomCore.fromJSON(core.toJSON())),
     /** The train is at the station: only the way there is left out. */
@@ -69,7 +69,7 @@ describe('the room of the railway', () => {
     const six = room(6)
     six.say(0, { t: 'start' })
     expect(six.ride.haste).toBeGreaterThan(t.ride.haste)
-    expect(six.core.join(token(9), who(9), T0)).toMatchObject({ seat: null, error: 'full' })
+    expect(six.core.join(token(9), who(9), T0, null, RAIL_VERSION)).toMatchObject({ seat: null, error: 'full' })
   })
 
   it('takes the touches of each for their own doll, and tells which it has taken', () => {
@@ -156,6 +156,16 @@ describe('the room of the railway', () => {
     expect(t.last[2].vote!.by).toEqual([a, b, null])
     t.say(2, { t: 'vote', tool: b })
     t.run(300)
+    // The road is chosen too.
+    expect(t.ride.phase).toBe('station')
+    t.say(0, { t: 'vote', road: 'zhytomyr' })
+    t.say(1, { t: 'vote', road: 'kyiv' }) // not from here
+    t.say(2, { t: 'vote', road: 'vinnytsia' })
+    t.run(300)
+    expect(t.last[1].vote!.roads).toEqual(['zhytomyr', null, 'vinnytsia'])
+    t.say(1, { t: 'vote', road: 'vinnytsia' })
+    t.run(300)
+    expect(t.ride.towns).toEqual(['rivne', 'vinnytsia'])
     expect(t.ride).toMatchObject({ phase: 'ride', leg: 1 })
     expect(b === 'helper' ? t.ride.units.length : t.ride.tools[b]).toBe(b === 'helper' ? 4 : 1)
   })
@@ -184,8 +194,8 @@ describe('the room of the railway', () => {
     t.say(2, { t: 'vote', tool: t.ride.offer[0] })
     expect(t.last[0].vote!.by).toEqual([null, null, null])
     const tool = t.ride.offer.find((o) => o !== 'helper')!
-    t.say(0, { t: 'vote', tool })
-    t.say(1, { t: 'vote', tool })
+    t.say(0, { t: 'vote', tool, road: 'zhytomyr' })
+    t.say(1, { t: 'vote', tool, road: 'zhytomyr' })
     t.run(300)
     expect(t.last[0].players[2].unit).toBe(3) // after the helper
     expect(t.ride.units[3].bot).toBeUndefined()
@@ -200,7 +210,7 @@ describe('the room of the railway', () => {
     t.run(3000)
     expect(t.last[0]).toMatchObject({ phase: 'over', best: pointsOf(t.ride) })
     expect(t.last[0].best).toBeGreaterThan(0)
-    expect(t.core.join(token(8), who(8), t.now)).toMatchObject({ seat: null, error: 'started' })
+    expect(t.core.join(token(8), who(8), t.now, null, RAIL_VERSION)).toMatchObject({ seat: null, error: 'started' })
     t.leave(1)
     t.run(AWAY_MS + 1000)
     t.say(2, { t: 'again' })
@@ -208,6 +218,32 @@ describe('the room of the railway', () => {
     t.say(0, { t: 'start' })
     expect(t.last[0].players.map((p) => p.unit)).toEqual([0, 1])
     expect(t.ride.units.filter((u) => !u.bot)).toHaveLength(2)
+  })
+
+  it('goes by the road the host has chosen', () => {
+    const t = room(2)
+    t.say(1, { t: 'set', road: 'ternopil' }) // not the host
+    expect(t.last[0].road).toBeUndefined()
+    t.say(0, { t: 'set', road: 'ternopil' })
+    expect(t.last[1].road).toBe('ternopil')
+    t.say(0, { t: 'start' })
+    expect(t.ride).toMatchObject({ full: true, towns: ['ternopil'] })
+  })
+
+  it('goes by the short road with an app that knows no other, and by the whole one when it is new', () => {
+    const t = room(1)
+    t.join(1, 0)
+    expect(t.last[0].players.map((p) => p.old)).toEqual([undefined, true])
+    t.say(0, { t: 'start' })
+    expect(t.ride.full).toBeUndefined()
+    expect(t.ride.towns).toEqual(['rivne', 'zhytomyr'])
+    const u = room(1)
+    u.join(1, 0)
+    u.join(1)
+    expect(u.last[0].players[1].old).toBeUndefined()
+    u.say(0, { t: 'start' })
+    expect(u.ride.full).toBe(true)
+    expect(u.core.join(token(5), who(5), u.now)).toMatchObject({ seat: null, error: 'started' })
   })
 
   it('raises the train sooner together', () => {
@@ -235,7 +271,7 @@ describe('the room of the railway', () => {
 describe('what a player may send', () => {
   it('is only what the game knows', () => {
     expect(parseRailMsg('{"t":"touch","n":3,"x":1.5,"y":2,"evil":1}')).toEqual({ t: 'touch', n: 3, x: 1.5, y: 2 })
-    for (const bad of ['{"t":"touch","n":3,"x":"1","y":2}', '{"t":"touch","n":3,"x":1e9,"y":2}', '{"t":"draw","n":-1,"x":1,"y":2}', '{"t":"vote","tool":"gun"}', '{"t":"news"}', 'x']) expect(parseRailMsg(bad)).toBeNull()
+    for (const bad of ['{"t":"touch","n":3,"x":"1","y":2}', '{"t":"touch","n":3,"x":1e9,"y":2}', '{"t":"draw","n":-1,"x":1,"y":2}', '{"t":"vote","tool":"gun"}', '{"t":"vote","road":"lviv"}', '{"t":"news"}', 'x']) expect(parseRailMsg(bad)).toBeNull()
     expect(parseRailMsg('{"t":"set","helper":"yes","fast":true}')).toEqual({ t: 'set', fast: true })
   })
 })

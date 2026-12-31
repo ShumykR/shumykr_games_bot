@@ -68,6 +68,25 @@
 .rail-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .rail-check input { width: 26px; height: 26px; flex: none; accent-color: var(--r-red); }
 .rail-check b { line-height: 1.15; }
+.rail-roads { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rail .rail-roads button { text-align: left; padding: 6px 10px; }
+.rail .rail-roads button small { font-size: 13.5px; line-height: 1.15; }
+.rail .rail-roads button[aria-pressed='true'] { background: #ffe9ae; outline: 0; box-shadow: inset 0 0 0 3px var(--r-red); }
+.rail .rail-roads button:disabled { opacity: 1; }
+.rail .rail-roads button:disabled:not([aria-pressed='true']) { opacity: 0.45; }
+.rail-map { width: 100%; max-height: 150px; display: block; }
+.rail-map path { stroke: #a9774a; stroke-width: 2.5; stroke-dasharray: 3 4; fill: none; }
+.rail-map path.open { stroke: var(--r-red); stroke-width: 3; }
+.rail-map path.passed { stroke: var(--r-red); stroke-width: 5; stroke-dasharray: none; }
+.rail-map circle { fill: #fff6e3; stroke: #a9774a; stroke-width: 2.5; }
+.rail-map .passed circle { fill: var(--r-red); stroke: #842016; }
+.rail-map text { font: 700 10.5px 'Balsamiq Sans', sans-serif; fill: var(--r-ink); }
+.rail-medals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rail-medals li { display: flex; align-items: center; gap: 8px; }
+.rail-medals b, .rail-medals small { display: block; line-height: 1.15; }
+.rail-medals small { font-size: 14px; }
+.rail-parcels { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
+.rail-parcels svg { width: 20px; height: 20px; }
 .rail-points { font-size: 26px; font-weight: 700; }
 .rail button { position: relative; }
 .rail button:disabled { opacity: 0.6; cursor: default; }

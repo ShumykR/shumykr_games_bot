@@ -2,10 +2,11 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, ColorManagement, CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh,
   LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene, Shape, SphereGeometry, Sprite,
-  SpriteMaterial, Vector2, Vector3, WebGLRenderer, Euler,
+  SpriteMaterial, Vector2, Vector3, WebGLRenderer, Euler, ShaderMaterial,
 } from 'three'
-import { key, WIDE, type Cell, type TownId } from '../../rail/field'
-import { CAR, openEnds, speedOf, thing, wagon, type Load, type Ride, type RideEvent } from '../../rail/ride'
+import { key, TOWNS, WIDE, type Cell, type TownId } from '../../rail/field'
+import { CAR, openEnds, speedOf, thing, wagon, type Load, type Ride, type RideEvent, type Stock } from '../../rail/ride'
+import { ROWS, SWEEP_S, vacuumX } from '../../rail/visits'
 import { lacks } from './hint'
 
 // The colours are those of painted wood: they are meant as written, without a conversion for light.
@@ -23,7 +24,10 @@ const SKIN = '#f3cda0'
 export const MARKS = [['#ffe08a', 4], ['#ff9468', 3], ['#a5e0ff', 24], ['#d9b0ff', 6], ['#b4f08c', 5], ['#ffb3d1', 8]] as const
 const CARPET: Record<TownId, [ground: string, light: string, dark: string, core: string, edge: string]> = {
   rivne: ['#2b6f74', '#377f82', '#215c64', '#459292', '#a63a33'],
+  ternopil: ['#9c5b3c', '#b06f4b', '#86492f', '#e0b98a', '#2b5f73'],
   zhytomyr: ['#6b4a68', '#7b5776', '#583b57', '#93698a', '#2f6f70'],
+  vinnytsia: ['#c39a45', '#d3ad5a', '#ad8536', '#f0d48c', '#4b7a3b'],
+  kyiv: ['#34406b', '#45527f', '#283257', '#7d89ba', '#8e2f3c'],
 }
 const TAU = Math.PI * 2
 const X = (x: number) => x - (WIDE - 1) / 2
@@ -94,7 +98,8 @@ const CURVE = () => wood([[arc(0.5, 0.31, 0.09), BEECH], [arc(0.33, 0.035, 0.115
 const LOGS = wood([[rod(0.085, 0.085, 0.44, 10), LOG, 0, 0, 0, 0, 0, Math.PI / 2], [rod(0.086, 0.086, 0.02, 10), BEECH, 0.215, 0, 0, 0, 0, Math.PI / 2], [rod(0.086, 0.086, 0.02, 10), BEECH, -0.215, 0, 0, 0, 0, Math.PI / 2]])
 const INGOT = wood([[box(0.32, 0.1, 0.18), IRON, 0, 0, 0], [box(0.24, 0.04, 0.12), '#d5e2ec', 0, 0.06, 0]])
 const SPARE = wood([[box(0.36, 0.05, 0.5), BEECH], [box(0.045, 0.025, 0.5), DARK, -0.1, 0.035], [box(0.045, 0.025, 0.5), DARK, 0.1, 0.035]])
-const LOADS: Record<Load, BufferGeometry> = { wood: LOGS, iron: INGOT, rail: SPARE }
+const PARCEL = wood([[box(0.4, 0.3, 0.34), '#d9a15c'], [box(0.41, 0.31, 0.07), RED], [box(0.07, 0.31, 0.35), RED], [box(0.16, 0.05, 0.05), RED, 0, 0.17, 0, 0, 0.6], [box(0.16, 0.05, 0.05), RED, 0, 0.17, 0, 0, -0.6]])
+const LOADS: Record<Load, BufferGeometry> = { wood: LOGS, iron: INGOT, rail: SPARE, parcel: PARCEL }
 const PLANKS = () => wood([-0.36, -0.12, 0.12, 0.36].map((z): Part => [box(0.98, 0.07, 0.2), '#c98f4f', 0, 0.045, z]))
 const BOG = () => wood([[rod(0.47, 0.49, 0.03, 9), '#31493a', 0, 0.015], [rod(0.3, 0.3, 0.012, 9), '#4d6a48', 0.08, 0.035, 0.05], ...[[-0.2, -0.2], [-0.13, -0.28], [0.25, 0.2]].flatMap(([x, z]): Part[] => [[rod(0.012, 0.012, 0.32, 5), '#7f9a4c', x, 0.18, z, 0.1, 0, 0.1], [rod(0.03, 0.03, 0.1, 6), DARK, x - 0.015, 0.34, z + 0.015]])])
 const HOUSE = () => wood([
@@ -104,6 +109,17 @@ const HOUSE = () => wood([
 const COW = () => wood([
   [box(0.34, 0.28, 0.55), CREAM, 0, 0.34], [box(0.35, 0.16, 0.2), '#4a3026', 0, 0.4, 0.08], [box(0.24, 0.24, 0.22), CREAM, 0, 0.5, -0.35], [box(0.2, 0.1, 0.06), '#e9a08e', 0, 0.43, -0.47],
   [rod(0.01, 0.04, 0.12, 6), DARK, -0.1, 0.67, -0.35], [rod(0.01, 0.04, 0.12, 6), DARK, 0.1, 0.67, -0.35], ...[-0.11, 0.11].flatMap((x) => [-0.19, 0.19].map((z): Part => [rod(0.05, 0.05, 0.22, 8), '#4a3026', x, 0.11, z])),
+])
+const GOAT = () => wood([
+  [box(0.26, 0.26, 0.5), '#f4f1ea', 0, 0.38], [box(0.18, 0.2, 0.24), '#f4f1ea', 0, 0.6, -0.33], [box(0.12, 0.1, 0.1), '#d9cfc0', 0, 0.55, -0.48], [rod(0.005, 0.05, 0.14, 5), '#b8ab98', 0, 0.44, -0.44, Math.PI],
+  ...[-1, 1].flatMap((s): Part[] => [[rod(0.008, 0.03, 0.24, 6), DARK, s * 0.06, 0.8, -0.25, 0.6], [box(0.12, 0.03, 0.06), '#d9cfc0', s * 0.15, 0.64, -0.28, 0, 0, s * -0.4], [ball(0.02), INK, s * 0.095, 0.64, -0.4]]),
+  ...[-0.08, 0.08].flatMap((x) => [-0.17, 0.17].map((z): Part => [rod(0.035, 0.03, 0.26, 7), '#8a7a68', x, 0.13, z])), [box(0.06, 0.12, 0.05), '#f4f1ea', 0, 0.53, 0.27, -0.5],
+])
+/** As big as it is at home: its brush is three cells wide. It goes to +x. */
+const VACUUM = () => wood([
+  [box(0.9, 0.3, 2.9), '#3a4654', 0.55, 0.2], [box(0.12, 0.12, 2.8), '#e8e2d2', 1.02, 0.08], [box(0.5, 0.12, 1.2), RED, 0.5, 0.4], [rod(0.16, 0.2, 1.7, 14), IRON, -0.2, 0.75, 0, 0, 0, 1.05],
+  [new SphereGeometry(0.95, 22, 16), RED, -1.6, 0.85], [rod(0.97, 0.97, 0.16, 26), CREAM, -1.6, 0.85, 0, 0, 0, Math.PI / 2], [rod(0.5, 0.5, 0.18, 18), INK, -1.6, 0.6, 0.85, Math.PI / 2], [rod(0.5, 0.5, 0.18, 18), INK, -1.6, 0.6, -0.85, Math.PI / 2],
+  [box(0.6, 0.12, 0.2), INK, -1.6, 1.85],
 ])
 
 function carpet(town: TownId, long: number): Mesh {
@@ -119,7 +135,29 @@ function carpet(town: TownId, long: number): Mesh {
       }
     }
     for (let y = 0; y < 3; y++)
-      for (let x = 0; x < 3; x++) for (const [r, color] of [[9, light], [6, dark], [3, core]] as const) stepped(112 + x * 192, y * 256 + (x % 2 ? 128 : 0), r, color)
+      for (let x = 0; x < 3; x++) {
+        const [u, v] = [112 + x * 192, y * 256 + (x % 2 ? 128 : 0)]
+        // Every land has a pattern of its own: rhombs, stitched crosses, ears of wheat, stars.
+        if (town === 'ternopil') {
+          for (const [r, color] of [[7, light], [4, core]] as const) for (let i = -r; i <= r; i++) for (const s of [1, -1]) {
+            q.fillStyle = color
+            q.fillRect(u + i * 9 - 5, v + s * i * 9 - 5, 10, 10)
+          }
+        } else if (town === 'vinnytsia') {
+          for (let i = -6; i <= 6; i++) {
+            q.fillStyle = i % 2 ? core : light
+            for (const s of [1, -1]) q.fillRect(u + s * 12 - 9, v + i * 13 - s * 3, 18, 8)
+          }
+          q.fillStyle = dark
+          q.fillRect(u - 2, v - 84, 5, 190)
+        } else if (town === 'kyiv') {
+          for (const [r, color] of [[6, light], [3, core]] as const) {
+            stepped(u, v, r, color)
+            q.fillRect(u - r * 11, v - 6, r * 22, 12)
+            q.fillRect(u - 6, v - r * 11, 12, r * 22)
+          }
+        } else for (const [r, color] of [[9, light], [6, dark], [3, core]] as const) stepped(u, v, r, color)
+      }
     for (const x of [0, 588]) {
       q.fillStyle = edge
       q.fillRect(x, 0, 20, 512)
@@ -264,7 +302,8 @@ class Doll {
 const WHEELS = [-0.27, 0.27].flatMap((x) => [-0.26, 0.26].map((z): Part => [rod(0.13, 0.13, 0.08), DARK, x, 0.22, z, 0, 0, Math.PI / 2]))
 class Train {
   readonly cars: Group[]
-  private readonly stock: Record<Load, Mesh[]>
+  private readonly stock: Record<Stock, Mesh[]>
+  private readonly parcels: Mesh[]
   private readonly piston: Mesh
   private readonly feed: Mesh[]
   private readonly fresh: Mesh
@@ -287,7 +326,7 @@ class Train {
     ])
     this.piston = solid(shop, [[box(0.34, 0.12, 0.2), INK], [rod(0.05, 0.05, 0.3), IRON, 0, 0.18]])
     solid(rack, [...WHEELS, [box(0.64, 0.1, 0.98), DARK, 0, 0.33], ...[-0.42, 0.42].flatMap((z) => [-0.28, 0.28].map((x): Part => [rod(0.03, 0.03, 0.62, 8), '#3b7f8a', x, 0.66, z])), [box(0.58, 0.05, 0.05), '#3b7f8a', 0, 0.42, -0.42], [box(0.58, 0.05, 0.05), '#3b7f8a', 0, 0.42, 0.42]])
-    const pile = (car: Group, load: Load, n: number, put: (m: Mesh, i: number) => void) =>
+    const pile = (car: Group, load: Stock, n: number, put: (m: Mesh, i: number) => void) =>
       Array.from({ length: n }, (_, i) => {
         const m = solid(car, LOADS[load])
         put(m, i)
@@ -301,6 +340,8 @@ class Train {
         m.scale.set(1.25, 1.2, 1.35)
       }),
     }
+    this.parcels = Array.from({ length: 9 }, (_, i) => solid(rack, PARCEL, ((i % 3) - 1) * 0.2, 1.1 + Math.floor(i / 3) * 0.2, (i % 2) * 0.12 - 0.06))
+    for (const m of this.parcels) m.scale.setScalar(0.62)
     this.feed = [solid(shop, LOGS), solid(shop, INGOT)]
     this.fresh = solid(shop, SPARE)
   }
@@ -319,6 +360,7 @@ class Train {
       car.rotation.y += q * 0.4
     })
     for (const load of ['wood', 'iron', 'rail'] as const) this.stock[load].forEach((m, i) => (m.visible = i < r.stock[load]))
+    this.parcels.forEach((m, i) => (m.visible = i < (r.parcels ?? 0)))
     // How a rail is made: a log and an ingot slide under the press, it comes down, and a rail slides out.
     const m = r.make
     this.piston.position.set(0, 0.86 - (m > 0.35 && m < 0.75 ? (calm ? 0.25 : Math.abs(Math.sin(((m - 0.35) / 0.4) * Math.PI * 3)) * 0.3) : 0), 0)
@@ -430,6 +472,13 @@ export function icon(q: CanvasRenderingContext2D, what: Icon, x: number, y: numb
     q.fillStyle = IRON
     q.fill(new Path2D('M-10 6l4 -12h12l4 12z'))
     q.stroke(new Path2D('M-10 6l4 -12h12l4 12z'))
+  } else if (what === 'parcel') {
+    q.fillStyle = '#d9a15c'
+    q.fillRect(-10, -8, 20, 17)
+    q.strokeRect(-10, -8, 20, 17)
+    q.strokeStyle = RED
+    q.lineWidth = 3
+    q.stroke(new Path2D('M0 -7v15M-9 0h18'))
   } else {
     q.strokeStyle = '#c98f4f'
     q.lineWidth = 4
@@ -443,25 +492,24 @@ export function icon(q: CanvasRenderingContext2D, what: Icon, x: number, y: numb
 const FONT = "'Balsamiq Sans', sans-serif"
 const labels = new Map<string, CanvasTexture>()
 /** A plank with words and a small picture. */
-function label(text: string, what: Icon | null, paper = CREAM): CanvasTexture {
+function label(text: string, what: Icon | null, paper = CREAM, wide = 256): CanvasTexture {
   const id = text + what + paper
   let map = labels.get(id)
   if (!map)
-    labels.set(id, (map = canvas(256, 96, (q) => {
+    labels.set(id, (map = canvas(wide, 96, (q) => {
       q.font = `700 54px ${FONT}`
-      const wide = q.measureText(text).width
-      const all = wide + (what ? 70 : 0)
+      const all = q.measureText(text).width + (what ? 70 : 0)
       q.fillStyle = paper
       q.beginPath()
-      q.roundRect(128 - all / 2 - 18, 8, all + 36, 80, 22)
+      q.roundRect(wide / 2 - all / 2 - 18, 8, all + 36, 80, 22)
       q.fill()
       q.lineWidth = 5
       q.strokeStyle = '#3a2015'
       q.stroke()
       q.fillStyle = '#3a2015'
       q.textBaseline = 'middle'
-      q.fillText(text, 128 - all / 2, 51)
-      if (what) icon(q, what, 128 + all / 2 - 28, 48, 54)
+      q.fillText(text, wide / 2 - all / 2, 51)
+      if (what) icon(q, what, wide / 2 + all / 2 - 28, 48, 54)
     })))
   return map
 }
@@ -521,7 +569,24 @@ const sprite = (w: number, h: number) => {
 }
 
 interface Puff { mesh: Mesh; v: Vector3; life: number; heavy: number }
-type Many = Record<'tree' | 'rock' | 'rail' | 'curve' | 'plank' | 'bog' | 'water' | 'wood' | 'iron' | 'ghost', InstancedMesh>
+type Many = Record<'tree' | 'rock' | 'rail' | 'curve' | 'plank' | 'bog' | 'water' | 'wood' | 'iron' | 'parcel' | 'ghost', InstancedMesh>
+
+/** Darkness over the picture, with holes of light round the train and the people. */
+const LAMPS = 8
+const night = () => {
+  const m = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    uniforms: { dark: { value: 0 }, wide: { value: 1 }, lamps: { value: Array.from({ length: LAMPS }, () => new Vector3()) } },
+    vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform float dark; uniform float wide; uniform vec3 lamps[${LAMPS}]; varying vec2 at;
+      void main() { float a = 1.0; for (int i = 0; i < ${LAMPS}; i++) if (lamps[i].z > 0.0) a *= smoothstep(lamps[i].z * 0.45, lamps[i].z, length((at - lamps[i].xy) * vec2(wide, 1.0)));
+      gl_FragColor = vec4(0.03, 0.03, 0.09, a * dark); }`,
+    transparent: true, depthTest: false, depthWrite: false,
+  }))
+  m.frustumCulled = false
+  m.renderOrder = 9 // under the marks, which shine
+  m.visible = false
+  return m
+}
 
 export class RailScene {
   private readonly renderer: WebGLRenderer
@@ -536,6 +601,16 @@ export class RailScene {
   private readonly cat: Cat
   private dolls: Doll[] = []
   private cows: Mesh[] = []
+  private readonly goat: Mesh
+  private goatGone: { x: number; y: number; at: number } | null = null
+  private readonly vacuum = new Group()
+  private readonly lamp: Mesh
+  private readonly path: Mesh
+  private readonly night = night()
+  private readonly sky = new HemisphereLight('#fff3dd', '#8a7466', 2)
+  private evening = 0
+  /** The last leg that has its carpet. */
+  private laid = -1
   private tags: { name: Sprite; idle: Sprite; id: string }[] = []
   private readonly marks: Mesh[]
   private readonly theirs: Mesh[]
@@ -566,7 +641,7 @@ export class RailScene {
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 11, bottom: -11, near: 1, far: 40 })
     sun.shadow.bias = -0.002
     sun.shadow.normalBias = 0.02
-    scene.add(new HemisphereLight('#fff3dd', '#8a7466', 2), sun, sun.target, this.floor, this.rugs, this.houses)
+    scene.add(this.sky, this.night, this.vacuum, sun, sun.target, this.floor, this.rugs, this.houses)
     const herd = (geometry: BufferGeometry, n: number, material = PAINT) => {
       const m = new InstancedMesh(geometry, material, n)
       m.castShadow = m.receiveShadow = true
@@ -577,12 +652,19 @@ export class RailScene {
     }
     const white = new BoxGeometry(1, 0.02, 1)
     this.many = {
-      tree: herd(TREE(), 260), rock: herd(ROCK(), 260), rail: herd(RAIL(), 160), curve: herd(CURVE(), 90), plank: herd(PLANKS(), 40), bog: herd(BOG(), 90), wood: herd(LOGS, 60), iron: herd(INGOT, 60),
+      tree: herd(TREE(), 260), rock: herd(ROCK(), 260), rail: herd(RAIL(), 160), curve: herd(CURVE(), 90), plank: herd(PLANKS(), 40), bog: herd(BOG(), 90), wood: herd(LOGS, 60), iron: herd(INGOT, 60), parcel: herd(PARCEL, 12),
       water: herd(white, 60, new MeshLambertMaterial({ color: '#58a9d6' })), ghost: herd(RAIL(), 8, new MeshLambertMaterial({ color: '#ffe08a', transparent: true, opacity: 0.75 })),
     }
     this.many.water.castShadow = this.many.ghost.castShadow = false
     this.train = new Train(scene)
     this.cat = new Cat(scene)
+    this.goat = solid(scene, GOAT())
+    this.goat.visible = false
+    solid(this.vacuum, VACUUM())
+    this.lamp = new Mesh(new SphereGeometry(0.14, 10, 8), new MeshBasicMaterial({ color: SUN }))
+    this.lamp.position.set(-1, 1.6, 0)
+    this.vacuum.add(this.lamp)
+    this.vacuum.visible = false
     const flat = (geometry: BufferGeometry, material: MeshBasicMaterial) => {
       const m = new Mesh(geometry.rotateX(-Math.PI / 2), material)
       m.visible = false
@@ -611,6 +693,7 @@ export class RailScene {
     })
     this.theirs = MARKS.map(([color, corners]) => flat(new RingGeometry(0.37, 0.46, corners), new MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthTest: false })))
     this.open = [0, 1, 2].map(() => flat(new PlaneGeometry(0.86, 0.86), new MeshBasicMaterial({ color: MARKS[0][0], transparent: true, opacity: 0.4, depthWrite: false, side: DoubleSide })))
+    this.path = flat(new PlaneGeometry(WIDE, ROWS), new MeshBasicMaterial({ color: '#ff5a3c', transparent: true, opacity: 0.4, depthWrite: false }))
     this.needs = sprite(1.9, 0.74)
     this.needs.center = new Vector2(0.5, 0)
     scene.add(this.needs)
@@ -660,6 +743,14 @@ export class RailScene {
         return
       case 'bye':
         return this.cat.leaves(e.x, e.y, now)
+      case 'fled':
+        this.goatGone = { x: e.x, y: e.y, at: now }
+        return
+      case 'munch':
+        return this.sign('−1', 'wood', beside)
+      case 'lost':
+      case 'swept':
+        return this.sign(`−${e.n}`, e.k === 'lost' ? 'parcel' : 'rail', new Vector3(X(e.x), 0, Z(e.y)))
       case 'purr':
         return this.sign('мур', null, new Vector3(X(e.x), 0.9, Z(e.y)))
       case 'home':
@@ -718,12 +809,17 @@ export class RailScene {
   }
   /** A carpet and a station for every leg. */
   private town(r: Ride): void {
-    if (!r.leg) for (const g of [this.rugs, this.houses]) g.clear()
     const last = r.pre[r.pre.length - 1][1]
-    const first = r.leg ? r.track[r.track.length - 1][1] : -12
-    const rug = carpet(r.towns[r.leg], last - first)
-    rug.position.set(0, r.leg * 0.004, Z((last + first) / 2 + 0.5))
-    this.rugs.add(rug)
+    const first = r.leg ? r.pre[0][1] - TOWNS[r.towns[r.leg]].long : -12
+    const lay = (town: TownId, first: number, last: number, high: number) => {
+      const rug = carpet(town, last - first)
+      rug.position.set(0, high * 0.004, Z((last + first) / 2 + 0.5))
+      this.rugs.add(rug)
+    }
+    // Whoever has come back on the way has not seen the carpet before.
+    if (r.leg > this.laid + 1) lay(r.towns[r.leg - 1], first - 30, first, r.leg - 1)
+    lay(r.towns[r.leg], first, last, r.leg)
+    this.laid = r.leg
     const [cx, y] = [r.pre[0][0] + r.side, r.pre[0][1] + 1.5]
     solid(this.houses, HOUSE(), X(cx), 0, Z(y))
   }
@@ -732,6 +828,11 @@ export class RailScene {
     this.built = ''
     this.eye = 0
     this.fallen = 0
+    this.evening = 0
+    this.laid = -1
+    this.goatGone = null
+    this.rugs.clear()
+    this.houses.clear()
     this.shakes.clear()
     for (const s of this.signs) s.age = 9
     for (const d of this.dolls) this.scene.remove(d.group)
@@ -741,8 +842,8 @@ export class RailScene {
   }
   /** The sign with the name of the town; its words come from the screen. */
   name(r: Ride, text: string): void {
-    const s = sprite(2.3, 0.86)
-    s.material.map = label(text, null)
+    const s = sprite(3.1, 0.87)
+    s.material.map = label(text, null, CREAM, 342)
     s.material.depthTest = true
     s.visible = true
     s.position.set(Math.max(-3.2, Math.min(3.2, X(r.pre[0][0] + r.side))), 1.95, Z(r.pre[0][1] + 1.5))
@@ -752,7 +853,7 @@ export class RailScene {
   private things(r: Ride): void {
     const { o, many } = this
     const from = r.track[Math.floor(r.s)][1] - 10
-    const n = { tree: 0, rock: 0, bog: 0, water: 0, plank: 0, wood: 0, iron: 0 }
+    const n = { tree: 0, rock: 0, bog: 0, water: 0, plank: 0, wood: 0, iron: 0, parcel: 0 }
     const beat = this.calm ? 0 : Math.sin(this.seconds * 4) * 0.03
     for (const k in r.cells) {
       const what = r.cells[k]
@@ -770,8 +871,8 @@ export class RailScene {
         o.rotation.set(0, what === 'tree' ? h * TAU : (h - 0.5) * 0.9, shake > 0 ? Math.sin(shake * 40) * shake * 0.7 : 0)
         o.scale.setScalar((what === 'tree' ? 0.86 : 0.98) + h * 0.22)
       } else if (what === 'bog') o.rotation.y = h * TAU
-      else if (what === 'wood' || what === 'iron') {
-        o.position.y = 0.16 + beat
+      else if (what === 'wood' || what === 'iron' || what === 'parcel') {
+        o.position.y = (what === 'parcel' ? 0.24 : 0.16) + beat
         o.rotation.y = h * 2
         o.scale.setScalar(1.35)
       }
@@ -849,6 +950,7 @@ export class RailScene {
       if (p < 1) m.rotation.y = Math.atan2(-(c.x - c.from[0]), c.y - c.from[1])
     })
     this.cat.show(r, now, calm)
+    this.guests(r, now)
 
     // The plans: numbers for one's own, a shape for each of the others.
     const mine = title || r.phase !== 'ride' ? [] : (r.units[me]?.jobs ?? [])
@@ -928,6 +1030,7 @@ export class RailScene {
     this.puffs = this.puffs.filter((p) => p.life > 0)
 
     this.look(r, s, took, title)
+    this.dusk(r, now, took, title)
     this.renderer.render(this.scene, this.camera)
     // A phone that cannot keep up gets fewer dots.
     if (this.frames++ > 30 && this.slow < 1 && took > 0.034) this.slow += 0.01
@@ -935,6 +1038,70 @@ export class RailScene {
       this.slow = 2
       this.resize(this.target.clientWidth, this.target.clientHeight)
     }
+  }
+
+  /** The goat and the vacuum cleaner. */
+  private guests(r: Ride, now: number): void {
+    const { calm, goat, vacuum } = this
+    const g = r.goat
+    const off = !g && this.goatGone && now - this.goatGone.at < 1.6 ? this.goatGone : null
+    goat.visible = !!g || !!off
+    if (g) {
+      const p = Math.max(0, Math.min(1, (now - g.at) * 2))
+      const [dx, dy] = [g.x - g.from[0], g.y - g.from[1]]
+      goat.position.set(X(g.from[0] + dx * p), p < 1 && !calm ? Math.abs(Math.sin(p * TAU)) * 0.12 : 0, Z(g.from[1] + dy * p))
+      const [wx, wy] = wagon(r)
+      if (dx || dy) goat.rotation.y = p < 1 ? Math.atan2(-dx, dy) : Math.atan2(-(wx - g.x), wy - g.y)
+      goat.rotation.x = p >= 1 && !calm ? Math.max(0, Math.sin(now * 7)) * -0.12 : 0
+    } else if (off) {
+      const far = (now - off.at) * 6
+      const side = off.x < WIDE / 2 ? -1 : 1
+      goat.position.set(X(off.x) + side * far, calm ? 0 : Math.abs(Math.sin(far * 3)) * 0.35, Z(off.y))
+      goat.rotation.set(0, (-side * Math.PI) / 2, 0)
+    }
+    const v = r.vacuum
+    // It is seen a little longer than it sweeps, on its way out.
+    vacuum.visible = !!v && now >= v.comes && now < v.comes + SWEEP_S
+    this.path.visible = !!v && now < v.comes
+    if (!v) return
+    const blinks = Math.sin(this.seconds * (calm ? 2 : 9))
+    this.path.position.set(0, 0.06, Z(v.y + 1))
+    ;(this.path.material as MeshBasicMaterial).opacity = 0.3 + blinks * 0.14
+    vacuum.position.set(X(vacuumX(v, now)), calm ? 0 : Math.abs(Math.sin(now * 30)) * 0.02, Z(v.y + 1))
+    vacuum.rotation.y = v.side > 0 ? 0 : Math.PI
+    ;(this.lamp.material as MeshBasicMaterial).color.set(blinks > 0 ? '#ffef9a' : '#8a3b20')
+  }
+
+  /** The last leg is in the evening, and once the light goes out. */
+  private dusk(r: Ride, now: number, took: number, title: boolean): void {
+    const want = r.towns[r.leg] === 'kyiv' ? 1 : 0
+    this.evening += (want - this.evening) * Math.min(1, took * 0.8)
+    const e = this.evening
+    this.sun.intensity = 1.9 - e * 0.75
+    this.sun.color.set('#ffeccb').lerp(this.tint.set('#ffa565'), e)
+    this.sky.intensity = 2 - e * 0.6
+    this.sky.color.set('#fff3dd').lerp(this.tint.set('#aab4ee'), e)
+    const d = r.dark
+    // Before it is dark the light blinks a few times.
+    const dark = !d || title ? 0 : now < d.from ? (!this.calm && d.from - now < 2.5 && Math.sin(now * 14) > 0.72 ? 0.6 : 0) : Math.min(1, (now - d.from) * 3, Math.max(0, d.to - now) * 3) * 0.93
+    this.night.visible = dark > 0
+    if (!dark) return
+    const { uniforms } = this.night.material as ShaderMaterial
+    const { camera } = this
+    camera.updateMatrixWorld()
+    uniforms.dark.value = dark
+    uniforms.wide.value = camera.aspect
+    const lamps = uniforms.lamps.value as Vector3[]
+    // One cell, as high as the picture is two.
+    const cell = 1 / (Math.tan((camera.fov * Math.PI) / 360) * camera.position.y * 1.25)
+    const put = (i: number, at: Vector3 | null, cells: number) => {
+      if (!lamps[i]) return
+      if (!at) return void lamps[i].set(0, 0, 0)
+      lamps[i].copy(at).project(camera).setZ(cells * cell)
+    }
+    put(0, this.train.cars[0].position, 4.2)
+    put(1, this.train.cars[2].position, 2.6)
+    for (let i = 0; i < LAMPS - 2; i++) put(i + 2, r.units[i] ? this.dolls[i].group.position : null, 2.3)
   }
 
   private look(r: Ride, s: number, took: number, title: boolean): void {

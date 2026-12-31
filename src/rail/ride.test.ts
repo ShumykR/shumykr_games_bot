@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { seededRng } from '../engine/testRng'
-import { cellOf, key, newLeg, TOWNS, WIDE, type Cell, type Thing } from './field'
+import { cellOf, key, newLeg, PARCELS, TOWNS, WIDE, type Cell, type Thing, type TownId } from './field'
 import { help, wayAhead } from './helper'
 import { Pilot } from './pilot'
 import { CAT_COMES_S, draw, endOf, goOn, JOBS, missing, newRide, openEnds, plannedEnd, tick, TICK, touch, wagon, type Ride, type RideEvent } from './ride'
@@ -235,15 +235,18 @@ describe('the cat', () => {
 describe('the carpet', () => {
   it('always has a way through, and trees and stones all along', () => {
     for (let seed = 1; seed <= 150; seed++)
-      for (const id of ['rivne', 'zhytomyr'] as const) {
+      for (const id of Object.keys(TOWNS) as TownId[]) {
         const rng = seededRng(seed)
-        const r = newRide(1, 0, rng, 1, [id])
+        const r = newRide(1, 0, rng, 1, id)
         expect(wayAhead(r).length, `${id} ${seed}`).toBeGreaterThan(0)
-        const { cells } = newLeg(TOWNS[id], [4, 0], rng)
+        const { cells } = newLeg(TOWNS[id], [4, 0], rng, PARCELS)
+        const parcels = Object.keys(cells).filter((k) => cells[k] === 'parcel')
+        expect(parcels.length, `${id} ${seed}`).toBeGreaterThan(0)
         for (const what of ['tree', 'rock'])
           for (let y = 1; y + 7 <= TOWNS[id].long; y += 7) {
             // The rivers may have taken a few.
             const n = Object.entries(cells).filter(([k, v]) => v === what && cellOf(k)[1] >= y && cellOf(k)[1] < y + 7).length
+            // Around Vinnytsia there are few trees: there the old track is taken up.
             expect(n, `${id} ${seed} ${what} ${y}`).toBeGreaterThan(2)
           }
       }

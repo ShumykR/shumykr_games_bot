@@ -1,5 +1,6 @@
 /** A ride on this device alone, with a helper led by the computer. */
 import type { Rng } from '../../engine/types'
+import type { TownId } from '../../rail/field'
 import { help } from '../../rail/helper'
 import { draw, goOn, newRide, tick, touch, type Ride, type RideEvent, type Tool } from '../../rail/ride'
 
@@ -16,7 +17,7 @@ export interface Game {
   touch(x: number, y: number): void
   /** A finger drawn over the carpet; true if a rail is planned there. */
   draw(x: number, y: number): boolean
-  choose(tool: Tool): void
+  choose(tool: Tool, road?: TownId): void
   /** The names of the players by their dolls; null for a helper. Nobody has a name in a ride alone. */
   readonly names?: readonly (string | null)[]
   /** The ride waits until somebody touches the carpet. */
@@ -27,8 +28,8 @@ export class LocalRail implements Game {
   readonly me = 0
   readonly ride: Ride
   private clock = 0
-  constructor(private readonly rng: Rng = Math.random, haste = 1) {
-    this.ride = newRide(1, 1, rng, haste)
+  constructor(private readonly rng: Rng = Math.random, haste = 1, first: TownId = 'rivne') {
+    this.ride = newRide(1, 1, rng, haste, first)
   }
 
   get now(): number {
@@ -49,7 +50,7 @@ export class LocalRail implements Game {
   draw(x: number, y: number): boolean {
     return draw(this.ride, this.me, x, y)
   }
-  choose(tool: Tool): void {
-    goOn(this.ride, tool, this.rng)
+  choose(tool: Tool, road?: TownId): void {
+    goOn(this.ride, tool, this.rng, road)
   }
 }

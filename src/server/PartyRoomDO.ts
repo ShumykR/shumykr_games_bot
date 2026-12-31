@@ -21,6 +21,7 @@ interface Attachment {
 
 interface Hello {
   t: 'hello'
+  v?: number // of the app, where a game asks for it
   token: string
   profile: Profile
   tg?: string
@@ -32,7 +33,7 @@ interface Core<ClientMsg> {
   nextAlarm(): number
   seatOf(token: string): number | null
   report(): PartyReport
-  join(token: string, profile: Profile, now: number, tgId?: number | null): Joined<unknown>
+  join(token: string, profile: Profile, now: number, tgId?: number | null, version?: number): Joined<unknown>
   disconnect(seat: number, now: number): Out<unknown>[]
   setOnline(seat: number, online: boolean): void
   setDeclined(nick: string, now: number): Out<unknown>[]
@@ -135,7 +136,7 @@ export abstract class PartyRoomDO<ClientMsg extends { t: string }, Room extends 
       out = room.handle(seat, msg, now, cryptoRng)
     } else {
       if (!hello) return send(ws, { t: 'error', code: 'bad_message' })
-      const joined = room.join(hello.token, shownProfile(hello.profile, user), now, user?.id)
+      const joined = room.join(hello.token, shownProfile(hello.profile, user), now, user?.id, hello.v)
       if (joined.seat === null) return this.refuse(ws, joined.error)
       // The same seat in another tab, or on another device of the same account.
       for (const other of this.ctx.getWebSockets()) {

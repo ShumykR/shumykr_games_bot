@@ -2,10 +2,11 @@
  * A player's connection to a room of the railway. The server leads the ride and tells of every tick; the phone shows it
  * a moment later, so that ticks which come unevenly are still seen evenly. One's own plans are marked at once.
  */
+import type { TownId } from '../../rail/field'
 import { withNews, type RideNews } from '../../rail/news'
 import { draw, TICK, touch, type Ride, type RideEvent, type Tool } from '../../rail/ride'
 import type { Profile } from '../../shared/protocol'
-import type { RailClientMsg, RailErrorCode, RailServerMsg, RailSnapshot } from '../../shared/railProtocol'
+import { RAIL_VERSION, type RailClientMsg, type RailErrorCode, type RailServerMsg, type RailSnapshot } from '../../shared/railProtocol'
 import { Link } from '../session/link'
 import type { Platform } from '../session/platform'
 import type { Game } from './session'
@@ -141,8 +142,8 @@ export class OnlineRide implements Game {
     this.tell('draw', x, y)
     return true
   }
-  choose(tool: Tool): void {
-    this.send({ t: 'vote', tool })
+  choose(tool: Tool, road?: TownId): void {
+    this.send({ t: 'vote', tool, ...(road ? { road } : {}) })
   }
 }
 
@@ -157,7 +158,7 @@ export class OnlineRail {
     private readonly platform: Platform,
   ) {
     this.link = new Link(url, platform, {
-      open: () => void this.link.send({ t: 'hello', ...hello }),
+      open: () => void this.link.send({ t: 'hello', ...hello, v: RAIL_VERSION }),
       message: (data) => this.receive(JSON.parse(data as string) as RailServerMsg),
       lost: () => this.change({ connection: 'lost' }),
     })

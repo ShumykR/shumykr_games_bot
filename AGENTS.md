@@ -80,7 +80,7 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
   players: nothing in the view may tell them apart (tested). `CrowdRoomCore` plays three rounds, sends what is new since the last beat (`newsFor`), and during a round tells nobody
   who has come or gone: `lead` gives the guest to the computer. `src/web/crowd/session.ts` is a round without a server, `online.ts` one in a room, both a `Game` for `Stage.tsx`;
   `scene.ts` is the pop-up book in three.js.
-- The railway (`/rail`; published with two legs of the road, the rest is in its design): `src/rail/field.ts` makes the carpet, `ride.ts` is the ride in ticks of 0.1 s, moved only by
+- The railway (`/rail`): `src/rail/field.ts` makes the carpet, `visits.ts` is the vacuum cleaner, the goat and the dark, `ride.ts` is the ride in ticks of 0.1 s, moved only by
   `touch`, `draw` and `goOn`, `helper.ts` the computer's helper, `pilot.ts` plays by touches for tests and the simulation. `src/web/rail/session.ts` is a ride without a server,
   `online.ts` one in a room, both a `Game` for `Stage.tsx`. `RailRoomCore` ticks the ride and sends what is new (`news.ts`); the phone shows it 0.15 s later and marks its own touches at once.
 - `src/web/match`: `playback.ts` animates events *behind* the newest state. Moves are always made against the
@@ -114,7 +114,9 @@ To look at one screen, stage a bot match: `/bot?map=usa&seed=5&first=0&hand=airb
 | The bear: points, and when a ride ends | `src/bear/points.ts`; a fall with an empty rack is the last (`fall` in `ride.ts`) |
 | The crowd: times, points, dance, false bell, habits | `src/crowd/fair.ts`; how guests behave is `think` there, how sharp the rivals are `NERVE` in `rival.ts`; then `npm run simulate:crowd` |
 | The crowd: any text | `src/web/crowd/text.ts`, Ukrainian only |
-| The railway: speed, trees, stones, rivers of each leg | `TOWNS` in `src/rail/field.ts`, then `npm run simulate:rail` |
+| The railway: speed, trees, stones, rivers, visits of each leg, and the roads | `TOWNS` and `ROADS` in `src/rail/field.ts`, then `npm run simulate:rail` |
+| The railway: points, medals | `src/rail/points.ts`, `medals.ts` |
+| The railway: something old apps cannot show | raise `RAIL_VERSION` in `railProtocol.ts`; a room with an older app rides the short road |
 | The railway: how much faster the train is with more players | `paceFor` in `src/rail/ride.ts`, then `npm run simulate:rail -- --players 4` |
 | The railway: any text, and what the player is told when | `src/web/rail/text.ts`, `hint.ts` |
 | The bear: any text | `src/web/bear/text.ts`, Ukrainian only |
